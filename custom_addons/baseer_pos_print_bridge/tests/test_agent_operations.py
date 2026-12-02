@@ -117,6 +117,8 @@ class TestBaseerAgentOperations(TransactionCase):
 
     def test_poll_contract_and_runtime_errors(self):
         api = agent_api.BaseerPrintAgentApi()
+        # The route decorator validates HTTP responses; call the undecorated handler.
+        poll = type(api).poll.__wrapped__
         agent = MagicMock()
         agent._heartbeat.return_value = True
         job_model = MagicMock()
@@ -127,15 +129,15 @@ class TestBaseerAgentOperations(TransactionCase):
                 patch.object(api, '_response', side_effect=lambda payload, status=200: (payload, status)), \
                 patch.object(agent_api, 'request', request):
             job_model._claim_for_agent.return_value = False
-            self.assertEqual(api.poll(), ({'job': None, 'printers_synced': False, 'next_poll_ms': 3000}, 200))
+            self.assertEqual(poll(api), ({'job': None, 'printers_synced': False, 'next_poll_ms': 3000}, 200))
             job_model._claim_for_agent.return_value = {'id': 17}
-            self.assertEqual(api.poll(), ({'job': {'id': 17}, 'printers_synced': False, 'next_poll_ms': 1000}, 200))
+            self.assertEqual(poll(api), ({'job': {'id': 17}, 'printers_synced': False, 'next_poll_ms': 1000}, 200))
             agent._heartbeat.return_value = False
-            self.assertEqual(api.poll(), ({'error': 'agent_already_running'}, 409))
+            self.assertEqual(poll(api), ({'error': 'agent_already_running'}, 409))
             with patch.object(api, '_agent', return_value=False):
-                self.assertEqual(api.poll(), ({'error': 'unauthorized'}, 401))
+                self.assertEqual(poll(api), ({'error': 'unauthorized'}, 401))
             body['printers'] = 'invalid'
-            self.assertEqual(api.poll(), ({'error': 'invalid_request'}, 400))
+            self.assertEqual(poll(api), ({'error': 'invalid_request'}, 400))
 
     def test_printer_sync_cache_only_remembers_committed_sync(self):
         api = agent_api.BaseerPrintAgentApi()

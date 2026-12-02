@@ -7,3 +7,4 @@ The payroll account-move write guard now performs its legacy-loan lookup only wh
 The payroll regression test checks the lookup budget and protected legacy entries. The POS test sets provisional ceilings of 900 queries for either paid invoice save and 40 queries per extra line between the one- and five-line cases. These are integration ceilings, not a measured production baseline; validate them in CI and tighten them using observed results.
 
 Native invoice creation and posting, `_generate_and_send()` PDF generation, and ZATCA signing remain unchanged. Deferring PDF generation is a possible follow-up that requires a product decision.
+

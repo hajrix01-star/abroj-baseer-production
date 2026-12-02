@@ -2,6 +2,8 @@ import json
 import hashlib
 import re
 import time
+import threading
+from collections import OrderedDict
 
 from odoo import http
 from odoo.exceptions import AccessError
@@ -12,6 +14,8 @@ MAX_BODY = 128 * 1024
 PAIR_ATTEMPTS = {}
 PAIR_ATTEMPT_WINDOW_SECONDS = 60
 MAX_PAIR_ATTEMPT_KEYS = 10000
+PRINTER_SYNC_CACHE = OrderedDict()
+PRINTER_SYNC_LOCK = threading.Lock()
 
 
 class BaseerPrintAgentApi(http.Controller):
@@ -191,6 +195,58 @@ class BaseerPrintAgentApi(http.Controller):
             return self._response({'error': 'invalid_request'}, 400)
         return self._response({'released': agent._release_runtime(runtime_id)})
 
+    def _clean_printers(self, printers):
+        if not isinstance(printers, list) or len(printers) > 100:
+            return None
+        clean = []
+        for item in printers:
+            if not isinstance(item, dict):
+                return None
+            name, ident, driver = item.get('display_name'), item.get('machine_identifier'), item.get('driver_name', '')
+            if (not isinstance(name, str) or not 0 < len(name) <= 256
+                    or not isinstance(ident, str) or not 0 < len(ident) <= 256
+                    or not isinstance(driver, str) or len(driver) > 256):
+                return None
+            clean.append({'display_name': name, 'machine_identifier': ident, 'driver_name': driver})
+        return clean
+
+    def _sync_printers_cached(self, agent, clean):
+        # Duplicate identifiers can be order-sensitive in the underlying sync.
+        identifiers = [item['machine_identifier'] for item in clean]
+        cacheable = len(identifiers) == len(set(identifiers))
+        key = (request.env.cr.dbname, agent.id)
+        digest = None
+        try:
+            if cacheable:
+                canonical = sorted(clean, key=lambda item: (item['machine_identifier'], item['display_name'], item['driver_name']))
+                digest = hashlib.sha256(json.dumps(canonical, sort_keys=True, ensure_ascii=True, separators=(',', ':')).encode()).digest()
+                with PRINTER_SYNC_LOCK:
+                    entry = PRINTER_SYNC_CACHE.get(key)
+                    if entry and entry[0] == digest and time.monotonic() - entry[1] < 120:
+                        return
+        except Exception:
+            digest = None  # Cache failures must never prevent a real sync.
+        try:
+            with PRINTER_SYNC_LOCK:
+                PRINTER_SYNC_CACHE.pop(key, None)
+        except Exception:
+            pass
+        request.env['baseer.print.printer']._sync_from_agent(agent, clean)
+        if digest is not None:
+            def remember():
+                try:
+                    with PRINTER_SYNC_LOCK:
+                        PRINTER_SYNC_CACHE[key] = (digest, time.monotonic())
+                        PRINTER_SYNC_CACHE.move_to_end(key)
+                        while len(PRINTER_SYNC_CACHE) > 512:
+                            PRINTER_SYNC_CACHE.popitem(last=False)
+                except Exception:
+                    pass
+            try:
+                request.env.cr.postcommit.add(remember)
+            except Exception:
+                pass
+
     @http.route('/baseer/print/v1/printers/sync', type='http', auth='public', methods=['POST'], csrf=False, save_session=False)
     def sync_printers(self, **kwargs):
         data, agent = self._body(), self._agent()
@@ -202,21 +258,32 @@ class BaseerPrintAgentApi(http.Controller):
             return self._response({'error': 'invalid_request'}, 400)
         if not runtime_allowed:
             return self._runtime_busy()
-        if not isinstance(printers, list) or len(printers) > 100:
+        clean = self._clean_printers(printers)
+        if clean is None:
             return self._response({'error': 'invalid_request'}, 400)
-        clean = []
-        for item in printers:
-            if not isinstance(item, dict):
-                return self._response({'error': 'invalid_request'}, 400)
-            name, ident, driver = item.get('display_name'), item.get('machine_identifier'), item.get('driver_name', '')
-            if (not isinstance(name, str) or not 0 < len(name) <= 256
-                    or not isinstance(ident, str) or not 0 < len(ident) <= 256
-                    or not isinstance(driver, str) or len(driver) > 256):
-                return self._response({'error': 'invalid_request'}, 400)
-            clean.append({'display_name': name, 'machine_identifier': ident, 'driver_name': driver})
-        request.env['baseer.print.printer']._sync_from_agent(agent, clean)
+        self._sync_printers_cached(agent, clean)
         agent._heartbeat(runtime_id=self._runtime_id(data))
         return self._response({'ok': True})
+
+    @http.route('/baseer/print/v2/poll', type='http', auth='public', methods=['POST'], csrf=False, save_session=False)
+    def poll(self, **kwargs):
+        data, agent = self._body(), self._agent()
+        if data is False or not agent:
+            return self._invalid()
+        version = data.get('agent_version', '')
+        runtime_id = self._runtime_id(data)
+        if not isinstance(version, str) or runtime_id is None:
+            return self._response({'error': 'invalid_request'}, 400)
+        clean = self._clean_printers(data['printers']) if 'printers' in data else None
+        if 'printers' in data and clean is None:
+            return self._response({'error': 'invalid_request'}, 400)
+        if not agent._heartbeat(version, runtime_id):
+            return self._runtime_busy()
+        if clean is not None:
+            self._sync_printers_cached(agent, clean)
+        job = request.env['baseer.print.job']._claim_for_agent(agent)
+        return self._response({'job': job or None, 'printers_synced': clean is not None,
+                               'next_poll_ms': 1000 if job else 3000})
 
     @http.route('/baseer/print/v1/jobs/claim', type='http', auth='public', methods=['POST'], csrf=False, save_session=False)
     def claim(self, **kwargs):

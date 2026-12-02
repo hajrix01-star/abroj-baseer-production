@@ -243,13 +243,21 @@ sealed class PrintAgent
         await RecoverUnknownJobsAsync();
         var nextCheck = DateTimeOffset.UtcNow;
         Task<AgentUpdate?>? stage = null;
+        bool v2Unsupported = false;
+        string? lastPrinters = null;
+        var nextPrinterSync = DateTimeOffset.MinValue;
+        int idleSeconds = 1;
         while (true)
         {
             var diagnosticStage = "connection";
             try
             {
-                await HeartbeatAsync();
-                await SyncPrintersAsync();
+                bool usedV1 = v2Unsupported;
+                if (usedV1)
+                {
+                    await HeartbeatAsync();
+                    await SyncPrintersAsync();
+                }
                 if (DateTimeOffset.UtcNow >= _nextDiagnosticHeartbeat)
                 {
                     AgentDiagnostics.Record(null, "connection", "heartbeat");
@@ -261,9 +269,45 @@ sealed class PrintAgent
                     stage = AutoUpdate.StageAsync(_http);
                 }
                 diagnosticStage = "claim";
-                var job = await ClaimAsync();
+                ClaimedJob? job = null;
+                int hintMs = 3000;
+                if (!v2Unsupported)
+                {
+                    var names = PrinterSettings.InstalledPrinters.Cast<string>().OrderBy(name => name, StringComparer.Ordinal).ToArray();
+                    var signature = JsonSerializer.Serialize(names);
+                    var sendPrinters = signature != lastPrinters || DateTimeOffset.UtcNow >= nextPrinterSync;
+                    var body = new Dictionary<string, object> { ["agent_version"] = AgentBuild.Version, ["runtime_id"] = AgentRuntime.InstanceId };
+                    if (sendPrinters)
+                        body["printers"] = names.Select(name => new { display_name = name, machine_identifier = name, driver_name = "" }).ToArray();
+                    using var response = await _http.PostAsync("baseer/print/v2/poll", AgentConfig.JsonContent(body));
+                    if (response.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.MethodNotAllowed)
+                        v2Unsupported = true;
+                    else
+                    {
+                        await ThrowIfRuntimeBusy(response);
+                        response.EnsureSuccessStatusCode();
+                        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                        var root = document.RootElement;
+                        if (root.GetProperty("job").ValueKind != JsonValueKind.Null)
+                            job = JsonSerializer.Deserialize<ClaimedJob>(root.GetProperty("job"));
+                        hintMs = root.GetProperty("next_poll_ms").GetInt32();
+                        if (sendPrinters && root.GetProperty("printers_synced").GetBoolean())
+                        {
+                            lastPrinters = signature;
+                            nextPrinterSync = DateTimeOffset.UtcNow.AddMinutes(5);
+                        }
+                    }
+                }
+                if (v2Unsupported && !usedV1)
+                {
+                    await HeartbeatAsync();
+                    await SyncPrintersAsync();
+                }
+                if (v2Unsupported)
+                    job = await ClaimAsync();
                 if (job is not null)
                 {
+                    idleSeconds = 1;
                     diagnosticStage = "persist";
                     await ExecuteAsync(job);
                     continue;
@@ -278,15 +322,18 @@ sealed class PrintAgent
                         return AutoUpdate.StagedExit;
                     }
                 }
-                await Task.Delay(TimeSpan.FromSeconds(2));
+                await Task.Delay(Math.Clamp(Math.Min(idleSeconds * 1000, hintMs), 1000, 3000));
+                idleSeconds = Math.Min(idleSeconds + 1, 3);
             }
             catch (AgentRuntimeBusyException)
             {
+                idleSeconds = 1;
                 AgentDiagnostics.Record(null, "connection", "runtime_busy");
                 await Task.Delay(TimeSpan.FromSeconds(10));
             }
             catch (Exception error)
             {
+                idleSeconds = 1;
                 var code = error switch
                 {
                     IOException or UnauthorizedAccessException => "storage_failed",

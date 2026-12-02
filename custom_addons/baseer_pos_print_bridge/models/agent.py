@@ -215,6 +215,9 @@ class BaseerPrintAgent(models.Model):
                         and self.runtime_lease_expires_at >= now)
         if not isinstance(runtime_id, str) or not 16 <= len(runtime_id) <= 128:
             return False
+        if (self.runtime_instance_id == runtime_id and self.runtime_lease_expires_at
+                and self.runtime_lease_expires_at > now + timedelta(seconds=60)):
+            return True
         self.env.cr.execute('''
             UPDATE baseer_print_agent
                SET runtime_instance_id = %s,
@@ -225,7 +228,10 @@ class BaseerPrintAgent(models.Model):
                     OR runtime_lease_expires_at < NOW())
             RETURNING id
         ''', [runtime_id, self.id, runtime_id])
-        return bool(self.env.cr.fetchone())
+        claimed = bool(self.env.cr.fetchone())
+        if claimed:
+            self.invalidate_recordset(['runtime_instance_id', 'runtime_lease_expires_at'])
+        return claimed
 
     def _release_runtime(self, runtime_id=False):
         """Release only the exact active runtime during a local repair.
@@ -245,15 +251,22 @@ class BaseerPrintAgent(models.Model):
                AND runtime_instance_id = %s
             RETURNING id
         ''', [self.id, runtime_id])
-        return bool(self.env.cr.fetchone())
+        released = bool(self.env.cr.fetchone())
+        if released:
+            self.invalidate_recordset(['runtime_instance_id', 'runtime_lease_expires_at'])
+        return released
 
     def _heartbeat(self, version=False, runtime_id=False):
         self.ensure_one()
         if not self._claim_runtime(runtime_id):
             return False
+        now = fields.Datetime.now()
+        effective_version = (version or self.agent_version or '')[:64]
+        if (self.last_seen_at and now - self.last_seen_at < timedelta(seconds=2)
+                and self.state == 'online' and (self.agent_version or '') == effective_version):
+            return True
         self.sudo().with_context(baseer_print_internal=True).write({
-            'last_seen_at': fields.Datetime.now(), 'state': 'online',
-            'agent_version': (version or self.agent_version or '')[:64],
+            'last_seen_at': now, 'state': 'online', 'agent_version': effective_version,
         })
         return True
 

@@ -100,11 +100,17 @@ class PosOrder(models.Model):
             session = self.env['pos.session'].browse(order.get('session_id')).exists()
             config = session.config_id
             old_product = config.baseer_global_discount_product_id
+            Line = self.env['pos.order.line']
+            existing_lines = Line.browse([
+                command[1] for command in order.get('lines', [])
+                if len(command) >= 3 and isinstance(command[2], dict) and command[0] == 1
+            ]).exists()
+            existing_by_id = {line.id: line for line in existing_lines}
             for command in order.get('lines', []):
                 if len(command) < 3 or not isinstance(command[2], dict):
                     continue
                 vals = command[2]
-                existing = self.env['pos.order.line'].browse(command[1]).exists() if command[0] == 1 else self.env['pos.order.line']
+                existing = existing_by_id.get(command[1], Line) if command[0] == 1 else Line
                 marker = vals.get('baseer_global_discount_line') or (existing and existing.baseer_global_discount_line)
                 product = vals.get('product_id', existing.product_id.id if existing else False)
                 price = vals.get('price_unit', existing.price_unit if existing else 0)

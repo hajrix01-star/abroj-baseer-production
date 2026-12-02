@@ -9,3 +9,4 @@ from . import test_print_fonts
 from . import test_native_split
 from . import test_draft_bill_freshness
 from . import test_session_ticket
+from . import test_sync_query_profile

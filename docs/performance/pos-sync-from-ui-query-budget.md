@@ -1,0 +1,11 @@
+# POS synchronization query budget
+
+The pinned Odoo 19 CI profiler measured 479 SQL queries for a new paid 20-line order (`paid_20`), 404 for payment after saving a 20-line draft (`paid_after_draft_20`), and 164 for `paid_5`. These are before measurements; the corresponding after measurements are **pending the next CI run**. The counts include native Odoo and installed addons, and vary with cache and ORM behavior. HTTP request counts do not change.
+
+In the paid 20-line profile, approximately 85% of queries originated in the substitution line-write guards. The profile counted 85 substitution snapshot searches, 60 line rereads, 42 order locks, 42 preparation-state locks, and 84 obsolete-line searches. These counts overlap across guard operations and are not a prediction of exact savings.
+
+- Unrelated line writes now bypass substitution-specific locks, invalidation, snapshots, and obsolete-line checks. Each such write previously acquired two row locks per order and searched both obsolete-event models per order, plus snapshot searches and cache-dependent rereads. The exact SQL reduction per call depends on order count, protected lines, cache and flush behavior; the fast path removes those guard operations entirely. Guarded fields, protected internal commands, create, unlink, and the other modules' write hooks retain their checks.
+- The obsolete-line assertion now performs one search per event model for the entire order recordset and one batched line search. For N orders, it removes exactly `2N - 2` event-model searches compared with two per order; line-fetch SQL savings depend on caching. Empty recordsets do no work.
+- Earlier changes batch existing-line existence checks in global-discount sync and protected snapshot lookups inside a multi-line guarded write. For N existing commands or P eligible lines in one write, these remove respectively N-1 existence calls or P-1 snapshot searches when N or P is positive.
+
+The profiler retains detailed logging and enforces budgets after logging: `paid_after_draft_20 < 200`, `paid_5 < 110`, `draft_20 < 150`, and `paid_20 - paid_5 <= 90`. These are CI targets, not measured after results. The substitution tests also cover protected writes and a constant-query obsolete-line check. Odoo integration tests require the CI Odoo environment.

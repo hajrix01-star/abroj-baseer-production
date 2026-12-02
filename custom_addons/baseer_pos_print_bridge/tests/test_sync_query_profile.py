@@ -63,18 +63,18 @@ def _query_profile():
         stats['elapsed'] = time.perf_counter() - start
 
 
-def _report(name, lines, stats):
+def _report(name, lines, stats, paid=False):
     verbs = stats['verbs']
     _logger.warning('BASEER_SYNC_PROFILE scenario=%s lines=%s total=%s SELECT=%s INSERT=%s UPDATE=%s DELETE=%s OTHER=%s FOR_UPDATE=%s elapsed=%.3fs',
                     name, lines, stats['total'], verbs['SELECT'], verbs['INSERT'],
                     verbs['UPDATE'], verbs['DELETE'], verbs['OTHER'], stats['for_update'], stats['elapsed'])
-    for statement, count in stats['statements'].most_common(30):
+    for statement, count in stats['statements'].most_common(40 if paid else 30):
         sites = stats['statement_sites'][statement].most_common(2)
         site_text = ' | '.join('%s x%s' % (' > '.join(site) or '<no addons frame>', n)
                                for site, n in sites)
         _logger.warning('BASEER_SYNC_PROFILE statement scenario=%s count=%s sql=%s sites=%s',
                         name, count, statement[:160], site_text[:400])
-    for site, count in stats['sites'].most_common(25):
+    for site, count in stats['sites'].most_common(40 if paid else 25):
         _logger.warning('BASEER_SYNC_PROFILE callsite scenario=%s count=%s site=%s', name, count, site[:400])
 
 
@@ -109,7 +109,7 @@ class TestSyncQueryProfile(TransactionCase):
                                        cls.env.ref('point_of_sale.group_pos_user').id])],
         })
 
-    def _config(self, restaurant):
+    def _config(self, restaurant, paid=False):
         values = {'name': 'Profile %s' % uuid4().hex, 'module_pos_restaurant': restaurant}
         if 'baseer_substitution_enabled' in self.env['pos.config']._fields:
             values['baseer_substitution_enabled'] = True
@@ -133,6 +133,21 @@ class TestSyncQueryProfile(TransactionCase):
             values.update(baseer_direct_print_enabled=True, baseer_receipt_printer_id=printer.id,
                           baseer_native_receipt_enabled=False)
         config = self.env['pos.config'].create(values)
+        if paid and not config.payment_method_ids.filtered('is_cash_count'):
+            suffix = uuid4().hex[:6].upper()
+            account = self.env['account.account'].create({
+                'name': 'Profile cash', 'code': 'PC' + suffix, 'account_type': 'asset_cash',
+                'company_ids': [Command.set(self.company.ids)],
+            })
+            journal = self.env['account.journal'].create({
+                'name': 'Profile cash', 'code': 'P' + suffix[:4], 'type': 'cash',
+                'company_id': self.company.id, 'default_account_id': account.id,
+            })
+            method = self.env['pos.payment.method'].create({
+                'name': 'Profile cash', 'is_cash_count': True,
+                'journal_id': journal.id, 'company_id': self.company.id,
+            })
+            config.write({'payment_method_ids': [Command.link(method.id)]})
         if restaurant:
             self.env['baseer.print.route'].create({'pos_config_id': config.id, 'printer_id': printer.id})
         config.open_ui()
@@ -161,8 +176,9 @@ class TestSyncQueryProfile(TransactionCase):
                                                        'payment_date': fields.Datetime.now()})]
         return payload
 
-    def _run(self, name, count, restaurant=False, paid=False, update=False, kitchen=False, load=False):
-        config, session = self._config(restaurant)
+    def _run(self, name, count, restaurant=False, paid=False, update=False, kitchen=False, load=False,
+             draft_first=False):
+        config, session = self._config(restaurant, paid=paid)
         Pos = self.env['pos.order'].with_user(self.cashier).with_context(allowed_company_ids=self.company.ids)
         self.assertFalse(Pos.env.su)
         self.assertFalse(self.cashier.has_group('point_of_sale.group_pos_manager'))
@@ -173,20 +189,25 @@ class TestSyncQueryProfile(TransactionCase):
                 self.assertTrue(result)
             else:
                 payload = self._payload(session, count, paid)
-                if update or kitchen:
-                    Pos.sync_from_ui([deepcopy(payload)])
+                if update or kitchen or draft_first:
+                    draft = deepcopy(payload)
+                    if draft_first:
+                        draft.update(state='draft', amount_paid=0, payment_ids=[])
+                    Pos.sync_from_ui([draft])
                     order = Pos.search([('uuid', '=', payload['uuid'])])
                     self.assertEqual(len(order), 1)
                     if update:
                         payload.update(lines=[Command.create(self._line())], amount_total=115 * (count + 1),
                                        amount_tax=15 * (count + 1))
-                    else:
+                    elif kitchen:
                         payload['lines'] = []
                         payload['baseer_preparation_action'] = {
                             'action_uuid': str(uuid4()), 'action_type': 'send',
                             'lines': [{'line_uuid': line.uuid, 'expected_quantity': 0, 'new_quantity': 1,
                                        'reason_code': '', 'reason_note': ''} for line in order.lines],
                         }
+                    else:
+                        payload['lines'] = []
                 with _query_profile() as profile:
                     Pos.sync_from_ui([deepcopy(payload)])
                 order = Pos.search([('uuid', '=', payload['uuid'])])
@@ -198,21 +219,25 @@ class TestSyncQueryProfile(TransactionCase):
                     self.assertEqual(order.state, 'paid')
             self.assertGreater(profile['total'], 0)
             if repeat == 1:
-                _report(name, count + int(update), profile)
+                _report(name, count + int(update), profile, paid=paid)
 
     def test_sync_query_profiles(self):
         scenarios = [
             ('draft_5', 5, {}), ('draft_20', 20, {}), ('update_20_add_1', 20, {'update': True}),
             ('paid_5', 5, {'paid': True}), ('paid_20', 20, {'paid': True}),
+            ('restaurant_paid_after_draft_5', 5, {'restaurant': True, 'paid': True, 'draft_first': True}),
+            ('paid_after_draft_20', 20, {'paid': True, 'draft_first': True}),
             ('restaurant_kitchen_5', 5, {'restaurant': True, 'kitchen': True}),
             ('restaurant_load_data', 0, {'restaurant': True, 'load': True}),
         ]
+        _logger.warning('BASEER_SYNC_PROFILE_SKIP scenario=paid_invoice_5 reason=no proven invoiced sync_from_ui payload in tests')
         successes = 0
         for name, count, options in scenarios:
             try:
                 with self.env.cr.savepoint():
                     self._run(name, count, **options)
                 successes += 1
-            except Exception:
-                _logger.exception('BASEER_SYNC_PROFILE_ERROR scenario=%s', name)
+            except Exception as exc:
+                message = str(exc).replace('\n', '\\n').replace('\r', '\\r')
+                _logger.exception('BASEER_SYNC_PROFILE_ERROR scenario=%s error=%s', name, message)
         self.assertGreater(successes, 0, 'No query profiling scenario succeeded')

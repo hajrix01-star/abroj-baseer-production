@@ -87,5 +87,5 @@ jobs:
             odoo --db_host=127.0.0.1 --db_port=5432 --db_user=odoo --db_password=odoo \
             --addons-path=/usr/lib/python3/dist-packages/odoo/addons,/mnt/baseer-addons,/mnt/discount-acceptance,/mnt/heritage-addons,/mnt/payroll-addons \
             -d baseer_pos_sync_ci -i baseer_pos_print_bridge,baseer_pos_receipt_layout,baseer_pos_product_substitution,baseer_pos_global_discount,baseer_pos_global_discount_acceptance,baseer_pos_summary,baseer_access_roles,baseer_zatca_pos_scope,baseer_pos_default_customer,baseer_pos_customer_identity,baseer_pos_cache_resilience \
-            --without-demo=all --test-enable --test-tags=/baseer_pos_print_bridge,/baseer_pos_receipt_layout,/baseer_pos_global_discount,/baseer_pos_global_discount_acceptance,/baseer_zatca_pos_scope,/baseer_pos_default_customer,/baseer_pos_customer_identity,/baseer_pos_cache_resilience \
+            --without-demo=all --test-enable --test-tags=/baseer_pos_print_bridge,/baseer_pos_receipt_layout,/baseer_pos_product_substitution,/baseer_pos_global_discount,/baseer_pos_global_discount_acceptance,/baseer_zatca_pos_scope,/baseer_pos_default_customer,/baseer_pos_customer_identity,/baseer_pos_cache_resilience \
             --stop-after-init --max-cron-threads=0 --workers=0 --log-level=test

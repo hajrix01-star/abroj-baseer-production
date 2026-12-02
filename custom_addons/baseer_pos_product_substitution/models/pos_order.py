@@ -8,6 +8,9 @@ from odoo.tools.float_utils import float_compare
 
 # An RPC context cannot impersonate this transaction-local internal capability.
 _PROTECTED_COMMAND_TOKEN = object()
+_GUARDED_LINE_FIELDS = frozenset({
+    'qty', 'order_id', 'uuid', 'product_id', 'price_unit', 'discount', 'tax_ids',
+})
 
 
 class PosOrder(models.Model):
@@ -568,11 +571,18 @@ class PosOrder(models.Model):
         return order_id
 
     def _baseer_assert_no_obsolete_lines(self):
-        for order in self:
-            obsolete = set()
-            for model in ('baseer.pos.substitution', 'baseer.pos.protected_item_cancellation'):
-                obsolete.update(self.env[model].sudo().search([('order_id', '=', order.id)]).mapped('source_line_uuid'))
-            if obsolete.intersection(order.lines.mapped('uuid')):
+        if not self:
+            return
+        obsolete_by_order = {}
+        for model in ('baseer.pos.substitution', 'baseer.pos.protected_item_cancellation'):
+            events = self.env[model].sudo().search_fetch(
+                [('order_id', 'in', self.ids)], ['order_id', 'source_line_uuid'])
+            for event in events:
+                obsolete_by_order.setdefault(event.order_id.id, set()).add(event.source_line_uuid)
+        lines = self.env['pos.order.line'].search_fetch(
+            [('order_id', 'in', self.ids)], ['order_id', 'uuid'])
+        for line in lines:
+            if line.uuid in obsolete_by_order.get(line.order_id.id, set()):
                 raise AccessError(_('A removed protected item cannot be restored from an outdated device. Refresh the order.'))
 
     def unlink(self):
@@ -624,11 +634,13 @@ class PosOrderLine(models.Model):
         values = dict(values)
         values.pop('baseer_substitution_minimum_quantity', None)
         values.pop('baseer_substitution_silent_quantity', None)
+        internal = self.env.context.get('baseer_protected_command') is _PROTECTED_COMMAND_TOKEN
+        if not internal and _GUARDED_LINE_FIELDS.isdisjoint(values):
+            return super().write(values)
         previous_orders = self.mapped('order_id')
         for order in previous_orders.sorted('id'):
             self.env['baseer.print.preparation.state']._lock_order_state(order)
         self.invalidate_recordset()
-        internal = self.env.context.get('baseer_protected_command') is _PROTECTED_COMMAND_TOKEN
         if not internal:
             snapshots_by_order = {}
             for line in self.filtered(lambda row: row.order_id.state == 'draft'

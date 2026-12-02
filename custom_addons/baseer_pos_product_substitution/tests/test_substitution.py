@@ -1,13 +1,77 @@
 from uuid import uuid4
 from unittest.mock import patch
+from contextlib import contextmanager
+import re
 
 from odoo import Command, fields
 from odoo.exceptions import AccessError, ValidationError
+from odoo.sql_db import Cursor
 from odoo.tests.common import TransactionCase, tagged
+
+
+@contextmanager
+def _statements():
+    statements = []
+    original = Cursor.execute
+
+    def execute(cursor, query, *args, **kwargs):
+        statements.append(str(getattr(query, 'code', query)))
+        return original(cursor, query, *args, **kwargs)
+
+    with patch.object(Cursor, 'execute', execute):
+        yield statements
 
 
 @tagged('post_install', '-at_install')
 class TestBaseerPosProductSubstitution(TransactionCase):
+    def test_unrelated_line_writes_skip_substitution_guards(self):
+        _config, order, _replacement = self._protected_order(enabled=True)
+        source = order.lines[0]
+        self.env['pos.order.line'].create([{
+            'order_id': order.id, 'product_id': source.product_id.id,
+            'uuid': str(uuid4()), 'qty': 1, 'price_unit': 10,
+            'price_subtotal': 10, 'price_subtotal_incl': 10,
+            'full_product_name': source.full_product_name,
+        } for _ in range(19)])
+        lines = order.lines
+        values = {'total_cost': 7, 'company_id': order.company_id.id}
+        for field in ('is_edited', 'baseer_discount_share_excl', 'baseer_discount_share_incl'):
+            if field in lines._fields:
+                values[field] = True if field == 'is_edited' else 1.25
+        self.env.flush_all()
+        with _statements() as statements:
+            for line in lines:
+                line.write(values)
+            self.env.flush_all()
+        for statement in statements:
+            self.assertFalse(re.search(r'\bFOR\s+UPDATE\b', statement, re.I), statement)
+            self.assertFalse(re.search(
+                r'\bSELECT\b.*\bbaseer_pos_(?:substitution|protected_item_cancellation)\b',
+                statement, re.I | re.S), statement)
+        for line in lines:
+            for field, value in values.items():
+                actual = line[field]
+                self.assertEqual(actual.id if field == 'company_id' else actual, value)
+
+    def test_obsolete_check_batches_orders_and_lines(self):
+        _config, order, _replacement = self._protected_order(enabled=True)
+        source = order.lines
+        self.env.flush_all()
+        with _statements() as statements:
+            order._baseer_assert_no_obsolete_lines()
+        self.assertLessEqual(len(statements), 3)
+        self.env['pos.order.line'].create([{
+            'order_id': order.id, 'product_id': source.product_id.id,
+            'uuid': str(uuid4()), 'qty': 1, 'price_unit': 10,
+            'price_subtotal': 10, 'price_subtotal_incl': 10,
+            'full_product_name': source.full_product_name,
+        } for _ in range(19)])
+        self.env.flush_all()
+        self.assertEqual(len(order.lines), 20)
+        with _statements() as statements:
+            order._baseer_assert_no_obsolete_lines()
+        self.assertLessEqual(len(statements), 3)
+
     def test_multi_line_write_looks_up_protected_snapshots_once_per_guard(self):
         _config, order, _replacement = self._protected_order(enabled=True)
         source = order.lines[0]
@@ -290,6 +354,7 @@ class TestBaseerPosProductSubstitution(TransactionCase):
         # Existing replacement locks survive disabling protection for new sources.
         _config, order, replacement = self._protected_order(enabled=False)
         line = order.lines
+        original_product = line.product_id
         line.write({'product_id': replacement.id, 'full_product_name': replacement.display_name})
         snapshot = {
             'line_uuid': line.uuid,
@@ -323,7 +388,8 @@ class TestBaseerPosProductSubstitution(TransactionCase):
         self.assertEqual(line.qty, 2)
         line.write({'qty': 1})
         self.assertEqual(line.qty, 1)
-        for values in ({'discount': 1}, {'price_unit': 11}):
+        for values in ({'qty': 0.5}, {'product_id': original_product.id},
+                       {'uuid': str(uuid4())}, {'discount': 1}, {'price_unit': 11}):
             with self.assertRaises(AccessError):
                 with self.env.cr.savepoint():
                     line.write(values)
@@ -546,6 +612,10 @@ class TestBaseerPosProductSubstitution(TransactionCase):
         }
         with self.assertRaises(AccessError), self.env.cr.savepoint():
             self.env['pos.order.line'].create(old_line)
+        with self.assertRaisesRegex(AccessError, 'removed protected item'), self.env.cr.savepoint():
+            with patch.object(type(order), '_baseer_assert_no_obsolete_lines'):
+                self.env['pos.order.line'].create(old_line)
+            order._baseer_assert_no_obsolete_lines()
         with self.assertRaises(AccessError), self.env.cr.savepoint():
             self.env['pos.order']._process_order({
                 'uuid': order.uuid, 'session_id': config.current_session_id.id, 'state': 'draft',

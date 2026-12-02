@@ -220,6 +220,7 @@ class TestSyncQueryProfile(TransactionCase):
             self.assertGreater(profile['total'], 0)
             if repeat == 1:
                 _report(name, count + int(update), profile, paid=paid)
+        return profile['total']
 
     def test_sync_query_profiles(self):
         scenarios = [
@@ -232,12 +233,18 @@ class TestSyncQueryProfile(TransactionCase):
         ]
         _logger.warning('BASEER_SYNC_PROFILE_SKIP scenario=paid_invoice_5 reason=no proven invoiced sync_from_ui payload in tests')
         successes = 0
+        totals = {}
         for name, count, options in scenarios:
             try:
                 with self.env.cr.savepoint():
-                    self._run(name, count, **options)
+                    totals[name] = self._run(name, count, **options)
                 successes += 1
             except Exception as exc:
                 message = str(exc).replace('\n', '\\n').replace('\r', '\\r')
                 _logger.exception('BASEER_SYNC_PROFILE_ERROR scenario=%s error=%s', name, message)
         self.assertGreater(successes, 0, 'No query profiling scenario succeeded')
+        for name, limit in (('paid_after_draft_20', 200), ('paid_5', 110), ('draft_20', 150)):
+            self.assertIn(name, totals, 'Required profiling scenario failed: %s' % name)
+            self.assertLess(totals[name], limit, name)
+        self.assertIn('paid_20', totals, 'Required profiling scenario failed: paid_20')
+        self.assertLessEqual(totals['paid_20'] - totals['paid_5'], 6 * 15)

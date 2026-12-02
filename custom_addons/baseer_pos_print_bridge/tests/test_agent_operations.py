@@ -3,10 +3,13 @@ import hashlib
 import json
 import struct
 from datetime import timedelta
+from unittest.mock import MagicMock, patch
 
 from odoo import Command, fields
 from odoo.exceptions import UserError, ValidationError
 from odoo.tests.common import TransactionCase, tagged
+
+from ..controllers import agent_api
 
 
 @tagged('post_install', '-at_install')
@@ -78,6 +81,88 @@ class TestBaseerAgentOperations(TransactionCase):
         self.assertTrue(self.agent._claim_runtime(second_runtime))
         self.assertFalse(self.agent._heartbeat(runtime_id=first_runtime))
         self.assertTrue(self.agent._heartbeat(runtime_id=second_runtime))
+
+    def test_heartbeat_skips_recent_unchanged_write(self):
+        now = fields.Datetime.now()
+        self.agent.with_context(baseer_print_internal=True).write({
+            'state': 'online', 'last_seen_at': now, 'agent_version': '1.4.6',
+        })
+        model = type(self.agent)
+        original = model.write
+        with patch.object(model, 'write', autospec=True, side_effect=original) as write:
+            self.assertTrue(self.agent._heartbeat('1.4.6'))
+            write.assert_not_called()
+            self.agent.with_context(baseer_print_internal=True).write({
+                'last_seen_at': now - timedelta(seconds=3),
+            })
+            write.reset_mock()
+            self.assertTrue(self.agent._heartbeat('1.4.6'))
+            self.assertEqual(write.call_count, 1)
+            write.reset_mock()
+            self.assertTrue(self.agent._heartbeat('1.4.7'))
+            self.assertEqual(write.call_count, 1)
+
+    def test_runtime_fast_path_and_renewal(self):
+        runtime = 'runtime-fast-path-0001'
+        self.assertTrue(self.agent._claim_runtime(runtime))
+        self.agent.invalidate_recordset(['runtime_instance_id', 'runtime_lease_expires_at'])
+        expiry = self.agent.runtime_lease_expires_at
+        with self.assertQueryCount(0):
+            self.assertTrue(self.agent._claim_runtime(runtime))
+        self.assertFalse(self.agent._claim_runtime('runtime-other-owner-0002'))
+        self.env.cr.execute("UPDATE baseer_print_agent SET runtime_lease_expires_at = NOW() + INTERVAL '30 seconds' WHERE id = %s", [self.agent.id])
+        self.agent.invalidate_recordset(['runtime_lease_expires_at'])
+        self.assertTrue(self.agent._claim_runtime(runtime))
+        self.assertGreaterEqual(self.agent.runtime_lease_expires_at, expiry)
+
+    def test_poll_contract_and_runtime_errors(self):
+        api = agent_api.BaseerPrintAgentApi()
+        agent = MagicMock()
+        agent._heartbeat.return_value = True
+        job_model = MagicMock()
+        request = MagicMock()
+        request.env.__getitem__.return_value = job_model
+        body = {'agent_version': '1.4.6', 'runtime_id': 'runtime-fast-path-0001'}
+        with patch.object(api, '_body', return_value=body), patch.object(api, '_agent', return_value=agent), \
+                patch.object(api, '_response', side_effect=lambda payload, status=200: (payload, status)), \
+                patch.object(agent_api, 'request', request):
+            job_model._claim_for_agent.return_value = False
+            self.assertEqual(api.poll(), ({'job': None, 'printers_synced': False, 'next_poll_ms': 3000}, 200))
+            job_model._claim_for_agent.return_value = {'id': 17}
+            self.assertEqual(api.poll(), ({'job': {'id': 17}, 'printers_synced': False, 'next_poll_ms': 1000}, 200))
+            agent._heartbeat.return_value = False
+            self.assertEqual(api.poll(), ({'error': 'agent_already_running'}, 409))
+            with patch.object(api, '_agent', return_value=False):
+                self.assertEqual(api.poll(), ({'error': 'unauthorized'}, 401))
+            body['printers'] = 'invalid'
+            self.assertEqual(api.poll(), ({'error': 'invalid_request'}, 400))
+
+    def test_printer_sync_cache_only_remembers_committed_sync(self):
+        api = agent_api.BaseerPrintAgentApi()
+        request = MagicMock()
+        request.env.cr.dbname = 'test-cache'
+        agent = MagicMock(id=987654)
+        printer = {'display_name': 'Printer', 'machine_identifier': 'A', 'driver_name': ''}
+        callbacks = []
+        request.env.cr.postcommit.add.side_effect = callbacks.append
+        model = request.env.__getitem__.return_value
+        agent_api.PRINTER_SYNC_CACHE.clear()
+        try:
+            with patch.object(agent_api, 'request', request):
+                api._sync_printers_cached(agent, [printer])
+                api._sync_printers_cached(agent, [printer])  # No commit yet.
+                self.assertEqual(model._sync_from_agent.call_count, 2)
+                callbacks[-1]()
+                api._sync_printers_cached(agent, [printer])
+                self.assertEqual(model._sync_from_agent.call_count, 2)
+                api._sync_printers_cached(agent, [dict(printer, display_name='Changed')])
+                self.assertEqual(model._sync_from_agent.call_count, 3)
+                callbacks[-1]()
+                with patch.object(agent_api.time, 'monotonic', return_value=10**12):
+                    api._sync_printers_cached(agent, [dict(printer, display_name='Changed')])
+                self.assertEqual(model._sync_from_agent.call_count, 4)
+        finally:
+            agent_api.PRINTER_SYNC_CACHE.clear()
 
     def test_controlled_release_requires_the_exact_active_runtime(self):
         """Repair may hand over locally, but never force another owner out."""

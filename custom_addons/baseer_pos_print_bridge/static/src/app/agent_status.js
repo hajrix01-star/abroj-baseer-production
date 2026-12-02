@@ -6,7 +6,7 @@ import { useService } from "@web/core/utils/hooks";
 import { Navbar } from "@point_of_sale/app/components/navbar/navbar";
 import { onWillStart, onWillUnmount, useState } from "@odoo/owl";
 
-const POLL_INTERVAL_MS = 5000;
+const POLL_INTERVAL_MS = 15000;
 
 patch(Navbar.prototype, {
     setup() {
@@ -34,6 +34,9 @@ patch(Navbar.prototype, {
             return;
         }
         try {
+            if (document.hidden) {
+                return;
+            }
             const status = await this.baseerOrm.call(
                 "pos.config",
                 "baseer_agent_status",

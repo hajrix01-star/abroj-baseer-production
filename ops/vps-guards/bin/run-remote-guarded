@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+set -u
+limit=120; grace=10; priority=10; stdin_python=0; tmp=; child=; started=$SECONDS
+usage() { echo 'Usage: run-remote-guarded [--timeout SECONDS] [--kill-after SECONDS] [--nice N] [--stdin-python | -- COMMAND...]' >&2; exit 2; }
+while (($#)); do
+ case "$1" in
+  --timeout|--kill-after|--nice) (($# >= 2)) || usage; case "$1" in --timeout) limit=$2;; --kill-after) grace=$2;; --nice) priority=$2;; esac; shift 2;;
+  --stdin-python) stdin_python=1; shift; break;;
+  --) shift; break;;
+  -*) usage;;
+  *) break;;
+ esac
+done
+[[ $limit =~ ^[0-9]+$ && $grace =~ ^[0-9]+$ && $priority =~ ^-?[0-9]+$ ]] || usage
+((10#$limit >= 1 && 10#$limit <= 1800 && 10#$grace >= 1 && 10#$grace <= 1800 && priority >= -20 && priority <= 19)) || usage
+cleanup() { [[ -z $tmp ]] || rm -f -- "$tmp"; }
+trap cleanup EXIT
+if ((stdin_python)); then
+ (($# == 0)) || usage
+ umask 077
+ tmp=$(mktemp "${TMPDIR:-/tmp}/run-remote-guarded.XXXXXXXX") || exit 1
+ cat > "$tmp" || { rm -f -- "$tmp"; exit 1; }
+ set -- python3 "$tmp"
+else
+ (($#)) || usage
+fi
+log() { logger -t run-remote-guarded -- "$*" 2>/dev/null || :; }
+terminate() { trap '' HUP PIPE TERM; if [[ -n $child ]]; then kill -TERM -- "-$child" 2>/dev/null || :; sleep "$grace"; kill -KILL -- "-$child" 2>/dev/null || :; wait "$child" 2>/dev/null || :; fi; log "end pid=${child:-0} status=143 duration=$((SECONDS-started))"; cleanup; exit 143; }
+trap terminate HUP PIPE TERM
+# A dedicated session keeps descendants in a group we can terminate together.
+if command -v ionice >/dev/null 2>&1; then
+ setsid timeout --foreground -k "$grace" "$limit" nice -n "$priority" ionice -c 2 -n 7 "$@" &
+else
+ setsid timeout --foreground -k "$grace" "$limit" nice -n "$priority" "$@" &
+fi
+child=$!
+# SSH_CONNECTION is the only caller metadata logged; never record command or environment.
+log "start pid=$child caller=${SSH_CONNECTION:-local}"
+wait "$child"; status=$?
+# timeout --foreground does not signal descendants. Finish the group even if its leader exited.
+if ((status == 124)); then
+ kill -TERM -- "-$child" 2>/dev/null || :
+ sleep "$grace"
+ kill -KILL -- "-$child" 2>/dev/null || :
+ status=124
+fi
+log "end pid=$child status=$status duration=$((SECONDS-started))"
+exit "$status"

@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Minute-sampled CPU watchdog. Destructive action is opt-in and fails closed."""
+import argparse
+import json
+import os
+import pwd
+import re
+import signal
+import subprocess
+import time
+from pathlib import Path
+
+HZ = os.sysconf('SC_CLK_TCK')
+
+def config(path):
+    result = {'ALLOWLIST': 'odoo,postgres', 'AUTO_KILL_ORPHANS': '0', 'ALERT_HOOK': ''}
+    try:
+        for line in Path(path).read_text().splitlines():
+            if '=' in line and not line.lstrip().startswith('#'):
+                k, v = line.split('=', 1)
+                if k.strip() in result:
+                    result[k.strip()] = v.strip().strip('"\'')
+    except FileNotFoundError:
+        pass
+    return result
+
+def read_process(root, pid):
+    p = root / str(pid)
+    try:
+        stat = (p / 'stat').read_text(); end = stat.rindex(')'); comm = stat[stat.index('(')+1:end]
+        f = stat[end+2:].split()
+        return {'pid': int(pid), 'comm': comm, 'ppid': int(f[1]), 'ticks': int(f[11])+int(f[12]),
+                'start': int(f[19]), 'uid': p.stat().st_uid}
+    except (OSError, ValueError, IndexError):
+        return None
+
+def is_orphan(root, p):
+    if p['ppid'] != 1 or p['comm'] not in ('python', 'python3', 'bash', 'sh', 'node', 'perl'):
+        return False
+    try:
+        cg = (root / str(p['pid']) / 'cgroup').read_text()
+        return bool(re.search(r'(?:^|/)session-[^/\s]+\.scope(?:/|$)', cg, re.M))
+    except OSError:
+        return False
+
+def safe_to_kill(root, p, cpu, high_minutes):
+    if not (is_orphan(root, p) and p['uid'] == 0 and cpu > 90 and high_minutes >= 30):
+        return False
+    base = root / str(p['pid'])
+    try:
+        args = (base / 'cmdline').read_bytes().rstrip(b'\0').split(b'\0')
+        if not (args == [b'python3'] or args == [b'python3', b'-'] or (len(args) >= 3 and args[:2] == [b'python3', b'-c'])):
+            return False
+        io = dict(line.split(':', 1) for line in (base / 'io').read_text().splitlines() if ':' in line)
+        if int(io['write_bytes']) >= 1000000:
+            return False
+        for fd in (base / 'fd').iterdir():
+            target = os.readlink(fd)
+            if target.startswith('socket:'):
+                return False
+            flags = next(line for line in (base / 'fdinfo' / fd.name).read_text().splitlines() if line.startswith('flags:'))
+            if int(flags.split()[1], 8) & os.O_ACCMODE:
+                return False
+        return True
+    except (OSError, ValueError, KeyError, StopIteration):
+        return False
+
+def evaluate(previous, processes, now, root, allowlist):
+    out = {}; alerts = []
+    for p in processes:
+        if p['pid'] in (1, os.getpid()) or p['comm'] in allowlist:
+            continue
+        key = str(p['pid']) + ':' + str(p['start']); old = previous.get(key, {})
+        elapsed = now - old.get('time', now)
+        valid = 0 < elapsed <= 120 and p['ticks'] >= old.get('ticks', p['ticks'])
+        cpu = (p['ticks'] - old['ticks']) / HZ / elapsed * 100 if valid else 0
+        orphan = is_orphan(root, p)
+        duration = old.get('duration', 0) + elapsed if valid and cpu > 50 else 0
+        high = old.get('high', 0) + elapsed if valid and cpu > 90 else 0
+        item = {'time': now, 'ticks': p['ticks'], 'duration': duration, 'high': high, 'last_alert': old.get('last_alert', 0)}
+        if duration >= (600 if orphan else 900) and now - item['last_alert'] >= 3600:
+            alerts.append((p, cpu, orphan, high)); item['last_alert'] = now
+        out[key] = item
+    return out, alerts
+
+def emit(message, hook, dry):
+    record = json.dumps(message, separators=(',', ':'))
+    if dry:
+        print(record); return
+    with open('/var/log/runaway-watchdog.log', 'a') as f: f.write(record + '\n')
+    subprocess.run(['logger', '-p', 'user.crit', '-t', 'runaway-watchdog', '--', record], check=False)
+    if hook:
+        try: subprocess.run([hook, record], check=False, timeout=15)
+        except (OSError, subprocess.TimeoutExpired): pass
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument('--once', action='store_true'); ap.add_argument('--dry-run', action='store_true'); ap.add_argument('--proc-root', default='/proc'); ap.add_argument('--state-dir', default='/var/lib/runaway-watchdog'); ap.add_argument('--config', default='/etc/runaway-watchdog.conf'); args = ap.parse_args()
+    root = Path(args.proc_root); statefile = Path(args.state_dir) / 'state.json'; cfg = config(args.config); now = time.time()
+    try: previous = json.loads(statefile.read_text())
+    except (OSError, ValueError): previous = {}
+    processes = [p for d in root.iterdir() if d.name.isdigit() for p in [read_process(root, d.name)] if p]
+    state, alerts = evaluate(previous, processes, now, root, set(cfg['ALLOWLIST'].split(',')))
+    for p, cpu, orphan, high in alerts:
+        msg = {'event': 'runaway', 'pid': p['pid'], 'comm': p['comm'], 'cpu_percent': round(cpu, 1), 'orphan': orphan, 'time': now}
+        emit(msg, cfg['ALERT_HOOK'], args.dry_run)
+    # Evaluate independently of alert rate limiting; only signal a verified unchanged process.
+    if cfg['AUTO_KILL_ORPHANS'] == '1':
+        for p in processes:
+            key = str(p['pid']) + ':' + str(p['start']); item = state.get(key)
+            if not item: continue
+            old = previous.get(key, {}); elapsed = now - old.get('time', now)
+            cpu = (p['ticks'] - old.get('ticks', p['ticks'])) / HZ / elapsed * 100 if 0 < elapsed <= 120 else 0
+            if safe_to_kill(root, p, cpu, item['high'] / 60):
+                emit({'event': 'auto_kill_candidate', 'pid': p['pid'], 'time': now}, cfg['ALERT_HOOK'], args.dry_run)
+                if not args.dry_run and root == Path('/proc'):
+                    current = read_process(root, p['pid'])
+                    if current and current['start'] == p['start'] and safe_to_kill(root, current, cpu, item['high'] / 60):
+                        os.kill(p['pid'], signal.SIGTERM); time.sleep(15)
+                        current = read_process(root, p['pid'])
+                        if current and current['start'] == p['start'] and safe_to_kill(root, current, cpu, item['high'] / 60): os.kill(p['pid'], signal.SIGKILL)
+                        emit({'event': 'auto_kill_completed', 'pid': p['pid'], 'time': time.time()}, cfg['ALERT_HOOK'], False)
+    if not args.dry_run:
+        statefile.parent.mkdir(parents=True, exist_ok=True); temp = statefile.with_suffix('.tmp'); temp.write_text(json.dumps(state)); os.replace(temp, statefile)
+if __name__ == '__main__': main()

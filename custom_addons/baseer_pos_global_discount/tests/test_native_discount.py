@@ -113,6 +113,19 @@ class TestNativeDiscountSync(TransactionCase):
         self.env['pos.order'].sync_from_ui([copy.deepcopy(payload)])
         self.assertEqual(len(order.message_ids.filtered(lambda m: 'خصم فاتورة ثابت' in str(m.body))), 1)
 
+    def test_sync_rejects_existing_legacy_marker_in_later_update(self):
+        import copy
+        order, payload = self._payload()
+        other = TestGlobalDiscount._order(self, price=20)
+        line = other.lines
+        line.sudo().write({'baseer_global_discount_line': True})
+        # Omitted client metadata must still be read from the persisted line.
+        for command in payload['lines']:
+            command[2].pop('baseer_global_discount_line', None)
+        payload['lines'].append(Command.update(line.id, {'qty': line.qty}))
+        with self.assertRaises(UserError), self.env.cr.savepoint():
+            self.env['pos.order'].sync_from_ui([copy.deepcopy(payload)])
+
     def test_rejections(self):
         import copy
         order, payload = self._payload()

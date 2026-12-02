@@ -1,4 +1,5 @@
 from uuid import uuid4
+from unittest.mock import patch
 
 from odoo import Command, fields
 from odoo.exceptions import AccessError, ValidationError
@@ -7,6 +8,30 @@ from odoo.tests.common import TransactionCase, tagged
 
 @tagged('post_install', '-at_install')
 class TestBaseerPosProductSubstitution(TransactionCase):
+    def test_multi_line_write_looks_up_protected_snapshots_once_per_guard(self):
+        _config, order, _replacement = self._protected_order(enabled=True)
+        source = order.lines[0]
+        self.env['pos.order.line'].create([{
+            'order_id': order.id, 'product_id': source.product_id.id,
+            'uuid': str(uuid4()), 'qty': 1, 'price_unit': 10,
+            'price_subtotal': 10, 'price_subtotal_incl': 10,
+            'full_product_name': source.full_product_name,
+        } for _ in range(19)])
+        OrderClass = type(self.env['pos.order'])
+        original = OrderClass._baseer_substitution_locked_snapshots
+        calls = []
+
+        def counted(model, target):
+            calls.append(target.id)
+            return original(model, target)
+
+        with patch.object(OrderClass, '_baseer_substitution_locked_snapshots', counted):
+            order.lines.write({'discount': 0})
+        # One lookup before the write and one for the post-write guard.
+        self.assertEqual(calls, [order.id, order.id])
+        self.assertEqual(len(order.lines), 20)
+        self.assertTrue(all(line.discount == 0 for line in order.lines))
+
     def _protected_order(self, *, enabled=False, payment_method_ids=None):
         config_values = {
             'name': 'PPS controlled register',

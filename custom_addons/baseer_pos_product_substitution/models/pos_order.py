@@ -630,10 +630,14 @@ class PosOrderLine(models.Model):
         self.invalidate_recordset()
         internal = self.env.context.get('baseer_protected_command') is _PROTECTED_COMMAND_TOKEN
         if not internal:
+            snapshots_by_order = {}
             for line in self.filtered(lambda row: row.order_id.state == 'draft'
                                       and row.order_id.config_id.baseer_substitution_enabled
                                       and row.product_id.baseer_substitution_enabled and row.qty > 0):
-                if line.uuid in self.env['pos.order']._baseer_substitution_locked_snapshots(line.order_id):
+                order = line.order_id
+                if order.id not in snapshots_by_order:
+                    snapshots_by_order[order.id] = self.env['pos.order']._baseer_substitution_locked_snapshots(order)
+                if line.uuid in snapshots_by_order[order.id]:
                     continue
                 if ('qty' in values and values['qty'] < line.qty - 0.000001
                         or 'order_id' in values and values['order_id'] != line.order_id.id

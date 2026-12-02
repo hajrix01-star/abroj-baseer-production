@@ -1,10 +1,11 @@
 """Log observed POS query profiles in the Odoo integration environment."""
 import logging
+import os
 import re
 import time
 import traceback
 from collections import Counter, defaultdict
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from copy import deepcopy
 from unittest.mock import patch
 from uuid import uuid4
@@ -248,3 +249,34 @@ class TestSyncQueryProfile(TransactionCase):
             self.assertLess(totals[name], limit, name)
         self.assertIn('paid_20', totals, 'Required profiling scenario failed: paid_20')
         self.assertLessEqual(totals['paid_20'] - totals['paid_5'], 6 * 15)
+
+    def test_paid_invoice_query_budget(self):
+        # Needs the separate invoice-budget workflow (accounting setup); skipped in the main POS sync job.
+        if os.environ.get('BASEER_INVOICE_BUDGET') != '1':
+            self.skipTest('invoice budget runs only in test-baseer-pos-invoice-budget.yml')
+        config, session = self._config(False, paid=True)
+        partner = self.env['res.partner'].create({'name': 'Invoice budget customer'})
+        Pos = self.env['pos.order'].with_user(self.cashier).with_context(allowed_company_ids=self.company.ids)
+        signature_model = type(self.env['account.move'])
+        signature = (patch.object(signature_model, '_l10n_sa_get_digital_signature', return_value='test-signature')
+                     if hasattr(signature_model, '_l10n_sa_get_digital_signature') else nullcontext())
+        totals = []
+        with signature:
+            for count in (1, 5):
+                payload = self._payload(session, count, paid=True)
+                payload.update(partner_id=partner.id, to_invoice=True)
+                draft = deepcopy(payload)
+                draft.update(state='draft', amount_paid=0, payment_ids=[])
+                Pos.sync_from_ui([draft])
+                payload['lines'] = []
+                with _query_profile() as profile:
+                    Pos.sync_from_ui([payload])
+                order = Pos.search([('uuid', '=', payload['uuid'])])
+                self.assertEqual(len(order), 1)
+                self.assertEqual(len(order.lines), count)
+                self.assertTrue(order.account_move)
+                self.assertEqual(order.account_move.state, 'posted')
+                self.assertEqual(order.state, 'done')
+                totals.append(profile['total'])
+        self.assertLessEqual(max(totals), 900)
+        self.assertLessEqual(totals[1] - totals[0], 160)

@@ -851,12 +851,17 @@ class LoanAccountMove(models.Model):
         if not _internal(self):
             if {'baseer_loan_id', 'baseer_legacy_origin_move_id'} & set(vals):
                 raise AccessError(_('Advance source links cannot be changed.'))
-            if 'ref' in vals and _protected_legacy_lines(self.line_ids):
+            protected_legacy = None
+            if 'ref' in vals:
+                protected_legacy = _protected_legacy_lines(self.line_ids)
+            if protected_legacy:
                 raise UserError(_('Posted advance entries are protected. Use a controlled advance correction.'))
-            if (self.filtered(lambda m: (m.baseer_loan_id or m.baseer_legacy_origin_move_id) and m.state == 'posted') or _protected_legacy_lines(self.line_ids)) and set(vals) & {
+            if set(vals) & {
                 'state', 'date', 'journal_id', 'company_id', 'currency_id', 'line_ids', 'partner_id', 'move_type',
             }:
-                raise UserError(_('Posted advance entries are protected. Use a controlled advance correction.'))
+                if (self.filtered(lambda m: (m.baseer_loan_id or m.baseer_legacy_origin_move_id) and m.state == 'posted')
+                        or (protected_legacy if protected_legacy is not None else _protected_legacy_lines(self.line_ids))):
+                    raise UserError(_('Posted advance entries are protected. Use a controlled advance correction.'))
         return super().write(vals)
 
     def unlink(self):

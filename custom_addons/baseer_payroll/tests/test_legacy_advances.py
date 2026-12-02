@@ -6,6 +6,7 @@ All records in this module are fictitious and live in the isolated test DB.
 from odoo import Command, fields
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests.common import TransactionCase, tagged
+from odoo.sql_db import Cursor
 from psycopg2 import IntegrityError
 from unittest import TestCase
 from unittest.mock import patch
@@ -113,6 +114,30 @@ class LegacyAdvanceMigrationCase(TransactionCase):
         run.slip_ids.filtered(lambda slip: slip.employee_id != self.employee).unlink()
         self.assertEqual(len(run.slip_ids), 1)
         return run, run.slip_ids
+
+    def test_move_write_legacy_guard_query_budget_and_protection(self):
+        move = self._posted_opening([('ADV-BUDGET', 300, self.historical_partner)])
+        original = Cursor.execute
+        queries = []
+
+        def execute(cursor, query, *args, **kwargs):
+            if 'SELECT 1 FROM baseer_hr_loan WHERE source_type' in str(query):
+                queries.append(query)
+            return original(cursor, query, *args, **kwargs)
+
+        with patch.object(Cursor, 'execute', execute):
+            move.write({'narration': 'Budget note'})
+        self.assertEqual(len(queries), 0)
+        with patch.object(Cursor, 'execute', execute):
+            move.write({'ref': 'Budget reference', 'date': move.date})
+        self.assertEqual(len(queries), 1)
+
+        line = move.line_ids.filtered(lambda row: row.account_id == self.advance)
+        self._legacy(line, 'ADV-BUDGET', 300).action_link_legacy()
+        with self.assertRaisesRegex(UserError, 'Posted advance entries are protected'), self.cr.savepoint():
+            move.write({'ref': 'Changed reference', 'date': move.date})
+        with self.assertRaisesRegex(UserError, 'Posted advance entries are protected'), self.cr.savepoint():
+            move.write({'date': move.date})
 
     def test_opening_link_uses_only_its_own_posted_line_and_no_cash(self):
         move = self._posted_opening([

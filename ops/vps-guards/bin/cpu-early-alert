@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Periodic host CPU pressure alert, with no process arguments in output."""
+import argparse
+import json
+import os
+import pwd
+import subprocess
+import time
+from pathlib import Path
+
+HZ = os.sysconf('SC_CLK_TCK')
+def config(path):
+    result = {'ALERT_HOOK': '', 'SAMPLE_SECONDS': '25'}
+    try:
+        for line in Path(path).read_text().splitlines():
+            if '=' in line and not line.lstrip().startswith('#'):
+                k, v = line.split('=', 1)
+                if k.strip() in result: result[k.strip()] = v.strip().strip('"\'')
+    except FileNotFoundError: pass
+    return result
+
+def cpu_stat(root):
+    fields = (root / 'stat').read_text().splitlines()[0].split()[1:]
+    values = [int(x) for x in fields[:8]]
+    while len(values) < 8: values.append(0)
+    return values
+
+def processes(root):
+    result = {}
+    for p in root.iterdir():
+        if not p.name.isdigit(): continue
+        try:
+            s = (p / 'stat').read_text(); end = s.rindex(')'); fields = s[end+2:].split()
+            result[p.name] = {'pid': int(p.name), 'comm': s[s.index('(')+1:end], 'ticks': int(fields[11])+int(fields[12]), 'start': int(fields[19]), 'uid': p.stat().st_uid}
+        except (OSError, ValueError, IndexError): continue
+    return result
+
+def top_processes(before, after, elapsed, uptime):
+    result = []
+    for key, p in after.items():
+        old = before.get(key)
+        if not old or old['start'] != p['start'] or elapsed <= 0: continue
+        try: user = pwd.getpwuid(p['uid']).pw_name
+        except KeyError: user = str(p['uid'])
+        result.append({'pid': p['pid'], 'comm': p['comm'], 'user': user, 'cpu_percent': round(max(0, p['ticks']-old['ticks']) / HZ / elapsed * 100, 1), 'etime_seconds': max(0, int(uptime - p['start']/HZ))})
+    return sorted(result, key=lambda p: p['cpu_percent'], reverse=True)[:5]
+
+def evaluate(history, now, load, steal, psi):
+    # Require continuous observations spanning the window, with no missing timer runs.
+    recent = [x for x in history if 0 <= now-x['time'] <= 960]
+    recent.append({'time': now, 'load': load, 'steal': steal})
+    recent.sort(key=lambda x: x['time'])
+    def window(seconds):
+        items = [x for x in recent if now-x['time'] <= seconds + 150]
+        if not items or now-items[0]['time'] < seconds or any(b['time']-a['time'] > 300 for a,b in zip(items, items[1:])): return []
+        return items
+    w5 = window(300); w10 = window(600); w15 = window(900)
+    avg = lambda w: sum(x['steal'] for x in w) / len(w) if w else 0
+    if load >= 3 or (w5 and avg(w5) >= 40): level = 'CRIT'
+    elif (w15 and all(x['load'] >= 1.5 for x in w15)) or (w10 and avg(w10) >= 20) or (psi is not None and psi >= 60): level = 'WARN'
+    else: level = 'OK'
+    return recent, level
+
+def emit(record, hook, dry):
+    text = json.dumps(record, separators=(',', ':'))
+    if dry: print(text); return
+    with open('/var/log/cpu-early-alert.log', 'a') as f: f.write(text + '\n')
+    subprocess.run(['logger', '-p', 'user.crit' if record['level'] == 'CRIT' else 'user.warning', '-t', 'cpu-early-alert', '--', text], check=False)
+    if hook:
+        try: subprocess.run([hook, text], timeout=15, check=False)
+        except (OSError, subprocess.TimeoutExpired): pass
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument('--dry-run', action='store_true'); ap.add_argument('--proc-root', default='/proc'); ap.add_argument('--state-dir', default='/var/lib/cpu-early-alert'); ap.add_argument('--config', default='/etc/cpu-early-alert.conf'); args = ap.parse_args()
+    root = Path(args.proc_root); cfg = config(args.config); statefile = Path(args.state_dir)/'state.json'
+    try: state = json.loads(statefile.read_text())
+    except (OSError, ValueError): state = {}
+    seconds = min(30, max(20, int(cfg['SAMPLE_SECONDS'])))
+    first = cpu_stat(root); before = processes(root); start = time.monotonic(); time.sleep(seconds); elapsed = time.monotonic()-start
+    second = cpu_stat(root); after = processes(root); diff = [max(0, b-a) for a,b in zip(first, second)]; total = sum(diff)
+    steal = 100*diff[7]/total if total else 0; iowait = 100*diff[4]/total if total else 0
+    load = float((root/'loadavg').read_text().split()[2]) / (os.cpu_count() or 1)
+    try: psi = float(dict(x.split('=') for x in (root/'pressure/cpu').read_text().splitlines()[0].split()[1:])['avg300'])
+    except (OSError, ValueError, KeyError, IndexError): psi = None
+    now = time.time(); history, level = evaluate(state.get('history', []), now, load, steal, psi)
+    last = state.get('last_alert', {}); prior = state.get('level', 'OK')
+    should_emit = (level != 'OK' and now-last.get(level, 0) >= 1800) or (level == 'OK' and prior != 'OK')
+    if should_emit:
+        uptime = float((root/'uptime').read_text().split()[0]); top = top_processes(before, after, elapsed, uptime)
+        emit({'event': 'recovery' if level == 'OK' else 'pressure', 'level': level, 'time': now, 'load15_per_cpu': round(load, 2), 'steal_percent': round(steal, 2), 'iowait_percent': round(iowait, 2), 'psi_some_avg300': psi, 'top': top}, cfg['ALERT_HOOK'], args.dry_run)
+        last[level] = now
+    if not args.dry_run:
+        statefile.parent.mkdir(parents=True, exist_ok=True); temp = statefile.with_suffix('.tmp'); temp.write_text(json.dumps({'history': history, 'level': level, 'last_alert': last})); os.replace(temp, statefile)
+if __name__ == '__main__': main()

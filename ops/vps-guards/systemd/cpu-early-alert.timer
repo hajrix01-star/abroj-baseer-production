@@ -1,0 +1,8 @@
+[Unit]
+Description=Sample CPU pressure every two minutes
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+AccuracySec=1s
+[Install]
+WantedBy=timers.target

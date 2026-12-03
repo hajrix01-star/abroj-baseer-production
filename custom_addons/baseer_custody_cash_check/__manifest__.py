@@ -1,6 +1,6 @@
 {
     'name': 'Custody and cash reconciliation',
-    'version': '19.0.1.0.0',
+    'version': '19.0.2.0.0',
     'category': 'Baseer/Platform',
     'author': 'Baseer',
     'license': 'LGPL-3',
@@ -23,8 +23,15 @@
     'assets': {
         'web.assets_backend': [
             'baseer_custody_cash_check/static/src/js/amount_field.js',
+            'baseer_custody_cash_check/static/src/js/dashboard/ccc_helpers.js',
+            'baseer_custody_cash_check/static/src/js/dashboard/ccc_dashboard.js',
+            'baseer_custody_cash_check/static/src/js/dashboard/ccc_dashboard.xml',
+            'baseer_custody_cash_check/static/src/js/dashboard/ccc_dashboard.scss',
             'baseer_custody_cash_check/static/src/xml/amount_field.xml',
             'baseer_custody_cash_check/static/src/scss/custody_cash_check.scss',
+        ],
+        'web.assets_unit_tests': [
+            'baseer_custody_cash_check/static/tests/ccc_helpers.test.js',
         ],
     },
     'installable': True,

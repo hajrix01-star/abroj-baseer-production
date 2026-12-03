@@ -3,11 +3,11 @@ import { Component, onWillStart, useState } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { _t } from "@web/core/l10n/translation";
-import { AMOUNTS, buildDomain, formatRow, latestRecord } from "./ccc_helpers";
+import { user } from "@web/core/user";
+import { AMOUNTS, buildDomain, formatRow, latestRecord, monthBounds, monthOptions } from "./ccc_helpers";
 
 const MODEL = "baseer.custody.cash.check";
 const fields = ["name", "date", "user_id", "representative_partner_id", ...AMOUNTS];
-const localDate = (date) => `${date.getFullYear()}-${`${date.getMonth() + 1}`.padStart(2, "0")}-${`${date.getDate()}`.padStart(2, "0")}`;
 
 export class CustodyCashDashboard extends Component {
     static template = "baseer_custody_cash_check.Dashboard";
@@ -16,7 +16,10 @@ export class CustodyCashDashboard extends Component {
         this.orm = useService("orm");
         this.action = useService("action");
         this.notification = useService("notification");
-        this.state = useState({ rows: [], representatives: [], filters: { from: "", to: "", representative: "" }, capped: false, loading: true, quick: "all" });
+        this.timeZone = user.context.tz || Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Riyadh";
+        const options = monthOptions({ timeZone: this.timeZone });
+        const month = options[0].value;
+        this.state = useState({ rows: [], representatives: [], months: options, month, filters: { ...monthBounds(month, this.timeZone), representative: "" }, capped: false, loading: true });
         this.requestId = 0;
         this.allRepresentatives = _t("كل المندوبين");
         this.cards = [
@@ -32,11 +35,13 @@ export class CustodyCashDashboard extends Component {
         const request = ++this.requestId;
         this.state.loading = true;
         try {
-            const [rows, groups] = await Promise.all([
+            const [rows, groups, earliest] = await Promise.all([
                 this.orm.searchRead(MODEL, buildDomain(this.state.filters), fields, { limit: 501, order: "date desc, id desc" }),
                 this.orm.call(MODEL, "read_group", [[], ["representative_partner_id"], ["representative_partner_id"]], { lazy: false }),
+                this.orm.searchRead(MODEL, [], ["date"], { limit: 1, order: "date asc, id asc" }),
             ]);
             if (request !== this.requestId) return;
+            this.state.months = monthOptions({ timeZone: this.timeZone, earliestRecordDate: earliest[0]?.date });
             this.state.representatives = groups.filter((group) => group.representative_partner_id).map((group) => group.representative_partner_id).sort((a, b) => a[1].localeCompare(b[1]));
             this.state.capped = rows.length > 500;
             this.state.rows = rows.slice(0, 500).map(formatRow);
@@ -44,15 +49,9 @@ export class CustodyCashDashboard extends Component {
             if (request === this.requestId) this.state.loading = false;
         }
     }
-    filterChanged() { this.state.quick = "custom"; return this.reload(); }
-    quickFilter(kind) {
-        const today = new Date();
-        let start = new Date(today);
-        if (kind === "week") start.setDate(start.getDate() - 6);
-        if (kind === "month") start.setDate(1);
-        this.state.filters.from = kind === "all" ? "" : localDate(start);
-        this.state.filters.to = kind === "all" ? "" : localDate(today);
-        this.state.quick = kind;
+    filterChanged() { return this.reload(); }
+    monthChanged() {
+        Object.assign(this.state.filters, this.state.month ? monthBounds(this.state.month, this.timeZone) : { from: "", to: "" });
         return this.reload();
     }
     onRowKeydown(ev, id) {

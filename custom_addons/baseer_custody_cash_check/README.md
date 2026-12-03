@@ -38,3 +38,7 @@ Never install or test against the base template. For upgrade verification, insta
 
 
 Dashboard KPIs show the values of the latest record in the filtered set, ordered by date descending then ID descending. The caption identifies its date, representative (or all representatives), and reference. The dashboard displays at most 500 records; PDF and Excel use the same displayed IDs.
+
+The dashboard defaults to the current month in the user timezone. The month dropdown includes at least 12 consecutive months and extends back to the earliest visible record; **كل الأشهر** removes the date filter. PDF and Excel export the displayed records.
+
+A new reconciliation selects the purchase representative automatically when exactly one active, eligible representative is available for its company. Changing company applies the same rule while preserving an eligible selection, and refreshes the official preview.

@@ -27,13 +27,11 @@
     .o_ccc_subtitle bdi, .o_ccc_caption bdi[dir="ltr"], .o_ccc_table td:first-child bdi { white-space: nowrap; }
     .o_ccc_caption { margin-block: 14px; color: var(--ccc-muted, var(--secondary-color, GrayText)); font-size: .85rem; overflow-wrap: anywhere; }
     .o_ccc_toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 14px; margin-block: 20px; padding: 16px; border: 1px solid var(--ccc-border, color-mix(in srgb, var(--body-color, CanvasText) 16%, transparent)); border-radius: 16px; background: var(--ccc-surface, var(--body-bg, Canvas)); }
-    .o_ccc_filters, .o_ccc_actions, .o_ccc_chips { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; min-width: 0; }
+    .o_ccc_filters, .o_ccc_actions { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; min-width: 0; }
     .o_ccc_filters { flex: 1 1 390px; }
     .o_ccc_filters label { flex: 1 1 115px; min-width: 0; color: var(--ccc-muted, var(--secondary-color, GrayText)); font-size: .85rem; }
-    .o_ccc_filters input, .o_ccc_filters select { width: 100%; min-width: 0; height: 44px; margin-block-start: 5px; border: 1px solid var(--ccc-border, color-mix(in srgb, var(--body-color, CanvasText) 16%, transparent)); border-radius: 9px; background-color: var(--body-bg, Canvas); color: var(--body-color, CanvasText); }
-    .o_ccc_filters input:focus, .o_ccc_filters select:focus { border-color: var(--primary, rebeccapurple); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary, rebeccapurple) 25%, transparent); outline: 0; }
-    .o_ccc_chips button { min-height: 38px; padding: 0 12px; border: 1px solid var(--ccc-border, color-mix(in srgb, var(--body-color, CanvasText) 16%, transparent)); border-radius: 999px; background: var(--body-bg, Canvas); color: var(--body-color, CanvasText); }
-    .o_ccc_chips button.active { border-color: var(--primary, rebeccapurple); background: var(--primary, rebeccapurple); color: white; }
+    .o_ccc_filters select { width: 100%; min-width: 0; height: 44px; margin-block-start: 5px; border: 1px solid var(--ccc-border, color-mix(in srgb, var(--body-color, CanvasText) 16%, transparent)); border-radius: 9px; background-color: var(--body-bg, Canvas); color: var(--body-color, CanvasText); }
+    .o_ccc_filters select:focus { border-color: var(--primary, rebeccapurple); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary, rebeccapurple) 25%, transparent); outline: 0; }
     .o_ccc_actions { margin-inline-start: auto; }
     .o_ccc_actions button { min-height: 44px; border-radius: 9px; white-space: nowrap; }
     .o_ccc_actions .fa { margin-inline-end: 5px; }
@@ -60,9 +58,7 @@
         .o_ccc_toolbar { padding: 12px; }
         .o_ccc_filters { flex-basis: 100%; flex-direction: column; align-items: stretch; }
         .o_ccc_filters label { flex: auto; width: 100%; }
-        .o_ccc_chips, .o_ccc_actions { width: 100%; }
-        .o_ccc_chips button { min-height: 44px; }
-        .o_ccc_actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .o_ccc_actions { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .o_ccc_actions button:first-child { grid-column: 1 / -1; }
         .o_ccc_table, .o_ccc_table tbody, .o_ccc_table tr, .o_ccc_table td { display: block; width: 100%; min-width: 0; }
         .o_ccc_table { border: 0; border-radius: 0; overflow: visible; background: transparent; }

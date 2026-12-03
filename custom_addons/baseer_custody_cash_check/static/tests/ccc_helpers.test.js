@@ -1,6 +1,6 @@
 /** @odoo-module **/
 import { expect, test } from "@odoo/hoot";
-import { buildDomain, latestRecord, formatRow } from "@baseer_custody_cash_check/js/dashboard/ccc_helpers";
+import { buildDomain, latestRecord, formatRow, monthBounds, arabicMonthLabel, monthOptions } from "@baseer_custody_cash_check/js/dashboard/ccc_helpers";
 
 test("dashboard filters and latest record use date then ID", () => {
     expect(buildDomain({ from: "2026-01-01", to: "2026-01-31", representative: "4" })).toEqual([
@@ -14,4 +14,18 @@ test("dashboard formats signs independently", () => {
     expect(row.amounts.rep_remaining.negative).toBe(true);
     expect(row.amounts.till_remaining.negative).toBe(false);
     expect(row.amounts.cash_difference.negative).toBe(true);
+});
+
+test("month options and bounds use calendar months in the user zone", () => {
+    expect(monthBounds("2024-02", "Asia/Riyadh")).toEqual({ from: "2024-02-01", to: "2024-02-29" });
+    expect(monthBounds(2024, 2, "Asia/Riyadh")).toEqual({ from: "2024-02-01", to: "2024-02-29" });
+    expect(monthBounds("٢٠٢٦-١٢", "Asia/Riyadh")).toEqual({ from: null, to: null });
+    expect(monthBounds(NaN, 2, "Asia/Riyadh")).toEqual({ from: null, to: null });
+    expect(arabicMonthLabel(2026, 12)).toBe("ديسمبر 2026");
+    const options = monthOptions({ now: new Date("2026-12-01T00:30:00Z"), timeZone: "America/Los_Angeles", earliestRecordDate: "2025-01-20" });
+    expect(options[0].value).toBe("2026-11");
+    expect(options[options.length - 2].value).toBe("2025-01");
+    expect(options[options.length - 1].value).toBe("");
+    expect(options.slice(0, -1).every((option) => /^\d{4}-\d{2}$/.test(option.value))).toBe(true);
+    expect(monthOptions({ now: new Date("2026-12-03T00:00:00Z"), timeZone: "Asia/Riyadh" }).length).toBe(13);
 });

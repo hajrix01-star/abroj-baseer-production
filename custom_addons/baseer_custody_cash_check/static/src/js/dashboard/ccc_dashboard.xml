@@ -16,11 +16,9 @@
   </p>
   <div class="o_ccc_toolbar">
    <div class="o_ccc_filters">
-    <label>من <input type="date" class="form-control" t-model="state.filters.from" t-on-change="filterChanged"/></label>
-    <label>إلى <input type="date" class="form-control" t-model="state.filters.to" t-on-change="filterChanged"/></label>
+    <label>الشهر <select class="form-select" t-model="state.month" t-on-change="monthChanged"><t t-foreach="state.months" t-as="month" t-key="month.value"><option t-att-value="month.value" t-esc="month.label"/></t></select></label>
     <label>المندوب <select class="form-select" t-model="state.filters.representative" t-on-change="filterChanged"><option value="">كل المندوبين</option><t t-foreach="state.representatives" t-as="rep" t-key="rep[0]"><option t-att-value="rep[0]" t-esc="rep[1]"/></t></select></label>
    </div>
-   <div class="o_ccc_chips"><button t-att-class="state.quick === 'all' ? 'active' : ''" t-on-click="() => this.quickFilter('all')">الكل</button><button t-att-class="state.quick === 'today' ? 'active' : ''" t-on-click="() => this.quickFilter('today')">اليوم</button><button t-att-class="state.quick === 'week' ? 'active' : ''" t-on-click="() => this.quickFilter('week')">آخر 7 أيام</button><button t-att-class="state.quick === 'month' ? 'active' : ''" t-on-click="() => this.quickFilter('month')">هذا الشهر</button></div>
    <div class="o_ccc_actions"><button class="btn btn-primary" t-on-click="() => this.openDialog()"><i class="fa fa-plus" aria-hidden="true"/> مطابقة جديدة</button><button class="btn btn-outline-secondary" t-att-disabled="!state.rows.length || state.loading" t-on-click="() => this.exportRows('action_export_pdf')"><i class="fa fa-file-pdf-o" aria-hidden="true"/> PDF</button><button class="btn btn-outline-secondary" t-att-disabled="!state.rows.length || state.loading" t-on-click="() => this.exportRows('action_export_xlsx')"><i class="fa fa-file-excel-o" aria-hidden="true"/> Excel</button></div>
   </div>
   <p t-if="state.capped" class="o_ccc_caption">تُعرض أول 500 مطابقة فقط، ويشمل التصدير السجلات المعروضة.</p>

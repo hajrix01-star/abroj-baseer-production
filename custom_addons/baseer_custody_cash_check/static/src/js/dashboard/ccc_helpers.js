@@ -20,3 +20,29 @@ export function formatRow(row) {
     }
     return { ...row, amounts };
 }
+
+const { DateTime } = luxon;
+const ARABIC_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+export function monthBounds(year, month, timeZone) {
+    if (typeof year === "string") {
+        timeZone = month;
+        const match = /^(\d{4})-(\d{2})$/.exec(year);
+        [year, month] = match ? [Number(match[1]), Number(match[2])] : [NaN, NaN];
+    }
+    if (!Number.isFinite(year) || !Number.isFinite(month)) return { from: null, to: null };
+    const date = DateTime.fromObject({ year, month, day: 1 }, { zone: timeZone || "local" });
+    return { from: date.toISODate(), to: date.endOf("month").toISODate() };
+}
+export function arabicMonthLabel(year, month) {
+    return `${ARABIC_MONTHS[month - 1]} ${year}`;
+}
+export function monthOptions({ now = new Date(), timeZone, earliestRecordDate, minMonths = 12 }) {
+    const current = DateTime.fromJSDate(now, { zone: timeZone || "local" }).startOf("month");
+    const earliest = earliestRecordDate && DateTime.fromISO(earliestRecordDate, { zone: timeZone || "local" }).startOf("month");
+    const options = [];
+    for (let date = current; options.length < minMonths || (earliest && earliest.isValid && date >= earliest); date = date.minus({ months: 1 })) {
+        options.push({ value: `${date.year}-${String(date.month).padStart(2, "0")}`, label: arabicMonthLabel(date.year, date.month) });
+    }
+    options.push({ value: "", label: "كل الأشهر" });
+    return options;
+}

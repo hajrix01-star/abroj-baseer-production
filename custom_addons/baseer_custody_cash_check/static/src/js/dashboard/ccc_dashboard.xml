@@ -24,12 +24,12 @@
   <p t-if="state.capped" class="o_ccc_caption">تُعرض أول 500 مطابقة فقط، ويشمل التصدير السجلات المعروضة.</p>
   <p t-if="state.loading" class="o_ccc_empty"><i class="fa fa-spinner fa-spin" aria-hidden="true"/>جارٍ التحميل...</p>
   <p t-if="!state.rows.length and !state.loading" class="o_ccc_empty"><i class="fa fa-inbox" aria-hidden="true"/>لا توجد مطابقات لهذه المرشحات. ابدأ بمطابقة جديدة أو غيّر المرشحات.</p>
-  <table t-if="state.rows.length" class="o_ccc_table"><thead><tr><th>التاريخ</th><th>المستخدم</th><th>المندوب</th><th>الباقي مع المندوب</th><th>الكاش في الصندوق</th><th>فرق العهدة</th><th>فرق الصندوق</th></tr></thead><tbody>
+  <div t-if="state.rows.length" class="o_ccc_table_wrap"><table class="o_ccc_table"><thead><tr><th>التاريخ</th><th>المستخدم</th><th>المندوب</th><t t-foreach="columns" t-as="col" t-key="col.key"><th t-esc="col.label"/></t></tr></thead><tbody>
    <t t-foreach="state.rows" t-as="row" t-key="row.id"><tr t-on-click="() => this.openDialog(row.id)" tabindex="0" t-on-keydown="(ev) => this.onRowKeydown(ev, row.id)">
     <td data-label="التاريخ"><bdi dir="ltr" t-esc="row.date"/><small t-esc="row.name"/></td><td data-label="المستخدم" t-esc="row.user_id[1]"/><td data-label="المندوب" t-esc="row.representative_partner_id ? row.representative_partner_id[1] : allRepresentatives"/>
-    <t t-foreach="cards" t-as="card" t-key="card.key"><td t-att-data-label="card.label" t-att-class="'o_ccc_amount ' + (row.amounts[card.key].negative ? 'is-negative' : '')"><span t-if="row.amounts[card.key].negative" class="o_ccc_badge">عجز</span> <bdi dir="ltr" t-esc="row.amounts[card.key].text"/></td></t>
+    <t t-foreach="columns" t-as="col" t-key="col.key"><td t-att-data-label="col.label" t-att-class="'o_ccc_amount ' + (row.amounts[col.key].negative ? 'is-negative' : '')"><span t-if="col.badge and row.amounts[col.key].negative" class="o_ccc_badge">عجز</span> <bdi dir="ltr" t-esc="row.amounts[col.key].text"/></td></t>
    </tr></t>
-  </tbody></table>
+  </tbody></table></div>
  </div></div>
 </t>
 </templates>

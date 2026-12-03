@@ -1,3 +1,6 @@
+import re
+from pathlib import Path
+
 from odoo.exceptions import AccessError, ValidationError
 from odoo.service.model import call_kw
 from odoo.tests import TransactionCase, tagged
@@ -5,6 +8,32 @@ from odoo.tests import TransactionCase, tagged
 
 @tagged('post_install', '-at_install')
 class TestCustodyCashCheck(TransactionCase):
+    def test_dashboard_columns_match_stored_model_fields(self):
+        root = Path(__file__).resolve().parents[1]
+        dashboard = root / 'static/src/js/dashboard'
+        helpers = (dashboard / 'ccc_helpers.js').read_text(encoding='utf-8')
+        columns = re.search(r'export const COLUMNS = \[(.*?)\];', helpers, re.S)
+        self.assertIsNotNone(columns)
+        keys = re.findall(r'key:\s*["\'](\w+)["\']', columns.group(1))
+        self.assertEqual(len(keys), 10)
+        self.assertEqual(len(set(keys)), 10)
+        self.assertRegex(helpers, r'ALL_AMOUNTS\s*=\s*COLUMNS\.map\(')
+        js = (dashboard / 'ccc_dashboard.js').read_text(encoding='utf-8')
+        self.assertRegex(js, r'const fields\s*=\s*\[[^\]]*\.\.\.ALL_AMOUNTS')
+        model = self.env['baseer.custody.cash.check']
+        descriptions = model.fields_get(keys)
+        self.assertEqual(set(descriptions), set(keys))
+        for key in keys:
+            self.assertEqual(descriptions[key]['type'], 'monetary')
+            self.assertTrue(model._fields[key].store, key)
+        check = model.create({'date': '2046-02-01', 'custody_amount': 1234.5})
+        rows = model.search_read([('id', '=', check.id)], keys)
+        self.assertEqual(len(rows), 1)
+        self.assertTrue(set(keys).issubset(rows[0]))
+        template = (dashboard / 'ccc_dashboard.xml').read_text(encoding='utf-8')
+        self.assertIn('t-att-data-label="col.label"', template)
+        self.assertIn('o_ccc_table_wrap', template)
+
     def test_calculation_and_snapshot_guard(self):
         check = self.env['baseer.custody.cash.check'].create(
             {

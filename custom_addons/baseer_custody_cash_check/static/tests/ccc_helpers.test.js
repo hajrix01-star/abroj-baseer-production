@@ -1,6 +1,7 @@
 /** @odoo-module **/
 import { expect, test } from "@odoo/hoot";
-import { buildDomain, latestRecord, formatRow, monthBounds, arabicMonthLabel, monthOptions } from "@baseer_custody_cash_check/js/dashboard/ccc_helpers";
+import { formatFloat } from "@web/views/fields/formatters";
+import { AMOUNTS, ALL_AMOUNTS, COLUMNS, buildDomain, latestRecord, formatRow, monthBounds, arabicMonthLabel, monthOptions } from "@baseer_custody_cash_check/js/dashboard/ccc_helpers";
 
 test("dashboard filters and latest record use date then ID", () => {
     expect(buildDomain({ from: "2026-01-01", to: "2026-01-31", representative: "4" })).toEqual([
@@ -28,4 +29,23 @@ test("month options and bounds use calendar months in the user zone", () => {
     expect(options[options.length - 1].value).toBe("");
     expect(options.slice(0, -1).every((option) => /^\d{4}-\d{2}$/.test(option.value))).toBe(true);
     expect(monthOptions({ now: new Date("2026-12-03T00:00:00Z"), timeZone: "Asia/Riyadh" }).length).toBe(13);
+});
+
+test("dashboard amount columns cover and format all figures", () => {
+    expect(ALL_AMOUNTS).toEqual([
+        "custody_amount", "official_custody", "purchases_amount", "rep_remaining",
+        "cash_sales_amount", "cash_purchases_amount", "till_remaining", "official_cash",
+        "custody_difference", "cash_difference",
+    ]);
+    expect(AMOUNTS.every((key) => ALL_AMOUNTS.includes(key))).toBe(true);
+    expect(COLUMNS.filter((col) => col.badge).map((col) => col.key)).toEqual(AMOUNTS);
+    const values = Object.fromEntries(ALL_AMOUNTS.map((key) => [key, -1]));
+    values.custody_amount = 1234.5;
+    values.till_remaining = 0;
+    const row = formatRow(values);
+    expect(row.amounts.custody_amount.text).toBe(formatFloat(1234.5, { digits: [16, 2] }));
+    for (const key of ALL_AMOUNTS) {
+        expect(row.amounts[key].text).toBe(formatFloat(values[key], { digits: [16, 2] }));
+        expect(row.amounts[key].negative).toBe(values[key] < 0);
+    }
 });

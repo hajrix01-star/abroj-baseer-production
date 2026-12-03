@@ -1,6 +1,6 @@
 {
     'name': 'Custody and cash reconciliation',
-    'version': '19.0.2.2.0',
+    'version': '19.0.2.3.0',
     'category': 'Baseer/Platform',
     'author': 'Baseer',
     'license': 'LGPL-3',

@@ -2,6 +2,19 @@
 import { formatFloat } from "@web/views/fields/formatters";
 
 export const AMOUNTS = ["rep_remaining", "till_remaining", "custody_difference", "cash_difference"];
+export const COLUMNS = [
+    { key: "custody_amount", label: "قيمة العهدة", badge: false },
+    { key: "official_custody", label: "عهدة النظام", badge: false },
+    { key: "purchases_amount", label: "قيمة المشتريات / فواتير العهدة", badge: false },
+    { key: "rep_remaining", label: "الباقي مع المندوب", badge: true },
+    { key: "cash_sales_amount", label: "قيمة البيع النقدي", badge: false },
+    { key: "cash_purchases_amount", label: "قيمة الشراء النقدي", badge: false },
+    { key: "till_remaining", label: "الكاش في الصندوق", badge: true },
+    { key: "official_cash", label: "كاش النظام", badge: false },
+    { key: "custody_difference", label: "فرق العهدة", badge: true },
+    { key: "cash_difference", label: "فرق الصندوق", badge: true },
+];
+export const ALL_AMOUNTS = COLUMNS.map((col) => col.key);
 export function buildDomain(filters) {
     const domain = [];
     if (filters.from) domain.push(["date", ">=", filters.from]);
@@ -15,7 +28,7 @@ export function latestRecord(rows) {
 }
 export function formatRow(row) {
     const amounts = {};
-    for (const field of AMOUNTS) {
+    for (const field of ALL_AMOUNTS) {
         amounts[field] = { text: formatFloat(row[field], { digits: [16, 2] }), negative: row[field] < 0 };
     }
     return { ...row, amounts };

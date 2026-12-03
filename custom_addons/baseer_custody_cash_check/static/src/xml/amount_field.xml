@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="baseer_custody_cash_check.AmountField"
+       t-inherit="web.MonetaryField" t-inherit-mode="primary">
+        <xpath expr="//div[@t-else]" position="replace">
+            <div class="o_ccc_amount_box">
+                <span t-if="!props.hideSymbol and currency" class="o_ccc_currency" t-out="currencySymbol"/>
+                <input t-ref="numpadDecimal" t-on-input="onInput" t-att-id="props.id"
+                       t-att-type="props.inputType" class="o_input" autocomplete="off" inputmode="decimal"/>
+            </div>
+        </xpath>
+    </t>
+</templates>

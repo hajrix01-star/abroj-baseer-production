@@ -1,0 +1,80 @@
+.o_ccc_form {
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: hidden;
+
+    .o_group, .o_cell, .o_field_widget { min-width: 0; max-width: 100%; }
+    input, textarea, select {
+        box-sizing: border-box;
+        width: 100%;
+        max-width: 100%;
+        min-height: 48px;
+        padding: 10px;
+        font-size: 18px;
+        border: 1px solid #cbd3dc;
+        border-radius: 8px;
+        background: #fff;
+        &:focus {
+            border-color: var(--o-brand-primary, #714b67);
+            outline: 0;
+            box-shadow: 0 0 0 3px rgba(var(--o-brand-primary-rgb, 113, 75, 103), .25);
+        }
+    }
+    textarea { overflow-wrap: anywhere; }
+    .o_ccc_amount_box {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 52px;
+        padding-inline: 12px;
+        border: 1px solid #cbd3dc;
+        border-radius: 8px;
+        background: #fff;
+        &:focus-within {
+            border-color: var(--o-brand-primary, #714b67);
+            box-shadow: 0 0 0 3px rgba(var(--o-brand-primary-rgb, 113, 75, 103), .25);
+        }
+        input {
+            flex: 1 1 0;
+            min-width: 0;
+            width: 0;
+            height: 100%;
+            min-height: 0;
+            padding: 0;
+            border: 0;
+            box-shadow: none;
+            direction: ltr;
+            text-align: end;
+            font-size: 20px;
+            &:focus { border: 0; box-shadow: none; }
+        }
+        .o_ccc_currency { flex: none; }
+    }
+    .o_ccc_results {
+        background: var(--o-view-background-color, #f3f5f7);
+        border: 1px solid #cbd3dc;
+        border-radius: 8px;
+        padding: 16px;
+        margin-block: 16px;
+        .o_field_widget { font-size: 24px; font-weight: 700; }
+    }
+    .o_ccc_stack {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin-block: 12px;
+        label { font-weight: 600; }
+        .o_field_widget { width: 100%; }
+    }
+}
+
+// Odoo moves the form's footer buttons into the dialog's modal footer.
+.modal-footer button.o_ccc_form {
+    min-height: 48px;
+    font-size: 17px;
+    &.btn-primary { font-weight: 700; }
+    @media (max-width: 575.98px) {
+        width: 100%;
+        margin: 0;
+    }
+}

@@ -18,12 +18,20 @@ BASEER_WORKSPACE_TARGET_POLICY = {
     # exposes configuration navigation such as printer settings and was never
     # an appropriate cashier entry point.
     'pos_cashier': {
+        'baseer_custody_cash_check.menu_custody_cash_check': {
+            'action_type': 'ir.actions.act_window',
+            'icon': 'fa fa-balance-scale',
+        },
         'baseer_basser_workspace.menu_pos_cashier_point_of_sale_dashboard': {
             'action_type': 'ir.actions.act_window',
             'icon': 'fa fa-shopping-cart',
         },
     },
     'cashier': {
+        'baseer_custody_cash_check.menu_custody_cash_check': {
+            'action_type': 'ir.actions.act_window',
+            'icon': 'fa fa-balance-scale',
+        },
         'baseer_procurement_requests.menu_procurement_representative_petty_cash': {
             'action_type': 'ir.actions.client',
             'tag': 'baseer_procurement_requests.representative_petty_cash',
@@ -74,6 +82,10 @@ BASEER_WORKSPACE_TARGET_POLICY = {
         },
     },
     'accountant': {
+        'baseer_custody_cash_check.menu_custody_cash_check': {
+            'action_type': 'ir.actions.act_window',
+            'icon': 'fa fa-balance-scale',
+        },
         'baseer_purchase_daily_report.menu_daily_purchase_report': {
             'action_type': 'ir.actions.client',
             'tag': 'baseer_purchase_daily_report.action',
@@ -239,6 +251,9 @@ class BasserWorkspaceSection(models.Model):
         if action.type != 'ir.actions.act_window' or not action.res_model:
             return False
         if require_model_access:
+            # During an upgrade, dependent addons may not yet be in the registry.
+            if action.res_model not in self.env.registry:
+                return False
             target_model = self.env[action.res_model]
             try:
                 target_model.check_access('read')

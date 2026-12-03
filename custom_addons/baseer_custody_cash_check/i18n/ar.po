@@ -1,0 +1,450 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* baseer_custody_cash_check
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-03 07:21+0000\n"
+"PO-Revision-Date: 2026-12-03 07:21+0000\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Plural-Forms: \n"
+
+#. module: baseer_custody_cash_check
+#. odoo-python
+#: code:addons/baseer_custody_cash_check/models/custody_cash_check.py:0
+msgid " and %(count)s more"
+msgstr " و %(count)s أخرى"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.report_check
+msgid "<br/>وقت التحديث / Fetched:"
+msgstr "<br/>وقت التحديث / Fetched:"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.report_check
+msgid "<small>Custody and cash reconciliation</small>"
+msgstr "<small>Custody and cash reconciliation</small>"
+
+#. module: baseer_custody_cash_check
+#. odoo-python
+#: code:addons/baseer_custody_cash_check/models/custody_cash_check.py:0
+msgid ""
+"All representatives: balance at fetch time; %(count)s representative(s)."
+msgstr "جميع المندوبين: الرصيد وقت التحديث؛ عدد المندوبين %(count)s."
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__cash_purchases_amount
+msgid "Cash purchases amount"
+msgstr "قيمة الشراء النقدي"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__till_remaining
+msgid "Cash remaining in till"
+msgstr "الكاش الباقي في الصندوق"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__cash_sales_amount
+msgid "Cash sales amount"
+msgstr "قيمة البيع النقدي"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__official_cash_note
+msgid "Cash source"
+msgstr "مصدر النقد"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__company_id
+msgid "Company"
+msgstr "الشركة"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.view_check_dialog_form
+msgid "Comparison with official Odoo figures"
+msgstr "المقارنة بالأرقام الرسمية في أودو"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__create_uid
+msgid "Created by"
+msgstr "أنشئ بواسطة"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__create_date
+msgid "Created on"
+msgstr "تاريخ الإنشاء"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__currency_id
+msgid "Currency"
+msgstr "العملة"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__custody_amount
+msgid "Custody amount"
+msgstr "قيمة العهدة"
+
+#. module: baseer_custody_cash_check
+#. odoo-python
+#: code:addons/baseer_custody_cash_check/models/custody_cash_check.py:0
+#: model:ir.actions.act_window,name:baseer_custody_cash_check.action_check
+#: model:ir.actions.report,name:baseer_custody_cash_check.action_report
+#: model:ir.model,name:baseer_custody_cash_check.model_baseer_custody_cash_check
+#: model:ir.ui.menu,name:baseer_custody_cash_check.menu_custody_cash_check
+msgid "Custody and cash reconciliation"
+msgstr "مطابقة العهدة والكاش"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model,name:baseer_custody_cash_check.model_report_baseer_custody_cash_check_report_check
+msgid "Custody and cash reconciliation report"
+msgstr "تقرير مطابقة العهدة والكاش"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__custody_difference
+msgid "Custody difference"
+msgstr "فرق العهدة"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__official_custody_note
+msgid "Custody source"
+msgstr "مصدر العهدة"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__date
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.view_check_search
+msgid "Date"
+msgstr "التاريخ"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__display_name
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_report_baseer_custody_cash_check_report_check__display_name
+msgid "Display Name"
+msgstr "اسم العرض"
+
+#. module: baseer_custody_cash_check
+#. odoo-python
+#: code:addons/baseer_custody_cash_check/models/custody_cash_check.py:0
+msgid "Entered amounts must be zero or greater."
+msgstr "يجب أن تكون المبالغ المدخلة صفرًا أو أكبر."
+
+#. module: baseer_custody_cash_check
+#: model:ir.actions.server,name:baseer_custody_cash_check.action_export_xlsx_list
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.view_check_dialog_form
+msgid "Export Excel"
+msgstr "تصدير Excel"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__id
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_report_baseer_custody_cash_check_report_check__id
+msgid "ID"
+msgstr "المعرف"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.view_check_dialog_form
+msgid "Inputs"
+msgstr "المدخلات"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__write_uid
+msgid "Last Updated by"
+msgstr "آخر تحديث بواسطة"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__write_date
+msgid "Last Updated on"
+msgstr "تاريخ آخر تحديث"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__name
+msgid "Name"
+msgstr "المرجع"
+
+#. module: baseer_custody_cash_check
+#. odoo-python
+#: code:addons/baseer_custody_cash_check/models/custody_cash_check.py:0
+msgid "No POS session on this date."
+msgstr "لا توجد جلسة نقطة بيع بهذا التاريخ"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__notes
+msgid "Notes"
+msgstr "ملاحظات"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__official_cash
+msgid "Official cash in till"
+msgstr "النقد في الصندوق المسجل رسمياً"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__official_custody
+msgid "Official custody"
+msgstr "العهدة المسجلة رسمياً"
+
+#. module: baseer_custody_cash_check
+#. odoo-python
+#: code:addons/baseer_custody_cash_check/models/custody_cash_check.py:0
+msgid "Official figures and user cannot be set manually."
+msgstr "لا يمكن تعديل الأرقام الرسمية أو المستخدم يدويًا."
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__official_fetched_at
+msgid "Official figures fetched at"
+msgstr "وقت تحديث الأرقام الرسمية"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__official_sessions_count
+msgid "POS sessions used"
+msgstr "عدد جلسات نقطة البيع"
+
+#. module: baseer_custody_cash_check
+#. odoo-python
+#: code:addons/baseer_custody_cash_check/models/custody_cash_check.py:0
+msgid "POS sessions: %(names)s"
+msgstr "جلسات نقطة البيع: %(names)s"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.view_check_dialog_form
+msgid "Print PDF"
+msgstr "طباعة PDF"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__representative_partner_id
+msgid "Purchase representative"
+msgstr "مندوب المشتريات"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__purchases_amount
+msgid "Purchases amount"
+msgstr "قيمة المشتريات"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.view_check_dialog_form
+msgid "Refresh official figures"
+msgstr "تحديث الأرقام الرسمية"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__rep_remaining
+msgid "Remaining with purchase representative"
+msgstr "الباقي مع مندوب المشتريات"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.view_check_dialog_form
+msgid "Results"
+msgstr "النتائج"
+
+#. module: baseer_custody_cash_check
+#. odoo-python
+#: code:addons/baseer_custody_cash_check/models/custody_cash_check.py:0
+msgid "Selected representative balance at fetch time."
+msgstr "رصيد المندوب المختار وقت التحديث."
+
+#. module: baseer_custody_cash_check
+#. odoo-python
+#: code:addons/baseer_custody_cash_check/models/custody_cash_check.py:0
+msgid "The company is not available to you."
+msgstr "الشركة غير متاحة لك."
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__cash_difference
+msgid "Till difference"
+msgstr "فرق الصندوق"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.view_check_list
+msgid "Total"
+msgstr "الإجمالي"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__user_id
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.view_check_search
+msgid "User"
+msgstr "المستخدم"
+
+#. module: baseer_custody_cash_check
+#. odoo-python
+#: code:addons/baseer_custody_cash_check/models/custody_cash_check.py:0
+msgid "You cannot fetch official figures."
+msgstr "لا يمكنك جلب الأرقام الرسمية."
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.report_check
+msgid "الباقي مع مندوب المشتريات <small>Representative remaining</small>"
+msgstr "الباقي مع مندوب المشتريات <small>Representative remaining</small>"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.report_check
+msgid "التاريخ / Date:"
+msgstr "التاريخ / Date:"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.report_check
+msgid "الرسمي / Official"
+msgstr "الرسمي / Official"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.report_check
+msgid "الشركة / Company:"
+msgstr "الشركة / Company:"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.report_check
+msgid "الصندوق / Till"
+msgstr "الصندوق / Till"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.report_check
+msgid "الصندوق <small>Till</small>"
+msgstr "الصندوق <small>Till</small>"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.report_check
+msgid "العهدة / Custody"
+msgstr "العهدة / Custody"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.report_check
+msgid "العهدة <small>Custody</small>"
+msgstr "العهدة <small>Custody</small>"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.report_check
+msgid "الفرق / Difference"
+msgstr "الفرق / Difference"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.report_check
+msgid "الكاش الباقي في الصندوق <small>Cash remaining</small>"
+msgstr "الكاش الباقي في الصندوق <small>Cash remaining</small>"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.report_check
+msgid "الكاشير / Cashier<br/>________________"
+msgstr "الكاشير / Cashier<br/>________________"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.report_check
+msgid "المحاسب / Accountant<br/>________________"
+msgstr "المحاسب / Accountant<br/>________________"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.report_check
+msgid "المحسوب / Calculated"
+msgstr "المحسوب / Calculated"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.report_check
+msgid "المدير / Manager<br/>________________"
+msgstr "المدير / Manager<br/>________________"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.report_check
+msgid "المرجع / Reference:"
+msgstr "المرجع / Reference:"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.report_check
+msgid "المستخدم / User:"
+msgstr "المستخدم / User:"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.report_check
+msgid "المقارنة بالأرقام الرسمية في أودو <small>Official comparison</small>"
+msgstr "المقارنة بالأرقام الرسمية في أودو <small>Official comparison</small>"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.number
+msgid "عجز"
+msgstr "عجز"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.report_check
+msgid "قيمة البيع النقدي <small>Cash sales</small>"
+msgstr "قيمة البيع النقدي <small>Cash sales</small>"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.report_check
+msgid "قيمة الشراء النقدي <small>Cash purchases</small>"
+msgstr "قيمة الشراء النقدي <small>Cash purchases</small>"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.report_check
+msgid "قيمة العهدة <small>Custody amount</small>"
+msgstr "قيمة العهدة <small>Custody amount</small>"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.report_check
+msgid "قيمة المشتريات <small>Purchases</small>"
+msgstr "قيمة المشتريات <small>Purchases</small>"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.report_check
+msgid "مطابقة العهدة والكاش"
+msgstr "مطابقة العهدة والكاش"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.report_check
+msgid "ملاحظات / Notes:"
+msgstr "ملاحظات / Notes:"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.report_check
+msgid "مندوب المشتريات / Representative:"
+msgstr "مندوب المشتريات / Representative:"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.report_check
+msgid "وقت الطباعة / Printed:"
+msgstr "وقت الطباعة / Printed:"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.report_check
+msgid "— صفحة / Page <span class=\"page\"/> / <span class=\"topage\"/>"
+msgstr "— صفحة / Page <span class=\"page\"/> / <span class=\"topage\"/>"
+
+#. module: baseer_custody_cash_check
+#: model:ir.actions.act_window,name:baseer_custody_cash_check.action_check_new
+#: model:ir.ui.menu,name:baseer_custody_cash_check.menu_custody_cash_check_new
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.view_check_list
+msgid "New reconciliation"
+msgstr "مطابقة جديدة"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.view_check_dialog_form
+msgid "Save"
+msgstr "حفظ"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.view_check_dialog_form
+msgid "Close"
+msgstr "إغلاق"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.view_check_dialog_form
+msgid "<span class=\"text-danger\" invisible=\"rep_remaining &gt;= 0\">Shortage</span>"
+msgstr "<span class=\"text-danger\" invisible=\"rep_remaining &gt;= 0\">عجز</span>"
+
+#. module: baseer_custody_cash_check
+#: model_terms:ir.ui.view,arch_db:baseer_custody_cash_check.view_check_dialog_form
+msgid "<span class=\"text-danger\" invisible=\"till_remaining &gt;= 0\">Shortage</span>"
+msgstr "<span class=\"text-danger\" invisible=\"till_remaining &gt;= 0\">عجز</span>"
+
+#. module: baseer_custody_cash_check
+#. odoo-python
+#: code:addons/baseer_custody_cash_check/models/custody_cash_check.py:0
+msgid "Custody balance at refresh time for one representative."
+msgstr "رصيد العهدة وقت التحديث لمندوب واحد"
+
+#. module: baseer_custody_cash_check
+#. odoo-python
+#: code:addons/baseer_custody_cash_check/models/custody_cash_check.py:0
+msgid "Total representative balances at refresh time — representative count: %(count)s"
+msgstr "إجمالي أرصدة المندوبين وقت التحديث — عدد المندوبين: %(count)s"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__official_custody_date
+msgid "Custody added on"
+msgstr "تاريخ إضافة العهدة"

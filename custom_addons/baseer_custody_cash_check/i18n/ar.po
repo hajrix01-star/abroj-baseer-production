@@ -579,3 +579,8 @@ msgstr "المستخدم"
 #: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__official_remaining
 msgid "Remaining from official custody"
 msgstr "المتبقي من عهدة أودو"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__system_cash_match
+msgid "System cash match"
+msgstr "المطابق للسيستم"

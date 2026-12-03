@@ -11,11 +11,11 @@ export const COLUMNS = [
     { key: "custody_amount", group: "custody", label: "عهدة الموظف", kind: "plain" },
     { key: "official_custody", group: "custody", label: "عهدة أودو", kind: "odoo_match" },
     { key: "purchases_amount", group: "custody", label: "الفواتير", kind: "plain" },
-    { key: "official_remaining", group: "custody", label: "المتبقي", subtitle: "(عهدة أودو − الفواتير)", kind: "result" },
-    { key: "cash_sales_amount", group: "cash", label: "النقد الداخل", kind: "plain" },
-    { key: "cash_purchases_amount", group: "cash", label: "المدفوع من النقد", kind: "plain" },
-    { key: "till_remaining", group: "cash", label: "الصافي المتبقي", subtitle: "(الداخل − المدفوع)", kind: "result" },
-    { key: "official_cash", group: "cash", label: "النقد المطابق للسيستم", kind: "cash_match" },
+    { key: "rep_remaining", group: "custody", label: "المتبقي", subtitle: "(عهدة الموظف − الفواتير)", kind: "result" },
+    { key: "cash_sales_amount", group: "cash", label: "نقد الموظف", kind: "plain" },
+    { key: "cash_purchases_amount", group: "cash", label: "الفواتير النقد", kind: "plain" },
+    { key: "till_remaining", group: "cash", label: "الصافي المتبقي", kind: "result" },
+    { key: "system_cash_match", group: "cash", label: "المطابق للسيستم", kind: "cash_match" },
 ];
 export const ALL_AMOUNTS = [...new Set([...COLUMNS.map((col) => col.key), ...AMOUNTS])];
 export function buildDomain(filters) {
@@ -36,7 +36,7 @@ export function formatRow(row) {
     }
     const cents = (value) => Math.round((value || 0) * 100 + Number.EPSILON);
     const custodyDiff = cents(row.custody_amount) - cents(row.official_custody);
-    const cashDiff = cents(row.cash_difference);
+    const cashDiff = cents(row.system_cash_match);
     const match = (diff) => ({ matched: diff === 0, diffText: formatFloat(diff / 100, { digits: [16, 2] }) });
     return { ...row, amounts, custodyMatch: match(custodyDiff), cashMatch: match(cashDiff) };
 }

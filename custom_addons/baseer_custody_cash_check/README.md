@@ -42,3 +42,5 @@ Dashboard KPIs show the values of the latest record in the filtered set, ordered
 The dashboard defaults to the current month in the user timezone. The month dropdown includes at least 12 consecutive months and extends back to the earliest visible record; **كل الأشهر** removes the date filter. PDF and Excel export the displayed records.
 
 A new reconciliation selects the purchase representative automatically when exactly one active, eligible representative is available for its company.
+
+The dashboard shows one row per reconciliation, grouped into reconciliation, custody and cash columns. Custody remaining is official custody minus bills. KPI calculations and PDF and Excel exports are unchanged.

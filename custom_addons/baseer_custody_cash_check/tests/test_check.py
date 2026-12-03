@@ -1,3 +1,7 @@
+import re
+from pathlib import Path
+from unittest.mock import patch
+
 from odoo.exceptions import AccessError, ValidationError
 from odoo.service.model import call_kw
 from odoo.tests import TransactionCase, tagged
@@ -5,6 +9,65 @@ from odoo.tests import TransactionCase, tagged
 
 @tagged('post_install', '-at_install')
 class TestCustodyCashCheck(TransactionCase):
+    def test_dashboard_columns_match_stored_model_fields(self):
+        root = Path(__file__).resolve().parents[1]
+        dashboard = root / 'static/src/js/dashboard'
+        helpers = (dashboard / 'ccc_helpers.js').read_text(encoding='utf-8')
+        columns = re.search(r'export const COLUMNS = \[(.*?)\];', helpers, re.S)
+        self.assertIsNotNone(columns)
+        keys = re.findall(r'key:\s*["\'](\w+)["\']', columns.group(1))
+        self.assertEqual(keys, ['custody_amount', 'official_custody', 'purchases_amount',
+                                'official_remaining', 'cash_sales_amount', 'cash_purchases_amount',
+                                'till_remaining', 'official_cash'])
+        js = (dashboard / 'ccc_dashboard.js').read_text(encoding='utf-8')
+        self.assertRegex(js, r'const fields\s*=\s*\[[^\]]*\.\.\.ALL_AMOUNTS')
+        model = self.env['baseer.custody.cash.check']
+        descriptions = model.fields_get(keys)
+        self.assertEqual(set(descriptions), set(keys))
+        for key in keys:
+            self.assertEqual(descriptions[key]['type'], 'monetary')
+            self.assertTrue(model._fields[key].store, key)
+        check = model.create({'date': '2046-02-01', 'custody_amount': 1234.5})
+        fetched = ['name', 'date', 'user_id', 'representative_partner_id', *keys,
+                   'rep_remaining', 'custody_difference', 'cash_difference']
+        rows = model.search_read([('id', '=', check.id)], fetched)
+        self.assertEqual(len(rows), 1)
+        self.assertTrue(set(keys).issubset(rows[0]))
+        template = (dashboard / 'ccc_dashboard.xml').read_text(encoding='utf-8')
+        self.assertIn('t-att-data-label="col.label"', template)
+        self.assertIn('o_ccc_table_wrap', template)
+        self.assertIn('t-att-colspan="group.colspan"', template)
+        for label in ('المطابقة', 'العهدة', 'الكاش'):
+            self.assertIn(label, helpers)
+        self.assertNotIn('row.name', template[template.index('o_ccc_table_wrap'):])
+
+    def test_official_remaining_recomputes_on_snapshot(self):
+        model = self.env['baseer.custody.cash.check']
+        check = model.create({'custody_amount': 1500, 'purchases_amount': 800})
+        self.assertTrue(model._fields['official_remaining'].store)
+        original_fetch = type(check)._fetch_official_figures
+        def fetch(preview):
+            original_fetch(preview)
+            preview.official_custody = 1000
+        with patch.object(type(check), '_fetch_official_figures', fetch):
+            check.action_refresh_official()
+        self.assertEqual(check.official_remaining, 200)
+        self.assertEqual(check.rep_remaining, 700)
+        self.assertEqual(check.custody_difference, -300)
+        check.purchases_amount = 1320
+        def fetch_updated(preview):
+            original_fetch(preview)
+            preview.official_custody = 1550
+        with patch.object(type(check), '_fetch_official_figures', fetch_updated):
+            check.action_refresh_official()
+        self.assertEqual(check.official_remaining, 230)
+        self.assertEqual(check.rep_remaining, 180)
+        self.assertEqual(check.custody_difference, -1370)
+        with self.assertRaises(AccessError):
+            check.write({'official_remaining': 1})
+        with self.assertRaises(AccessError):
+            model.create({'official_remaining': 1})
+
     def test_calculation_and_snapshot_guard(self):
         check = self.env['baseer.custody.cash.check'].create(
             {

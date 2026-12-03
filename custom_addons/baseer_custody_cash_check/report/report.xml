@@ -1,0 +1,254 @@
+<odoo>
+    <record id="paperformat" model="report.paperformat">
+        <field name="name">Custody cash A4 portrait</field>
+        <field name="format">A4</field>
+        <field name="orientation">Portrait</field>
+        <field name="margin_top">14</field>
+        <field name="margin_bottom">16</field>
+        <field name="margin_left">12</field>
+        <field name="margin_right">12</field>
+        <field name="header_spacing">0</field>
+    </record>
+    <record id="action_report" model="ir.actions.report">
+        <field name="name">Custody and cash reconciliation</field>
+        <field name="model">baseer.custody.cash.check</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">baseer_custody_cash_check.report_check</field>
+        <field name="report_file">baseer_custody_cash_check.report_check</field>
+        <field name="paperformat_id" ref="paperformat"/>
+        <field name="binding_model_id" eval="False"/>
+    </record>
+    <template id="number">
+        <span t-att-class="'negative' if value &lt; 0 else ''">
+            <bdi dir="ltr" t-esc="'{:,.2f}'.format(value)"/>
+            <span t-if="value &lt; 0"> عجز</span>
+        </span>
+    </template>
+    <template id="report_check">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <div class="article" data-oe-model="baseer.custody.cash.check" t-att-data-oe-id="doc.id">
+                    <div class="page ccc" dir="rtl">
+                        <style type="text/css">
+ @font-face {font-family: Plex; src: url("<t t-esc="font_regular"/>") format('truetype'); font-weight: 400;}
+ @font-face {font-family: Plex; src: url("<t t-esc="font_bold"/>") format('truetype'); font-weight: 700;}
+ .ccc {font-family:Plex, sans-serif; font-size:12px; color:#25364b; direction:rtl;}
+ .ccc h1 {font-size:20px; margin:0;} .ccc h2 {font-size:14px; margin:8px 0 3px;}
+ .ccc small {font-size:9px; color:#667;} .ccc table {width:100%; border-collapse:collapse;}
+ .ccc th,.ccc td {border:1px solid #cbd3dc; padding:7px; text-align:right;}
+ .ccc th {background:#25364b; color:white;} .ccc th small {color:white;}
+ .ccc .total {background:#e4eaf0; font-weight:bold;} .ccc .negative {color:#c00000; font-weight:bold;}
+ .ccc .meta td {border:0; padding:2px 7px;} .ccc .meta td:first-child {width:30%;}
+ .ccc p {margin:6px 0;} .ccc .sign {margin-top:16px; page-break-inside:avoid;}
+ .ccc .sign td {border:0; text-align:center; padding-top:12px;}
+ .ccc .footer {margin-top:10px; border-top:1px solid #bbb; font-size:10px;}
+ </style>
+                        <h1>مطابقة العهدة والكاش</h1>
+                        <small>Custody and cash reconciliation</small>
+                        <table class="meta">
+                            <tr>
+                                <td>المرجع<br/>
+                                    <small>Reference</small>
+                                </td>
+                                <td>
+                                    <bdi t-esc="doc.name"/>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>التاريخ<br/>
+                                    <small>Date</small>
+                                </td>
+                                <td>
+                                    <bdi t-esc="doc.date"/>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>الشركة<br/>
+                                    <small>Company</small>
+                                </td>
+                                <td>
+                                    <bdi t-esc="doc.company_id.name"/>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>المستخدم<br/>
+                                    <small>User</small>
+                                </td>
+                                <td>
+                                    <bdi t-esc="doc.user_id.name"/>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>مندوب المشتريات<br/>
+                                    <small>Representative</small>
+                                </td>
+                                <td>
+                                    <bdi t-esc="doc.representative_partner_id.name or 'كل المندوبين'"/>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>وقت الطباعة<br/>
+                                    <small>Printed</small>
+                                </td>
+                                <td>
+                                    <bdi t-esc="printed_at"/>
+                                </td>
+                            </tr>
+                        </table>
+                        <h2>العهدة <small>Custody</small>
+                        </h2>
+                        <table>
+                            <tr>
+                                <td>قيمة العهدة <small>Custody amount</small>
+                                </td>
+                                <td>
+                                    <t t-call="baseer_custody_cash_check.number">
+                                        <t t-set="value" t-value="doc.custody_amount"/>
+                                    </t>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>قيمة المشتريات <small>Purchases</small>
+                                </td>
+                                <td>
+                                    <t t-call="baseer_custody_cash_check.number">
+                                        <t t-set="value" t-value="doc.purchases_amount"/>
+                                    </t>
+                                </td>
+                            </tr>
+                            <tr class="total">
+                                <td>الباقي مع مندوب المشتريات <small>Representative remaining</small>
+                                </td>
+                                <td>
+                                    <t t-call="baseer_custody_cash_check.number">
+                                        <t t-set="value" t-value="doc.rep_remaining"/>
+                                    </t>
+                                </td>
+                            </tr>
+                        </table>
+                        <h2>الصندوق <small>Till</small>
+                        </h2>
+                        <table>
+                            <tr>
+                                <td>قيمة البيع النقدي <small>Cash sales</small>
+                                </td>
+                                <td>
+                                    <t t-call="baseer_custody_cash_check.number">
+                                        <t t-set="value" t-value="doc.cash_sales_amount"/>
+                                    </t>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>قيمة الشراء النقدي <small>Cash purchases</small>
+                                </td>
+                                <td>
+                                    <t t-call="baseer_custody_cash_check.number">
+                                        <t t-set="value" t-value="doc.cash_purchases_amount"/>
+                                    </t>
+                                </td>
+                            </tr>
+                            <tr class="total">
+                                <td>الكاش الباقي في الصندوق <small>Cash remaining</small>
+                                </td>
+                                <td>
+                                    <t t-call="baseer_custody_cash_check.number">
+                                        <t t-set="value" t-value="doc.till_remaining"/>
+                                    </t>
+                                </td>
+                            </tr>
+                        </table>
+                        <h2>المقارنة بالأرقام الرسمية في أودو <small>Official comparison</small>
+                        </h2>
+                        <table>
+                            <tr>
+                                <th/>
+                                <th>المحسوب<br/>
+                                    <small>Calculated</small>
+                                </th>
+                                <th>الرسمي<br/>
+                                    <small>Official</small>
+                                </th>
+                                <th>الفرق<br/>
+                                    <small>Difference</small>
+                                </th>
+                            </tr>
+                            <tr>
+                                <td>العهدة<br/>
+                                    <small>Custody</small>
+                                </td>
+                                <td>
+                                    <t t-call="baseer_custody_cash_check.number">
+                                        <t t-set="value" t-value="doc.rep_remaining"/>
+                                    </t>
+                                </td>
+                                <td>
+                                    <t t-call="baseer_custody_cash_check.number">
+                                        <t t-set="value" t-value="doc.official_custody"/>
+                                    </t>
+                                </td>
+                                <td>
+                                    <t t-call="baseer_custody_cash_check.number">
+                                        <t t-set="value" t-value="doc.custody_difference"/>
+                                    </t>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>الصندوق<br/>
+                                    <small>Till</small>
+                                </td>
+                                <td>
+                                    <t t-call="baseer_custody_cash_check.number">
+                                        <t t-set="value" t-value="doc.till_remaining"/>
+                                    </t>
+                                </td>
+                                <td>
+                                    <t t-call="baseer_custody_cash_check.number">
+                                        <t t-set="value" t-value="doc.official_cash"/>
+                                    </t>
+                                </td>
+                                <td>
+                                    <t t-call="baseer_custody_cash_check.number">
+                                        <t t-set="value" t-value="doc.cash_difference"/>
+                                    </t>
+                                </td>
+                            </tr>
+                        </table>
+                        <p>
+                            <span t-field="doc.official_custody_note"/>
+                            <br/>
+                            <span t-field="doc.official_cash_note"/>
+                            <br/>
+                            <span>وقت التحديث</span>
+                            <small> Fetched</small>
+                            <bdi t-esc="context_timestamp(doc.official_fetched_at).strftime('%Y-%m-%d %H:%M') if doc.official_fetched_at else ''"/>
+                        </p>
+                        <p>ملاحظات <small>Notes:  </small>
+                            <span t-field="doc.notes" style="white-space: pre-wrap; overflow-wrap: anywhere;"/>
+                        </p>
+                        <table class="sign">
+                            <tr>
+                                <td>المحاسب<br/>
+                                    <small>Accountant</small>
+                                    <br/>________________</td>
+                                <td>الكاشير<br/>
+                                    <small>Cashier</small>
+                                    <br/>________________</td>
+                                <td>المدير<br/>
+                                    <small>Manager</small>
+                                    <br/>________________</td>
+                            </tr>
+                        </table>
+                        <div class="footer">
+                            <bdi t-field="doc.company_id.name"/>
+                            <span> — </span>
+                            <span>صفحة </span>
+                            <span class="page"/>
+                            <span> / </span>
+                            <span class="topage"/>
+                        </div>
+                    </div>
+                </div>
+            </t>
+        </t>
+    </template>
+</odoo>

@@ -1,0 +1,12 @@
+<odoo>
+    <record id="rule_company" model="ir.rule">
+        <field name="name">Reconciliation: authorized companies</field>
+        <field name="model_id" ref="model_baseer_custody_cash_check"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_cashier_own" model="ir.rule">
+        <field name="name">Reconciliation: cashier own records</field>
+        <field name="model_id" ref="model_baseer_custody_cash_check"/>
+        <field name="domain_force">[('create_uid', '=', user.id)] if (user.has_group('baseer_access_roles.group_cashier') or user.has_group('baseer_access_roles.group_pos_cashier')) and not (user.has_group('baseer_access_roles.group_owner') or user.has_group('baseer_access_roles.group_accountant') or user.has_group('base.group_system')) else [(1, '=', 1)]</field>
+    </record>
+</odoo>

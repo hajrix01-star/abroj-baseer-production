@@ -1,0 +1,6 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_owner,owner,model_baseer_custody_cash_check,baseer_access_roles.group_owner,1,1,1,1
+access_accountant,accountant,model_baseer_custody_cash_check,baseer_access_roles.group_accountant,1,1,1,1
+access_cashier,cashier,model_baseer_custody_cash_check,baseer_access_roles.group_cashier,1,1,1,0
+access_pos_cashier,pos cashier,model_baseer_custody_cash_check,baseer_access_roles.group_pos_cashier,1,1,1,0
+access_system,system,model_baseer_custody_cash_check,base.group_system,1,1,1,1

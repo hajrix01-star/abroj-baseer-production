@@ -1,0 +1,199 @@
+<odoo>
+    <record id="view_check_list" model="ir.ui.view">
+        <field name="name">custody.cash.check.list</field>
+        <field name="model">baseer.custody.cash.check</field>
+        <field name="arch" type="xml">
+            <list
+                decoration-danger="rep_remaining &lt; 0 or till_remaining &lt; 0 or custody_difference &lt; 0 or cash_difference &lt; 0"
+                create="0"
+                action="action_open_dialog"
+                type="object">
+                <header>
+                    <button
+                name="action_new_dialog"
+                type="object"
+                string="New reconciliation"
+                display="always"
+                class="btn-primary"/>
+                </header>
+                <field name="date" widget="baseer_latin_date" options="{'numeric': True}"/>
+                <field optional="hide" name="company_id" groups="base.group_multi_company"/>
+                <field name="user_id"/>
+                <field optional="hide" name="representative_partner_id"/>
+                <field optional="hide" name="custody_amount" sum="Total"/>
+                <field optional="hide" name="purchases_amount" sum="Total"/>
+                <field optional="hide" name="cash_sales_amount" sum="Total"/>
+                <field optional="hide" name="cash_purchases_amount" sum="Total"/>
+                <field name="rep_remaining" sum="Total" decoration-danger="rep_remaining &lt; 0"/>
+                <field name="till_remaining" sum="Total" decoration-danger="till_remaining &lt; 0"/>
+                <field optional="hide" name="official_custody" sum="Total"/>
+                <field optional="hide" name="official_cash" sum="Total"/>
+                <field optional="hide" name="custody_difference" sum="Total" decoration-danger="custody_difference &lt; 0"/>
+                <field optional="hide" name="cash_difference" sum="Total" decoration-danger="cash_difference &lt; 0"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_check_dialog_form" model="ir.ui.view">
+        <field name="name">custody.cash.check.form</field>
+        <field name="model">baseer.custody.cash.check</field>
+        <field name="arch" type="xml">
+            <form class="o_ccc_form">
+                <sheet>
+                    <div class="oe_title" invisible="not id">
+                        <field name="name" readonly="1"/>
+                    </div>
+                    <div class="o_ccc_stack">
+                        <label for="date"/>
+                        <field name="date" widget="baseer_latin_date" options="{'numeric': True}"/>
+                    </div>
+                    <div class="o_ccc_stack">
+                        <label for="representative_partner_id"/>
+                        <field name="representative_partner_id"/>
+                    </div>
+                    <div groups="base.group_multi_company">
+                        <div class="o_ccc_stack">
+                            <label for="company_id"/>
+                            <field name="company_id"/>
+                        </div>
+                    </div>
+                    <div class="o_ccc_stack">
+                        <label for="custody_amount"/>
+                        <field name="custody_amount" widget="baseer_ccc_amount"/>
+                    </div>
+                    <div class="o_ccc_stack">
+                        <label for="purchases_amount"/>
+                        <field name="purchases_amount" widget="baseer_ccc_amount"/>
+                    </div>
+                    <div class="o_ccc_stack">
+                        <label for="cash_sales_amount"/>
+                        <field name="cash_sales_amount" widget="baseer_ccc_amount"/>
+                    </div>
+                    <div class="o_ccc_stack">
+                        <label for="cash_purchases_amount"/>
+                        <field name="cash_purchases_amount" widget="baseer_ccc_amount"/>
+                    </div>
+                    <div class="o_ccc_results">
+                        <h3>Results</h3>
+                        <div class="o_ccc_stack">
+                            <label for="rep_remaining"/>
+                            <field name="rep_remaining" readonly="1" decoration-danger="rep_remaining &lt; 0"/>
+                            <span class="text-danger" invisible="rep_remaining &gt;= 0">Shortage</span>
+                        </div>
+                        <div class="o_ccc_stack">
+                            <label for="till_remaining"/>
+                            <field name="till_remaining" readonly="1" decoration-danger="till_remaining &lt; 0"/>
+                            <span class="text-danger" invisible="till_remaining &gt;= 0">Shortage</span>
+                        </div>
+                    </div>
+                    <h3>Comparison with official Odoo figures</h3>
+                    <div class="o_ccc_stack">
+                        <label for="official_custody"/>
+                        <field name="official_custody" readonly="1"/>
+                    </div>
+                    <div class="o_ccc_stack">
+                        <label for="custody_difference"/>
+                        <field name="custody_difference" readonly="1"/>
+                    </div>
+                    <div class="o_ccc_stack">
+                        <label for="official_cash"/>
+                        <field name="official_cash" readonly="1"/>
+                    </div>
+                    <div class="o_ccc_stack">
+                        <label for="cash_difference"/>
+                        <field name="cash_difference" readonly="1"/>
+                    </div>
+                    <div class="o_ccc_stack">
+                        <label for="official_custody_note"/>
+                        <field name="official_custody_note" readonly="1"/>
+                    </div>
+                    <div class="o_ccc_stack">
+                        <label for="official_cash_note"/>
+                        <field name="official_cash_note" readonly="1"/>
+                    </div>
+                    <div class="o_ccc_stack">
+                        <label for="official_fetched_at"/>
+                        <field name="official_fetched_at" readonly="1"/>
+                    </div>
+                    <div class="o_ccc_stack">
+                        <label for="official_sessions_count"/>
+                        <field name="official_sessions_count" readonly="1"/>
+                    </div>
+                    <div class="o_ccc_stack">
+                        <label for="notes"/>
+                        <field name="notes"/>
+                    </div>
+                    <field name="currency_id" invisible="1"/>
+                </sheet>
+                <footer>
+                    <button string="Save" special="save" class="btn-primary o_ccc_form" data-hotkey="s"/>
+                    <button
+                string="Refresh official figures"
+                name="action_refresh_official"
+                type="object"
+                invisible="not id"
+                class="o_ccc_form"/>
+                    <button string="Print PDF" name="action_export_pdf" type="object" invisible="not id" class="o_ccc_form"/>
+                    <button
+                string="Export Excel"
+                name="action_export_xlsx"
+                type="object"
+                invisible="not id"
+                class="o_ccc_form"/>
+                    <button string="Close" special="cancel" class="o_ccc_form"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="view_check_search" model="ir.ui.view">
+        <field name="name">custody.cash.check.search</field>
+        <field name="model">baseer.custody.cash.check</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="date"/>
+                <field name="company_id"/>
+                <field name="user_id"/>
+                <field name="representative_partner_id"/>
+                <filter name="date_filter" string="Date" date="date"/>
+                <group>
+                    <filter name="group_date" string="Date" context="{'group_by':'date'}"/>
+                    <filter name="group_user" string="User" context="{'group_by':'user_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_check" model="ir.actions.act_window">
+        <field name="name">Custody and cash reconciliation</field>
+        <field name="res_model">baseer.custody.cash.check</field>
+        <field name="view_mode">list</field>
+    </record>
+    <record id="action_check_new" model="ir.actions.act_window">
+        <field name="name">New reconciliation</field>
+        <field name="res_model">baseer.custody.cash.check</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_check_dialog_form"/>
+        <field name="target">new</field>
+        <field name="context">{'dialog_size': 'medium'}</field>
+    </record>
+    <menuitem
+                id="menu_custody_cash_check_new"
+                name="New reconciliation"
+                parent="baseer_basser_workspace.menu_basser_root"
+                action="action_check_new"
+                groups="baseer_access_roles.group_owner,baseer_access_roles.group_accountant,baseer_access_roles.group_cashier,baseer_access_roles.group_pos_cashier,base.group_system"
+                sequence="10"/>
+    <menuitem
+                id="menu_custody_cash_check"
+                name="Custody and cash reconciliation"
+                parent="baseer_basser_workspace.menu_basser_root"
+                action="action_check"
+                groups="baseer_access_roles.group_owner,baseer_access_roles.group_accountant,baseer_access_roles.group_cashier,baseer_access_roles.group_pos_cashier,base.group_system"
+                sequence="20"/>
+    <record id="action_export_xlsx_list" model="ir.actions.server">
+        <field name="name">Export Excel</field>
+        <field name="model_id" ref="model_baseer_custody_cash_check"/>
+        <field name="binding_model_id" ref="model_baseer_custody_cash_check"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_export_xlsx()</field>
+    </record>
+</odoo>

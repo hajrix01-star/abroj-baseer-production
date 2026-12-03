@@ -1,0 +1,14 @@
+<odoo noupdate="1">
+    <record id="workspace_pos_cashier" model="baseer.basser.workspace.item">
+        <field name="section_id" ref="baseer_basser_workspace.workspace_section_pos_cashier_operations"/>
+        <field name="menu_id" ref="menu_custody_cash_check"/>
+    </record>
+    <record id="workspace_cashier" model="baseer.basser.workspace.item">
+        <field name="section_id" ref="baseer_basser_workspace.workspace_section_cashier_operations"/>
+        <field name="menu_id" ref="menu_custody_cash_check"/>
+    </record>
+    <record id="workspace_accountant" model="baseer.basser.workspace.item">
+        <field name="section_id" ref="baseer_basser_workspace.workspace_section_accountant_operations"/>
+        <field name="menu_id" ref="menu_custody_cash_check"/>
+    </record>
+</odoo>

@@ -13,6 +13,7 @@ from odoo.exceptions import AccessError, ValidationError
 OFFICIAL_FIELDS = frozenset(
     {
         'official_custody',
+        'official_custody_date',
         'official_cash',
         'official_custody_note',
         'official_cash_note',
@@ -69,6 +70,7 @@ class CustodyCashCheck(models.Model):
         string='Cash remaining in till', compute='_compute_results', store=True
     )
     official_custody = fields.Monetary(string='Official custody', readonly=True, copy=False)
+    official_custody_date = fields.Date(string='Custody added on', readonly=True, copy=False)
     official_cash = fields.Monetary(string='Official cash in till', readonly=True, copy=False)
     official_custody_note = fields.Char(string='Custody source', readonly=True, copy=False)
     official_cash_note = fields.Char(string='Cash source', readonly=True, copy=False)
@@ -83,6 +85,19 @@ class CustodyCashCheck(models.Model):
         string='Till difference', compute='_compute_results', store=True
     )
     notes = fields.Text(string='Notes')
+
+    @api.model
+    def default_get(self, fields_list):
+        values = super().default_get(fields_list)
+        requested = OFFICIAL_FIELDS.intersection(fields_list)
+        if requested:
+            defaults = super().default_get(['company_id', 'date', 'representative_partner_id'])
+            defaults.update({key: values[key] for key in defaults if key in values})
+            if defaults.get('company_id') and defaults.get('date'):
+                preview = self.new(defaults)
+                preview._fetch_official_figures()
+                values.update({key: preview[key] for key in requested})
+        return values
 
     @api.depends(*INPUTS, 'official_custody', 'official_cash', 'currency_id')
     def _compute_results(self):
@@ -166,6 +181,15 @@ class CustodyCashCheck(models.Model):
                 ),
                 Decimal('0'),
             )
+            latest_funding = advance.search(
+                [
+                    ('company_id', '=', company.id),
+                    ('representative_partner_id', 'in', representatives.ids),
+                    ('movement_type', '=', 'funding'),
+                    ('state', '=', 'posted'),
+                ],
+                order='movement_date desc, id desc', limit=1,
+            )
             zone = pytz.timezone(self.env.user.tz or 'UTC')
             day = record.date or fields.Date.context_today(record)
             start = (
@@ -196,6 +220,7 @@ class CustodyCashCheck(models.Model):
             record.update(
                 {
                     'official_custody': company.currency_id.round(float(custody)),
+                    'official_custody_date': latest_funding.movement_date or False,
                     'official_cash': company.currency_id.round(
                         sum(
                             s.cash_register_balance_end - s.cash_register_balance_start
@@ -323,6 +348,7 @@ class CustodyCashCheck(models.Model):
             'قيمة الشراء النقدي',
             'الكاش الباقي في الصندوق',
             'العهدة الرسمية',
+            'تاريخ إضافة العهدة',
             'فرق العهدة',
             'النقد الرسمي',
             'فرق الصندوق',
@@ -341,8 +367,11 @@ class CustodyCashCheck(models.Model):
                 ]
             ):
                 sheet.write(row, col, value, datefmt if col == 1 else None)
-            for col, field in enumerate(MONEY_COLUMNS, 5):
+            for index, field in enumerate(MONEY_COLUMNS, 5):
+                col = index if index <= 11 else index + 1
                 sheet.write_number(row, col, record[field], number)
+            if record.official_custody_date:
+                sheet.write_datetime(row, 12, record.official_custody_date, datefmt)
             shortage = any(
                 record[field] < 0
                 for field in (
@@ -353,11 +382,12 @@ class CustodyCashCheck(models.Model):
                 )
             )
             sheet.write(
-                row, 15, ' — '.join(filter(None, [record.notes, 'عجز' if shortage else '']))
+                row, 16, ' — '.join(filter(None, [record.notes, 'عجز' if shortage else '']))
             )
         row = len(self) + 1
         sheet.write(row, 0, 'الإجمالي', header)
-        for col, field in enumerate(MONEY_COLUMNS, 5):
+        for index, field in enumerate(MONEY_COLUMNS, 5):
+            col = index if index <= 11 else index + 1
             letter = xl_col_to_name(col)
             sheet.write_formula(
                 row, col, f'=SUM({letter}2:{letter}{row})', number, sum(self.mapped(field))

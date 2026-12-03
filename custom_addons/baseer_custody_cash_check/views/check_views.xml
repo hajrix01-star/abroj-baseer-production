@@ -27,6 +27,7 @@
                 <field name="rep_remaining" sum="Total" decoration-danger="rep_remaining &lt; 0"/>
                 <field name="till_remaining" sum="Total" decoration-danger="till_remaining &lt; 0"/>
                 <field optional="hide" name="official_custody" sum="Total"/>
+                <field optional="hide" name="official_custody_date"/>
                 <field optional="hide" name="official_cash" sum="Total"/>
                 <field optional="hide" name="custody_difference" sum="Total" decoration-danger="custody_difference &lt; 0"/>
                 <field optional="hide" name="cash_difference" sum="Total" decoration-danger="cash_difference &lt; 0"/>
@@ -89,6 +90,11 @@
                     <div class="o_ccc_stack">
                         <label for="official_custody"/>
                         <field name="official_custody" readonly="1"/>
+                    </div>
+                    <div class="o_ccc_stack">
+                        <label for="official_custody_date"/>
+                        <field name="official_custody_date" readonly="1" invisible="not official_custody_date"/>
+                        <span invisible="official_custody_date">—</span>
                     </div>
                     <div class="o_ccc_stack">
                         <label for="custody_difference"/>

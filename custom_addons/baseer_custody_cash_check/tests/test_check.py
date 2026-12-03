@@ -171,12 +171,65 @@ class TestCustodyCashCheck(TransactionCase):
             }
         )
         self.assertEqual(check.official_custody, 0)
+        self.assertFalse(check.official_custody_date)
+        empty_html, _ = self.env['ir.actions.report']._render_qweb_html(
+            'baseer_custody_cash_check.action_report', check.ids
+        )
+        self.assertIn('—', empty_html.decode())
         self.env['baseer.procurement.representative.advance'].submit_funding(
             False, bank.id, representative.id, '75.00', str(uuid4()), '2046-02-01'
         )
+        self.env['baseer.procurement.representative.advance'].submit_funding(
+            False, bank.id, representative.id, '25.00', str(uuid4()), '2046-03-02'
+        )
+        other = self.env['res.partner'].create({'name': 'Other buyer', 'company_id': company.id})
+        other.with_company(company).write({'is_purchase_representative': True})
+        self.env['baseer.procurement.representative.advance'].submit_funding(
+            False, bank.id, other.id, '40.00', str(uuid4()), '2046-02-15'
+        )
         check.action_refresh_official()
-        self.assertEqual(check.official_custody, 75)
-        self.assertEqual(check.custody_difference, 25)
+        self.assertEqual(check.official_custody, 100)
+        self.assertEqual(str(check.official_custody_date), '2046-03-02')
+        self.assertEqual(check.custody_difference, 0)
+        all_reps = self.env['baseer.custody.cash.check'].create({})
+        self.assertEqual(str(all_reps.official_custody_date), '2046-03-02')
+        model = self.env['baseer.custody.cash.check']
+        defaults = model.default_get(['company_id', 'date', 'official_custody',
+                                      'official_custody_date', 'official_cash',
+                                      'official_custody_note', 'official_cash_note',
+                                      'official_sessions_count', 'official_fetched_at'])
+        self.assertEqual(defaults['official_custody'], 140)
+        self.assertEqual(str(defaults['official_custody_date']), '2046-03-02')
+        spec = {name: {} for name in (
+            'company_id', 'date', 'representative_partner_id', 'currency_id',
+            'custody_amount', 'purchases_amount', 'cash_sales_amount', 'cash_purchases_amount',
+            'official_custody', 'official_custody_date', 'official_cash', 'official_custody_note',
+            'official_cash_note', 'official_sessions_count', 'official_fetched_at',
+            'rep_remaining', 'till_remaining', 'custody_difference', 'cash_difference',
+        )}
+        values = {'company_id': company.id, 'date': '2046-02-01', 'currency_id': company.currency_id.id,
+                  'custody_amount': 150, 'purchases_amount': 0, 'cash_sales_amount': 0,
+                  'cash_purchases_amount': 0, 'official_custody': 0, 'official_cash': 0,
+                  'custody_difference': 150, 'cash_difference': 0}
+        for rep, amount, difference in ((representative, 100, 50), (other, 40, 110)):
+            result = model.onchange(dict(values, representative_partner_id=rep.id),
+                                    ['representative_partner_id'], spec)['value']
+            self.assertEqual(result['official_custody'], amount)
+            self.assertEqual(result['custody_difference'], difference)
+        import io
+        import openpyxl
+        sheet = openpyxl.load_workbook(io.BytesIO(check._export_xlsx_bytes()[0])).active
+        self.assertEqual(sheet['M1'].value, 'تاريخ إضافة العهدة')
+        self.assertEqual(sheet['M2'].value.date().isoformat(), '2046-03-02')
+        self.assertIsNone(sheet['M3'].value)
+        self.assertEqual(sheet['N3'].value, '=SUM(N2:N2)')
+        html, _ = self.env['ir.actions.report']._render_qweb_html(
+            'baseer_custody_cash_check.action_report', check.ids
+        )
+        self.assertIn('تاريخ إضافة العهدة', html.decode())
+        self.assertIn('2046-03-02', html.decode())
+        with self.assertRaises(AccessError):
+            check.write({'official_custody_date': '2046-01-01'})
 
     def test_official_session_cash_uses_local_start_day(self):
         from odoo import Command
@@ -284,3 +337,29 @@ class TestCustodyCashCheck(TransactionCase):
             self.assertEqual(action['views'], [(view_id, 'form')])
             self.assertEqual(action['view_id'], view_id)
             self.assertEqual(action['res_id'], res_id)
+
+    def test_no_accounting_or_pos_writes(self):
+        # Count every installed POS table as well as accounting moves.
+        self.cr.execute("""SELECT tablename FROM pg_tables
+                           WHERE schemaname = current_schema() AND tablename LIKE 'pos\_%' ESCAPE '\\'""")
+        tables = ['account_move'] + [row[0] for row in self.cr.fetchall()]
+        from psycopg2 import sql
+
+        def counts():
+            self.env.flush_all()
+            result = {}
+            for table in tables:
+                self.cr.execute(sql.SQL('SELECT count(*) FROM {}').format(sql.Identifier(table)))
+                result[table] = self.cr.fetchone()[0]
+            return result
+
+        before = counts()
+        check = self.env['baseer.custody.cash.check'].create({'cash_purchases_amount': 50})
+        check.write({'cash_purchases_amount': 75})
+        check.action_refresh_official()
+        check.action_export_xlsx()
+        check.action_export_pdf()
+        self.env['ir.actions.report']._render_qweb_html(
+            'baseer_custody_cash_check.action_report', check.ids
+        )
+        self.assertEqual(before, counts())

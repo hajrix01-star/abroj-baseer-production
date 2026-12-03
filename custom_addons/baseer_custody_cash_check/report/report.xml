@@ -193,6 +193,10 @@
                                 </td>
                             </tr>
                             <tr>
+                                <td>تاريخ إضافة العهدة<br/><small>Custody added on</small></td>
+                                <td colspan="3"><bdi t-esc="doc.official_custody_date or '—'"/></td>
+                            </tr>
+                            <tr>
                                 <td>الصندوق<br/>
                                     <small>Till</small>
                                 </td>

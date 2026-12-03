@@ -443,3 +443,8 @@ msgstr "رصيد العهدة وقت التحديث لمندوب واحد"
 #: code:addons/baseer_custody_cash_check/models/custody_cash_check.py:0
 msgid "Total representative balances at refresh time — representative count: %(count)s"
 msgstr "إجمالي أرصدة المندوبين وقت التحديث — عدد المندوبين: %(count)s"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__official_custody_date
+msgid "Custody added on"
+msgstr "تاريخ إضافة العهدة"

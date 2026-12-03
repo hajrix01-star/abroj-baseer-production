@@ -2,19 +2,22 @@
 import { formatFloat } from "@web/views/fields/formatters";
 
 export const AMOUNTS = ["rep_remaining", "till_remaining", "custody_difference", "cash_difference"];
-export const COLUMNS = [
-    { key: "custody_amount", label: "قيمة العهدة", badge: false },
-    { key: "official_custody", label: "عهدة النظام", badge: false },
-    { key: "purchases_amount", label: "قيمة المشتريات / فواتير العهدة", badge: false },
-    { key: "rep_remaining", label: "الباقي مع المندوب", badge: true },
-    { key: "cash_sales_amount", label: "قيمة البيع النقدي", badge: false },
-    { key: "cash_purchases_amount", label: "قيمة الشراء النقدي", badge: false },
-    { key: "till_remaining", label: "الكاش في الصندوق", badge: true },
-    { key: "official_cash", label: "كاش النظام", badge: false },
-    { key: "custody_difference", label: "فرق العهدة", badge: true },
-    { key: "cash_difference", label: "فرق الصندوق", badge: true },
+export const GROUPS = [
+    { key: "reconciliation", label: "المطابقة", colspan: 1 },
+    { key: "custody", label: "العهدة", colspan: 4 },
+    { key: "cash", label: "الكاش", colspan: 4 },
 ];
-export const ALL_AMOUNTS = COLUMNS.map((col) => col.key);
+export const COLUMNS = [
+    { key: "custody_amount", group: "custody", label: "عهدة الموظف", kind: "plain" },
+    { key: "official_custody", group: "custody", label: "عهدة أودو", kind: "odoo_match" },
+    { key: "purchases_amount", group: "custody", label: "الفواتير", kind: "plain" },
+    { key: "official_remaining", group: "custody", label: "المتبقي", subtitle: "(عهدة أودو − الفواتير)", kind: "result" },
+    { key: "cash_sales_amount", group: "cash", label: "النقد الداخل", kind: "plain" },
+    { key: "cash_purchases_amount", group: "cash", label: "المدفوع من النقد", kind: "plain" },
+    { key: "till_remaining", group: "cash", label: "الصافي المتبقي", subtitle: "(الداخل − المدفوع)", kind: "result" },
+    { key: "official_cash", group: "cash", label: "النقد المطابق للسيستم", kind: "cash_match" },
+];
+export const ALL_AMOUNTS = [...new Set([...COLUMNS.map((col) => col.key), ...AMOUNTS])];
 export function buildDomain(filters) {
     const domain = [];
     if (filters.from) domain.push(["date", ">=", filters.from]);
@@ -31,7 +34,11 @@ export function formatRow(row) {
     for (const field of ALL_AMOUNTS) {
         amounts[field] = { text: formatFloat(row[field], { digits: [16, 2] }), negative: row[field] < 0 };
     }
-    return { ...row, amounts };
+    const cents = (value) => Math.round((value || 0) * 100 + Number.EPSILON);
+    const custodyDiff = cents(row.custody_amount) - cents(row.official_custody);
+    const cashDiff = cents(row.cash_difference);
+    const match = (diff) => ({ matched: diff === 0, diffText: formatFloat(diff / 100, { digits: [16, 2] }) });
+    return { ...row, amounts, custodyMatch: match(custodyDiff), cashMatch: match(cashDiff) };
 }
 
 const { DateTime } = luxon;

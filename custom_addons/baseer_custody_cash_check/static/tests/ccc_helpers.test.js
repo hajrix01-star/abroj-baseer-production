@@ -1,7 +1,7 @@
 /** @odoo-module **/
 import { expect, test } from "@odoo/hoot";
 import { formatFloat } from "@web/views/fields/formatters";
-import { AMOUNTS, ALL_AMOUNTS, COLUMNS, buildDomain, latestRecord, formatRow, monthBounds, arabicMonthLabel, monthOptions } from "@baseer_custody_cash_check/js/dashboard/ccc_helpers";
+import { AMOUNTS, ALL_AMOUNTS, COLUMNS, GROUPS, buildDomain, latestRecord, formatRow, monthBounds, arabicMonthLabel, monthOptions } from "@baseer_custody_cash_check/js/dashboard/ccc_helpers";
 
 test("dashboard filters and latest record use date then ID", () => {
     expect(buildDomain({ from: "2026-01-01", to: "2026-01-31", representative: "4" })).toEqual([
@@ -32,20 +32,24 @@ test("month options and bounds use calendar months in the user zone", () => {
 });
 
 test("dashboard amount columns cover and format all figures", () => {
-    expect(ALL_AMOUNTS).toEqual([
-        "custody_amount", "official_custody", "purchases_amount", "rep_remaining",
+    expect(COLUMNS.map((col) => col.key)).toEqual([
+        "custody_amount", "official_custody", "purchases_amount", "official_remaining",
         "cash_sales_amount", "cash_purchases_amount", "till_remaining", "official_cash",
-        "custody_difference", "cash_difference",
     ]);
+    expect(GROUPS.map((group) => [group.key, group.colspan])).toEqual([["reconciliation", 1], ["custody", 4], ["cash", 4]]);
+    expect(COLUMNS.map((col) => col.group)).toEqual(["custody", "custody", "custody", "custody", "cash", "cash", "cash", "cash"]);
     expect(AMOUNTS.every((key) => ALL_AMOUNTS.includes(key))).toBe(true);
-    expect(COLUMNS.filter((col) => col.badge).map((col) => col.key)).toEqual(AMOUNTS);
+    expect(ALL_AMOUNTS.includes("cash_difference")).toBe(true);
     const values = Object.fromEntries(ALL_AMOUNTS.map((key) => [key, -1]));
-    values.custody_amount = 1234.5;
-    values.till_remaining = 0;
+    Object.assign(values, { custody_amount: 1500, official_custody: 1550, till_remaining: 250, official_cash: 270, cash_difference: -20 });
     const row = formatRow(values);
-    expect(row.amounts.custody_amount.text).toBe(formatFloat(1234.5, { digits: [16, 2] }));
     for (const key of ALL_AMOUNTS) {
         expect(row.amounts[key].text).toBe(formatFloat(values[key], { digits: [16, 2] }));
         expect(row.amounts[key].negative).toBe(values[key] < 0);
     }
+    expect(row.custodyMatch).toEqual({ matched: false, diffText: formatFloat(-50, { digits: [16, 2] }) });
+    expect(row.cashMatch).toEqual({ matched: false, diffText: formatFloat(-20, { digits: [16, 2] }) });
+    const matched = formatRow({ ...values, custody_amount: 0.1 + 0.2, official_custody: 0.3, cash_difference: 0.1 + 0.2 - 0.3 });
+    expect(matched.custodyMatch.matched).toBe(true);
+    expect(matched.cashMatch.matched).toBe(true);
 });

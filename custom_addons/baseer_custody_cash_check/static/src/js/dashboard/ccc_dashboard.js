@@ -4,7 +4,7 @@ import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { _t } from "@web/core/l10n/translation";
 import { user } from "@web/core/user";
-import { ALL_AMOUNTS, COLUMNS, buildDomain, formatRow, latestRecord, monthBounds, monthOptions } from "./ccc_helpers";
+import { ALL_AMOUNTS, COLUMNS, GROUPS, buildDomain, formatRow, latestRecord, monthBounds, monthOptions } from "./ccc_helpers";
 
 const MODEL = "baseer.custody.cash.check";
 const fields = ["name", "date", "user_id", "representative_partner_id", ...ALL_AMOUNTS];
@@ -22,7 +22,8 @@ export class CustodyCashDashboard extends Component {
         this.state = useState({ rows: [], representatives: [], months: options, month, filters: { ...monthBounds(month, this.timeZone), representative: "" }, capped: false, loading: true });
         this.requestId = 0;
         this.allRepresentatives = _t("كل المندوبين");
-        this.columns = COLUMNS.map((col) => ({ ...col, label: _t(col.label) }));
+        this.groups = GROUPS.map((group) => ({ ...group, label: _t(group.label) }));
+        this.columns = COLUMNS.map((col) => ({ ...col, label: _t(col.label), subtitle: col.subtitle ? _t(col.subtitle) : "" }));
         this.cards = [
             { key: "rep_remaining", label: _t("الباقي مع المندوب") },
             { key: "till_remaining", label: _t("الكاش في الصندوق") },

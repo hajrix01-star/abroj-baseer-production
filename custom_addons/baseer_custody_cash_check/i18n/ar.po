@@ -574,3 +574,8 @@ msgstr "التاريخ"
 #: code:addons/baseer_custody_cash_check/static/src/js/dashboard/ccc_dashboard.js:0
 msgid "المستخدم"
 msgstr "المستخدم"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__official_remaining
+msgid "Remaining from official custody"
+msgstr "المتبقي من عهدة أودو"

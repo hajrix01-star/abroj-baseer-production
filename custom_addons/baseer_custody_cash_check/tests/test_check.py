@@ -76,8 +76,8 @@ class TestCustodyCashCheck(TransactionCase):
                 [i['id'] for s in workspace.get_workspace()['sections'] for i in s['items']],
             )
             self.assertEqual(
-                workspace.open_workspace_item(item.id)['action_id'],
-                self.env.ref('baseer_custody_cash_check.action_check').id,
+                workspace.open_workspace_item(item.id)['action']['tag'],
+                'baseer_ccc_dashboard',
             )
 
     def test_exports(self):
@@ -287,10 +287,16 @@ class TestCustodyCashCheck(TransactionCase):
         self.assertTrue(etree.fromstring(view.arch_db).xpath('//footer/button[@special="save"]'))
         view = self.env.ref('baseer_custody_cash_check.view_check_list')
         self.assertEqual(etree.fromstring(view.arch_db).get('create'), '0')
+        dashboard = self.env.ref('baseer_custody_cash_check.action_dashboard')
+        menu_dashboard = self.env.ref('baseer_custody_cash_check.menu_custody_cash_check')
+        self.assertEqual(dashboard.tag, 'baseer_ccc_dashboard')
+        self.assertEqual(menu_dashboard.action, dashboard)
         menu = self.env.ref('baseer_custody_cash_check.menu_custody_cash_check_new')
         for role in ('owner', 'accountant', 'cashier', 'pos_cashier'):
             user = self._user(role)
-            self.assertIn(menu.id, self.env['ir.ui.menu'].with_user(user)._visible_menu_ids())
+            visible = self.env['ir.ui.menu'].with_user(user)._visible_menu_ids()
+            self.assertIn(menu.id, visible)
+            self.assertIn(menu_dashboard.id, visible)
         self.assertNotIn('(s)', check.official_custody_note)
 
     def test_translated_dialog_and_list_columns(self):

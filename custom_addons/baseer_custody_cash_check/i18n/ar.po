@@ -448,3 +448,129 @@ msgstr "إجمالي أرصدة المندوبين وقت التحديث — ع�
 #: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__official_custody_date
 msgid "Custody added on"
 msgstr "تاريخ إضافة العهدة"
+
+#. module: baseer_custody_cash_check
+#. odoo-javascript
+#: code:addons/baseer_custody_cash_check/static/src/js/dashboard/ccc_dashboard.js:0
+msgid "الباقي مع المندوب"
+msgstr "الباقي مع المندوب"
+
+#. module: baseer_custody_cash_check
+#. odoo-javascript
+#: code:addons/baseer_custody_cash_check/static/src/js/dashboard/ccc_dashboard.js:0
+msgid "الكاش في الصندوق"
+msgstr "الكاش في الصندوق"
+
+#. module: baseer_custody_cash_check
+#. odoo-javascript
+#: code:addons/baseer_custody_cash_check/static/src/js/dashboard/ccc_dashboard.js:0
+msgid "فرق العهدة"
+msgstr "فرق العهدة"
+
+#. module: baseer_custody_cash_check
+#. odoo-javascript
+#: code:addons/baseer_custody_cash_check/static/src/js/dashboard/ccc_dashboard.js:0
+msgid "فرق الصندوق"
+msgstr "فرق الصندوق"
+
+#. module: baseer_custody_cash_check
+#. odoo-javascript
+#: code:addons/baseer_custody_cash_check/static/src/js/dashboard/ccc_dashboard.js:0
+msgid "كل المندوبين"
+msgstr "كل المندوبين"
+
+#. module: baseer_custody_cash_check
+#. odoo-javascript
+#: code:addons/baseer_custody_cash_check/static/src/js/dashboard/ccc_dashboard.js:0
+msgid "تعذر تصدير السجلات"
+msgstr "تعذر تصدير السجلات"
+
+#. module: baseer_custody_cash_check
+#. odoo-javascript
+#: code:addons/baseer_custody_cash_check/static/src/js/dashboard/ccc_dashboard.js:0
+msgid "القيم لأحدث سجل ضمن النتائج المصفاة حسب التاريخ ثم رقم السجل."
+msgstr "القيم لأحدث سجل ضمن النتائج المصفاة حسب التاريخ ثم رقم السجل."
+
+#. module: baseer_custody_cash_check
+#. odoo-javascript
+#: code:addons/baseer_custody_cash_check/static/src/js/dashboard/ccc_dashboard.js:0
+msgid "من"
+msgstr "من"
+
+#. module: baseer_custody_cash_check
+#. odoo-javascript
+#: code:addons/baseer_custody_cash_check/static/src/js/dashboard/ccc_dashboard.js:0
+msgid "إلى"
+msgstr "إلى"
+
+#. module: baseer_custody_cash_check
+#. odoo-javascript
+#: code:addons/baseer_custody_cash_check/static/src/js/dashboard/ccc_dashboard.js:0
+msgid "المندوب"
+msgstr "المندوب"
+
+#. module: baseer_custody_cash_check
+#. odoo-javascript
+#: code:addons/baseer_custody_cash_check/static/src/js/dashboard/ccc_dashboard.js:0
+msgid "الكل"
+msgstr "الكل"
+
+#. module: baseer_custody_cash_check
+#. odoo-javascript
+#: code:addons/baseer_custody_cash_check/static/src/js/dashboard/ccc_dashboard.js:0
+msgid "اليوم"
+msgstr "اليوم"
+
+#. module: baseer_custody_cash_check
+#. odoo-javascript
+#: code:addons/baseer_custody_cash_check/static/src/js/dashboard/ccc_dashboard.js:0
+msgid "آخر 7 أيام"
+msgstr "آخر 7 أيام"
+
+#. module: baseer_custody_cash_check
+#. odoo-javascript
+#: code:addons/baseer_custody_cash_check/static/src/js/dashboard/ccc_dashboard.js:0
+msgid "هذا الشهر"
+msgstr "هذا الشهر"
+
+#. module: baseer_custody_cash_check
+#. odoo-javascript
+#: code:addons/baseer_custody_cash_check/static/src/js/dashboard/ccc_dashboard.js:0
+msgid "مطابقة جديدة"
+msgstr "مطابقة جديدة"
+
+#. module: baseer_custody_cash_check
+#. odoo-javascript
+#: code:addons/baseer_custody_cash_check/static/src/js/dashboard/ccc_dashboard.js:0
+msgid "PDF"
+msgstr "PDF"
+
+#. module: baseer_custody_cash_check
+#. odoo-javascript
+#: code:addons/baseer_custody_cash_check/static/src/js/dashboard/ccc_dashboard.js:0
+msgid "Excel"
+msgstr "Excel"
+
+#. module: baseer_custody_cash_check
+#. odoo-javascript
+#: code:addons/baseer_custody_cash_check/static/src/js/dashboard/ccc_dashboard.js:0
+msgid "تُعرض أول 500 مطابقة فقط، ويشمل التصدير السجلات المعروضة."
+msgstr "تُعرض أول 500 مطابقة فقط، ويشمل التصدير السجلات المعروضة."
+
+#. module: baseer_custody_cash_check
+#. odoo-javascript
+#: code:addons/baseer_custody_cash_check/static/src/js/dashboard/ccc_dashboard.js:0
+msgid "لا توجد مطابقات لهذه المرشحات. ابدأ بمطابقة جديدة أو غيّر المرشحات."
+msgstr "لا توجد مطابقات لهذه المرشحات. ابدأ بمطابقة جديدة أو غيّر المرشحات."
+
+#. module: baseer_custody_cash_check
+#. odoo-javascript
+#: code:addons/baseer_custody_cash_check/static/src/js/dashboard/ccc_dashboard.js:0
+msgid "التاريخ"
+msgstr "التاريخ"
+
+#. module: baseer_custody_cash_check
+#. odoo-javascript
+#: code:addons/baseer_custody_cash_check/static/src/js/dashboard/ccc_dashboard.js:0
+msgid "المستخدم"
+msgstr "المستخدم"

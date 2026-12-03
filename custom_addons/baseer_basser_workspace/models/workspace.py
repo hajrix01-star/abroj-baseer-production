@@ -19,7 +19,8 @@ BASEER_WORKSPACE_TARGET_POLICY = {
     # an appropriate cashier entry point.
     'pos_cashier': {
         'baseer_custody_cash_check.menu_custody_cash_check': {
-            'action_type': 'ir.actions.act_window',
+            'action_type': 'ir.actions.client',
+            'tag': 'baseer_ccc_dashboard',
             'icon': 'fa fa-balance-scale',
         },
         'baseer_basser_workspace.menu_pos_cashier_point_of_sale_dashboard': {
@@ -29,7 +30,8 @@ BASEER_WORKSPACE_TARGET_POLICY = {
     },
     'cashier': {
         'baseer_custody_cash_check.menu_custody_cash_check': {
-            'action_type': 'ir.actions.act_window',
+            'action_type': 'ir.actions.client',
+            'tag': 'baseer_ccc_dashboard',
             'icon': 'fa fa-balance-scale',
         },
         'baseer_procurement_requests.menu_procurement_representative_petty_cash': {
@@ -83,7 +85,8 @@ BASEER_WORKSPACE_TARGET_POLICY = {
     },
     'accountant': {
         'baseer_custody_cash_check.menu_custody_cash_check': {
-            'action_type': 'ir.actions.act_window',
+            'action_type': 'ir.actions.client',
+            'tag': 'baseer_ccc_dashboard',
             'icon': 'fa fa-balance-scale',
         },
         'baseer_purchase_daily_report.menu_daily_purchase_report': {

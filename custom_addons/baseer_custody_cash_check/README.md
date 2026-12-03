@@ -35,3 +35,6 @@ PGHOST=/tmp PGPORT=55433 PGUSER=odoo dropdb cc_test_example
 ```
 
 Never install or test against the base template. For upgrade verification, install the module in another throwaway clone and upgrade it together with `baseer_basser_workspace` using `-u baseer_basser_workspace,baseer_custody_cash_check` and the same test options. Copy the base filestore into the clone's filestore when needed for existing attachments.
+
+
+Dashboard KPIs show the values of the latest record in the filtered set, ordered by date descending then ID descending. The caption identifies its date, representative (or all representatives), and reference. The dashboard displays at most 500 records; PDF and Excel use the same displayed IDs.

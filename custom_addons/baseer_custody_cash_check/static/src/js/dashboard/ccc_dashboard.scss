@@ -47,7 +47,7 @@
     .o_ccc_table tbody tr:last-child td { border-bottom: 0; }
     .o_ccc_table small { display: block; margin-block-start: 3px; color: var(--ccc-muted, var(--secondary-color, GrayText)); }
     .o_ccc_table td:first-child, .o_ccc_table th:first-child { white-space: nowrap; }
-    @media (min-width: 576px) { .o_ccc_table { min-width: 1100px; } }
+    @media (min-width: 576px) { .o_ccc_table { min-width: 1350px; } }
     .o_ccc_table .o_ccc_sep, .o_ccc_table .o_ccc_group { border-inline-start: 2px solid var(--ccc-border); }
     .o_ccc_table .o_ccc_group { color: white; text-align: center; font-size: .9rem; }
     .o_ccc_group_reconciliation { background: var(--primary, rebeccapurple); }

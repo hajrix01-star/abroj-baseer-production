@@ -7,7 +7,7 @@ import { user } from "@web/core/user";
 import { ALL_AMOUNTS, COLUMNS, GROUPS, buildDomain, formatRow, latestRecord, monthBounds, monthOptions } from "./ccc_helpers";
 
 const MODEL = "baseer.custody.cash.check";
-const fields = ["name", "date", "user_id", "representative_partner_id", ...ALL_AMOUNTS];
+const fields = ["name", "date", "user_id", "representative_partner_id", "official_counted_incomplete", "official_counted_cash_note", ...ALL_AMOUNTS];
 
 export class CustodyCashDashboard extends Component {
     static template = "baseer_custody_cash_check.Dashboard";

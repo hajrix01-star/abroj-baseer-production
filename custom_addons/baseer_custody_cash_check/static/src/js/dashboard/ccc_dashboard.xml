@@ -31,7 +31,7 @@
    <t t-foreach="state.rows" t-as="row" t-key="row.id"><tr t-on-click="() => this.openDialog(row.id)" tabindex="0" t-on-keydown="(ev) => this.onRowKeydown(ev, row.id)">
     <td data-label="التاريخ" class="o_ccc_sep"><bdi dir="ltr" t-esc="row.date"/></td>
     <t t-foreach="columns" t-as="col" t-key="col.key"><td t-att-data-label="col.label" t-att-data-group="col.key === 'custody_amount' ? 'العهدة' : (col.key === 'cash_sales_amount' ? 'الكاش' : false)" t-att-class="'o_ccc_amount ' + ((col.key === 'custody_amount' || col.key === 'cash_sales_amount') ? 'o_ccc_sep ' : '') + (col.kind === 'result' ? (row.amounts[col.key].negative ? 'is-negative' : 'is-positive') : (col.kind === 'odoo_match' ? (row.custodyMatch.matched ? 'is-positive' : 'is-mismatch') : (col.kind === 'cash_match' ? (row.cashMatch.matched ? 'is-positive' : 'is-mismatch') : '')))">
-     <span class="o_ccc_value"><span t-if="col.kind === 'result' and row.amounts[col.key].negative" class="o_ccc_badge">عجز</span> <bdi dir="ltr" t-esc="row.amounts[col.key].text"/><small t-if="col.kind === 'odoo_match' and !row.custodyMatch.matched">فرق <bdi dir="ltr" t-esc="row.custodyMatch.diffText"/></small></span>
+     <span class="o_ccc_value"><span t-if="col.kind === 'result' and row.amounts[col.key].negative" class="o_ccc_badge">عجز</span> <bdi dir="ltr" t-esc="row.amounts[col.key].text"/><small t-if="row.amounts[col.key].note" t-esc="row.amounts[col.key].note"/><small t-if="col.kind === 'odoo_match' and !row.custodyMatch.matched">فرق <bdi dir="ltr" t-esc="row.custodyMatch.diffText"/></small></span>
     </td></t>
    </tr></t>
   </tbody></table></div>

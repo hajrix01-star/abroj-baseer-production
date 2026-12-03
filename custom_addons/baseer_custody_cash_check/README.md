@@ -44,3 +44,5 @@ The dashboard defaults to the current month in the user timezone. The month drop
 A new reconciliation selects the purchase representative automatically when exactly one active, eligible representative is available for its company.
 
 The dashboard shows one row per reconciliation, grouped into reconciliation, custody and cash columns. The dashboard المتبقي is employee custody minus bills; its cash labels are نقد الموظف، الفواتير النقد، الصافي المتبقي، and المطابق للسيستم, المطابق للسيستم = official cash − employee cash; the stored `official_remaining` field remains unused in the UI. KPI calculations and PDF and Excel exports are unchanged.
+
+The cash table includes POS theoretical cash and actual till count; the count is empty while a session is open.

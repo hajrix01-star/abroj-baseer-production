@@ -5,7 +5,7 @@ export const AMOUNTS = ["rep_remaining", "till_remaining", "custody_difference",
 export const GROUPS = [
     { key: "reconciliation", label: "المطابقة", colspan: 1 },
     { key: "custody", label: "العهدة", colspan: 4 },
-    { key: "cash", label: "الكاش", colspan: 4 },
+    { key: "cash", label: "الكاش", colspan: 6 },
 ];
 export const COLUMNS = [
     { key: "custody_amount", group: "custody", label: "عهدة الموظف", kind: "plain" },
@@ -15,6 +15,8 @@ export const COLUMNS = [
     { key: "cash_sales_amount", group: "cash", label: "نقد الموظف", kind: "plain" },
     { key: "cash_purchases_amount", group: "cash", label: "الفواتير النقد", kind: "plain" },
     { key: "till_remaining", group: "cash", label: "الصافي المتبقي", kind: "result" },
+    { key: "official_cash", group: "cash", label: "نقد نقاط البيع", kind: "plain" },
+    { key: "official_counted_cash", group: "cash", label: "العدّ الفعلي للصندوق", kind: "counted" },
     { key: "system_cash_match", group: "cash", label: "المطابق للسيستم", kind: "cash_match" },
 ];
 export const ALL_AMOUNTS = [...new Set([...COLUMNS.map((col) => col.key), ...AMOUNTS])];
@@ -33,6 +35,9 @@ export function formatRow(row) {
     const amounts = {};
     for (const field of ALL_AMOUNTS) {
         amounts[field] = { text: formatFloat(row[field], { digits: [16, 2] }), negative: row[field] < 0 };
+    }
+    if (row.official_counted_incomplete || row.official_counted_cash === false || row.official_counted_cash == null) {
+        amounts.official_counted_cash = { text: "—", note: row.official_counted_cash_note || "", negative: false };
     }
     const cents = (value) => Math.round((value || 0) * 100 + Number.EPSILON);
     const custodyDiff = cents(row.custody_amount) - cents(row.official_custody);

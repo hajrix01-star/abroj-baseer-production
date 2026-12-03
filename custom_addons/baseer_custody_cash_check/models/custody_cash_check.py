@@ -15,6 +15,9 @@ OFFICIAL_FIELDS = frozenset(
         'official_custody',
         'official_custody_date',
         'official_cash',
+        'official_counted_cash',
+        'official_counted_incomplete',
+        'official_counted_cash_note',
         'official_custody_note',
         'official_cash_note',
         'official_fetched_at',
@@ -75,6 +78,9 @@ class CustodyCashCheck(models.Model):
     official_custody = fields.Monetary(string='Official custody', readonly=True, copy=False)
     official_custody_date = fields.Date(string='Custody added on', readonly=True, copy=False)
     official_cash = fields.Monetary(string='Official cash in till', readonly=True, copy=False)
+    official_counted_cash = fields.Monetary(string='Actual till count', readonly=True, copy=False)
+    official_counted_incomplete = fields.Boolean(string='Till count incomplete', readonly=True, copy=False)
+    official_counted_cash_note = fields.Char(string='Till count status', readonly=True, copy=False)
     official_custody_note = fields.Char(string='Custody source', readonly=True, copy=False)
     official_cash_note = fields.Char(string='Cash source', readonly=True, copy=False)
     official_fetched_at = fields.Datetime(
@@ -180,6 +186,61 @@ class CustodyCashCheck(models.Model):
         if any(record.company_id not in user.company_ids for record in self):
             raise AccessError(_('The company is not available to you.'))
 
+    def _matching_pos_sessions(self, tz):
+        self.ensure_one()
+        zone = pytz.timezone(tz or 'UTC')
+        day = self.date or fields.Date.context_today(self)
+        start = (
+            zone.localize(datetime.combine(day, time.min))
+            .astimezone(pytz.UTC)
+            .replace(tzinfo=None)
+        )
+        end = (
+            zone.localize(datetime.combine(day + timedelta(days=1), time.min))
+            .astimezone(pytz.UTC)
+            .replace(tzinfo=None)
+        )
+        sessions = (
+            self.env['pos.session']
+            .sudo()
+            .search(
+                [
+                    ('company_id', '=', self.company_id.id),
+                    ('start_at', '>=', start),
+                    ('start_at', '<', end),
+                ]
+            )
+            .filtered(lambda session: session.payment_method_ids.filtered('is_cash_count'))
+        )
+        return sessions
+
+    def _counted_cash_values(self, sessions):
+        self.ensure_one()
+        # Monetary fields read SQL NULL as 0.0, so inspect NULL separately;
+        # an explicitly counted zero remains a valid closing balance.
+        sessions.flush_recordset(['cash_register_balance_end_real', 'state'])
+        missing = False
+        if sessions:
+            self.env.cr.execute(
+                'SELECT 1 FROM pos_session WHERE id IN %s AND cash_register_balance_end_real IS NULL LIMIT 1',
+                [tuple(sessions.ids)],
+            )
+            missing = bool(self.env.cr.fetchone())
+        incomplete = missing or any(session.state != 'closed' for session in sessions)
+        return {
+            'official_counted_cash': False if incomplete else self.company_id.currency_id.round(
+                sum(s.cash_register_balance_end_real - s.cash_register_balance_start for s in sessions)
+            ),
+            'official_counted_incomplete': incomplete,
+            'official_counted_cash_note': _('A POS session is open or its till has not been counted yet.') if incomplete else False,
+        }
+
+    def _fill_counted_cash_snapshot(self):
+        for record in self:
+            sessions = record._matching_pos_sessions(record.user_id.tz or 'Asia/Riyadh')
+            values = record._counted_cash_values(sessions)
+            super(CustodyCashCheck, record.sudo()).write(values)
+
     def _fetch_official_figures(self):
         """Read the advance available balance now and POS cash movement on local start day.
 
@@ -209,35 +270,13 @@ class CustodyCashCheck(models.Model):
                 ],
                 order='movement_date desc, id desc', limit=1,
             )
-            zone = pytz.timezone(self.env.user.tz or 'UTC')
-            day = record.date or fields.Date.context_today(record)
-            start = (
-                zone.localize(datetime.combine(day, time.min))
-                .astimezone(pytz.UTC)
-                .replace(tzinfo=None)
-            )
-            end = (
-                zone.localize(datetime.combine(day + timedelta(days=1), time.min))
-                .astimezone(pytz.UTC)
-                .replace(tzinfo=None)
-            )
-            sessions = (
-                self.env['pos.session']
-                .sudo()
-                .search(
-                    [
-                        ('company_id', '=', company.id),
-                        ('start_at', '>=', start),
-                        ('start_at', '<', end),
-                    ]
-                )
-                .filtered(lambda session: session.payment_method_ids.filtered('is_cash_count'))
-            )
+            sessions = record._matching_pos_sessions(self.env.user.tz or 'UTC')
             names = ', '.join(sessions[:5].mapped('name'))
             if len(sessions) > 5:
                 names += _(' and %(count)s more', count=len(sessions) - 5)
             record.update(
                 {
+                    **record._counted_cash_values(sessions),
                     'official_custody': company.currency_id.round(float(custody)),
                     'official_custody_date': latest_funding.movement_date or False,
                     'official_cash': company.currency_id.round(

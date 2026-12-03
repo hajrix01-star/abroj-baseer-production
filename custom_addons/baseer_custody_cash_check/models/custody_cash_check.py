@@ -87,16 +87,32 @@ class CustodyCashCheck(models.Model):
     notes = fields.Text(string='Notes')
 
     @api.model
+    def _available_representatives(self, company):
+        return self.env['res.partner'].sudo().with_company(company).search([
+            ('is_purchase_representative', '=', True),
+            ('company_id', 'in', [False, company.id]),
+            ('is_company', '=', False),
+            ('parent_id', '=', False),
+            ('active', '=', True),
+        ])
+
+    @api.model
     def default_get(self, fields_list):
         values = super().default_get(fields_list)
         requested = OFFICIAL_FIELDS.intersection(fields_list)
-        if requested:
-            defaults = super().default_get(['company_id', 'date', 'representative_partner_id'])
-            defaults.update({key: values[key] for key in defaults if key in values})
-            if defaults.get('company_id') and defaults.get('date'):
-                preview = self.new(defaults)
-                preview._fetch_official_figures()
-                values.update({key: preview[key] for key in requested})
+        defaults = super().default_get(['company_id', 'date', 'representative_partner_id'])
+        defaults.update({key: values[key] for key in defaults if key in values})
+        if (defaults.get('company_id') and 'representative_partner_id' not in defaults
+                and 'default_representative_partner_id' not in self.env.context):
+            reps = self._available_representatives(self.env['res.company'].browse(defaults['company_id']))
+            if len(reps) == 1:
+                defaults['representative_partner_id'] = reps.id
+                if 'representative_partner_id' in fields_list:
+                    values['representative_partner_id'] = reps.id
+        if requested and defaults.get('company_id') and defaults.get('date'):
+            preview = self.new(defaults)
+            preview._fetch_official_figures()
+            values.update({key: preview[key] for key in requested})
         return values
 
     @api.depends(*INPUTS, 'official_custody', 'official_cash', 'currency_id')
@@ -160,19 +176,7 @@ class CustodyCashCheck(models.Model):
             company = record.company_id
             representatives = record.representative_partner_id.sudo()
             if not representatives:
-                representatives = (
-                    self.env['res.partner']
-                    .sudo()
-                    .search(
-                        [
-                            ('is_purchase_representative', '=', True),
-                            ('company_id', 'in', [False, company.id]),
-                            ('is_company', '=', False),
-                            ('parent_id', '=', False),
-                            ('active', '=', True),
-                        ]
-                    )
-                )
+                representatives = self._available_representatives(company)
             advance = self.env['baseer.procurement.representative.advance'].sudo()
             custody = sum(
                 (
@@ -244,6 +248,13 @@ class CustodyCashCheck(models.Model):
                     'official_fetched_at': fields.Datetime.now(),
                 }
             )
+
+    @api.onchange('company_id')
+    def _onchange_company_representative(self):
+        for record in self:
+            reps = record._available_representatives(record.company_id) if record.company_id else self.env['res.partner']
+            if not record.representative_partner_id or record.representative_partner_id not in reps:
+                record.representative_partner_id = reps if len(reps) == 1 else False
 
     @api.onchange('company_id', 'date', 'representative_partner_id')
     def _onchange_official_figures(self):

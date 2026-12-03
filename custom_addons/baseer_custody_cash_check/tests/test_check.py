@@ -110,6 +110,37 @@ class TestCustodyCashCheck(TransactionCase):
         self.assertEqual(sheet['H3'].value, '=SUM(H2:H2)')
         self.assertIn('[Red]', sheet['H2'].number_format)
 
+    def test_default_representative_company_scope(self):
+        model = self.env['baseer.custody.cash.check']
+        company_a = self.env['res.company'].create({'name': 'Default company A'})
+        company_b = self.env['res.company'].create({'name': 'Default company B'})
+        self.env.user.company_ids |= company_a | company_b
+        partner = self.env['res.partner']
+        # Isolate the company counts from shared representatives in the base database.
+        shared = partner.sudo().search([('is_purchase_representative', '=', True), ('company_id', '=', False)])
+        shared.write({'active': False})
+        fields_list = ['company_id', 'date', 'representative_partner_id', 'official_custody']
+        self.assertFalse(model.with_company(company_a).default_get(fields_list).get('representative_partner_id'))
+        a = partner.with_company(company_a).create({'name': 'Buyer A', 'company_id': company_a.id, 'is_purchase_representative': True})
+        ignored = partner.create({'name': 'Inactive buyer', 'company_id': company_a.id, 'is_purchase_representative': True, 'active': False})
+        b = partner.with_company(company_b).create({'name': 'Buyer B', 'company_id': company_b.id, 'is_purchase_representative': True})
+        self.assertFalse(ignored.active)
+        self.assertEqual(model.with_company(company_a).default_get(fields_list)['representative_partner_id'], a.id)
+        self.assertEqual(model.with_company(company_b).default_get(fields_list)['representative_partner_id'], b.id)
+        partner.with_company(company_b).create({'name': 'Second buyer B', 'company_id': company_b.id, 'is_purchase_representative': True})
+        self.assertFalse(model.with_company(company_b).default_get(fields_list).get('representative_partner_id'))
+        self.assertFalse(model.with_company(company_a).with_context(default_representative_partner_id=False).default_get(fields_list).get('representative_partner_id'))
+        record = model.new({'company_id': company_b.id, 'date': '2046-01-01', 'representative_partner_id': a.id})
+        record._onchange_company_representative()
+        self.assertFalse(record.representative_partner_id)
+        record.company_id = company_a
+        record._onchange_company_representative()
+        self.assertEqual(record.representative_partner_id, a)
+        record.company_id = company_b
+        record.representative_partner_id = b
+        record._onchange_company_representative()
+        self.assertEqual(record.representative_partner_id, b)
+
     def test_official_custody_from_funding(self):
         from uuid import uuid4
         from odoo import Command
@@ -121,6 +152,7 @@ class TestCustodyCashCheck(TransactionCase):
         self.env.user.group_ids |= self.env.ref(
             'baseer_procurement_requests.group_procurement_manager'
         )
+        self.env['baseer.custody.cash.check']._available_representatives(company).write({'active': False})
         representative = self.env['res.partner'].create(
             {'name': 'Synthetic buyer', 'company_id': company.id}
         )
@@ -182,6 +214,14 @@ class TestCustodyCashCheck(TransactionCase):
         self.env['baseer.procurement.representative.advance'].submit_funding(
             False, bank.id, representative.id, '25.00', str(uuid4()), '2046-03-02'
         )
+        defaults = self.env['baseer.custody.cash.check'].default_get([
+            'representative_partner_id', 'official_custody', 'official_custody_date',
+        ])
+        available = self.env['baseer.custody.cash.check']._available_representatives(company)
+        self.assertEqual(available, representative)
+        self.assertEqual(defaults['representative_partner_id'], representative.id)
+        self.assertEqual(defaults['official_custody'], 100)
+        self.assertEqual(str(defaults['official_custody_date']), '2046-03-02')
         other = self.env['res.partner'].create({'name': 'Other buyer', 'company_id': company.id})
         other.with_company(company).write({'is_purchase_representative': True})
         self.env['baseer.procurement.representative.advance'].submit_funding(
@@ -194,10 +234,11 @@ class TestCustodyCashCheck(TransactionCase):
         all_reps = self.env['baseer.custody.cash.check'].create({})
         self.assertEqual(str(all_reps.official_custody_date), '2046-03-02')
         model = self.env['baseer.custody.cash.check']
-        defaults = model.default_get(['company_id', 'date', 'official_custody',
+        defaults = model.default_get(['company_id', 'date', 'representative_partner_id', 'official_custody',
                                       'official_custody_date', 'official_cash',
                                       'official_custody_note', 'official_cash_note',
                                       'official_sessions_count', 'official_fetched_at'])
+        self.assertFalse(defaults.get('representative_partner_id'))
         self.assertEqual(defaults['official_custody'], 140)
         self.assertEqual(str(defaults['official_custody_date']), '2046-03-02')
         spec = {name: {} for name in (

@@ -99,9 +99,12 @@ class CustodyCashCheck(models.Model):
     @api.model
     def default_get(self, fields_list):
         values = super().default_get(fields_list)
+        if 'company_id' in fields_list:
+            values['company_id'] = self.env.company.id
         requested = OFFICIAL_FIELDS.intersection(fields_list)
         defaults = super().default_get(['company_id', 'date', 'representative_partner_id'])
         defaults.update({key: values[key] for key in defaults if key in values})
+        defaults['company_id'] = self.env.company.id
         if (defaults.get('company_id') and 'representative_partner_id' not in defaults
                 and 'default_representative_partner_id' not in self.env.context):
             reps = self._available_representatives(self.env['res.company'].browse(defaults['company_id']))
@@ -249,14 +252,7 @@ class CustodyCashCheck(models.Model):
                 }
             )
 
-    @api.onchange('company_id')
-    def _onchange_company_representative(self):
-        for record in self:
-            reps = record._available_representatives(record.company_id) if record.company_id else self.env['res.partner']
-            if not record.representative_partner_id or record.representative_partner_id not in reps:
-                record.representative_partner_id = reps if len(reps) == 1 else False
-
-    @api.onchange('company_id', 'date', 'representative_partner_id')
+    @api.onchange('date', 'representative_partner_id')
     def _onchange_official_figures(self):
         for record in self:
             if record.company_id and record.date:
@@ -286,6 +282,9 @@ class CustodyCashCheck(models.Model):
         ):
             raise AccessError(_('Official figures and user cannot be set manually.'))
         for vals in vals_list:
+            if vals.get('company_id') and vals['company_id'] != self.env.company.id:
+                raise AccessError(_('The company is fixed to the active company.'))
+            vals['company_id'] = self.env.company.id
             vals['name'] = (
                 self.env['ir.sequence'].next_by_code('baseer.custody.cash.check') or 'New'
             )
@@ -296,6 +295,8 @@ class CustodyCashCheck(models.Model):
     def write(self, vals):
         if OFFICIAL_FIELDS.intersection(vals) or {'user_id', 'create_uid'}.intersection(vals):
             raise AccessError(_('Official figures and user cannot be set manually.'))
+        if 'company_id' in vals and any(record.company_id.id != vals['company_id'] for record in self):
+            raise AccessError(_('The company is fixed to the active company.'))
         result = super().write(vals)
         if {'date', 'company_id', 'representative_partner_id'}.intersection(vals):
             self._refresh_snapshot()

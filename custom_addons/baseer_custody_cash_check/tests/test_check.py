@@ -17,8 +17,8 @@ class TestCustodyCashCheck(TransactionCase):
         self.assertIsNotNone(columns)
         keys = re.findall(r'key:\s*["\'](\w+)["\']', columns.group(1))
         self.assertEqual(keys, ['custody_amount', 'official_custody', 'purchases_amount',
-                                'official_remaining', 'cash_sales_amount', 'cash_purchases_amount',
-                                'till_remaining', 'official_cash'])
+                                'rep_remaining', 'cash_sales_amount', 'cash_purchases_amount',
+                                'till_remaining', 'system_cash_match'])
         js = (dashboard / 'ccc_dashboard.js').read_text(encoding='utf-8')
         self.assertRegex(js, r'const fields\s*=\s*\[[^\]]*\.\.\.ALL_AMOUNTS')
         model = self.env['baseer.custody.cash.check']
@@ -29,7 +29,7 @@ class TestCustodyCashCheck(TransactionCase):
             self.assertTrue(model._fields[key].store, key)
         check = model.create({'date': '2046-02-01', 'custody_amount': 1234.5})
         fetched = ['name', 'date', 'user_id', 'representative_partner_id', *keys,
-                   'rep_remaining', 'custody_difference', 'cash_difference']
+                   'custody_difference', 'cash_difference']
         rows = model.search_read([('id', '=', check.id)], fetched)
         self.assertEqual(len(rows), 1)
         self.assertTrue(set(keys).issubset(rows[0]))
@@ -67,6 +67,38 @@ class TestCustodyCashCheck(TransactionCase):
             check.write({'official_remaining': 1})
         with self.assertRaises(AccessError):
             model.create({'official_remaining': 1})
+
+    def test_system_cash_match_snapshot_and_guard(self):
+        model = self.env['baseer.custody.cash.check']
+        check = model.create({'cash_sales_amount': 500, 'cash_purchases_amount': 30})
+        original_fetch = type(check)._fetch_official_figures
+
+        def fetch(preview):
+            original_fetch(preview)
+            preview.official_cash = 500
+
+        with patch.object(type(check), '_fetch_official_figures', fetch):
+            check.action_refresh_official()
+        self.assertEqual(check.system_cash_match, 0)
+        self.assertEqual(check.cash_difference, -30)
+        check.cash_sales_amount = 250
+
+        def fetch_updated(preview):
+            original_fetch(preview)
+            preview.official_cash = 270
+
+        with patch.object(type(check), '_fetch_official_figures', fetch_updated):
+            check.action_refresh_official()
+        self.assertEqual(check.system_cash_match, 20)
+        self.assertEqual(check.cash_difference, check.till_remaining - check.official_cash)
+        self.assertEqual(check.cash_difference, -50)
+        check.flush_recordset(['system_cash_match'])
+        self.env.cr.execute('SELECT system_cash_match FROM baseer_custody_cash_check WHERE id = %s', [check.id])
+        self.assertEqual(self.env.cr.fetchone()[0], 20)
+        with self.assertRaises(AccessError):
+            check.write({'system_cash_match': 1})
+        with self.assertRaises(AccessError):
+            model.create({'system_cash_match': 1})
 
     def test_calculation_and_snapshot_guard(self):
         check = self.env['baseer.custody.cash.check'].create(

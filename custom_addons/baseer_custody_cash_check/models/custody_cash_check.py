@@ -87,6 +87,9 @@ class CustodyCashCheck(models.Model):
     cash_difference = fields.Monetary(
         string='Till difference', compute='_compute_results', store=True
     )
+    system_cash_match = fields.Monetary(
+        string='System cash match', compute='_compute_results', store=True
+    )
     notes = fields.Text(string='Notes')
 
     @api.model
@@ -142,6 +145,9 @@ class CustodyCashCheck(models.Model):
             )
             record.custody_difference = rnd(record.rep_remaining - record.official_custody)
             record.cash_difference = rnd(record.till_remaining - record.official_cash)
+            record.system_cash_match = rnd(
+                float(Decimal(str(record.official_cash or 0)) - Decimal(str(record.cash_sales_amount or 0)))
+            )
 
     @api.constrains(*INPUTS)
     def _check_inputs(self):
@@ -283,7 +289,7 @@ class CustodyCashCheck(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         if any(
-            OFFICIAL_FIELDS.intersection(vals) or {'user_id', 'create_uid', 'official_remaining'}.intersection(vals)
+            OFFICIAL_FIELDS.intersection(vals) or {'user_id', 'create_uid', 'official_remaining', 'system_cash_match'}.intersection(vals)
             for vals in vals_list
         ):
             raise AccessError(_('Official figures and user cannot be set manually.'))
@@ -299,7 +305,7 @@ class CustodyCashCheck(models.Model):
         return records
 
     def write(self, vals):
-        if OFFICIAL_FIELDS.intersection(vals) or {'user_id', 'create_uid', 'official_remaining'}.intersection(vals):
+        if OFFICIAL_FIELDS.intersection(vals) or {'user_id', 'create_uid', 'official_remaining', 'system_cash_match'}.intersection(vals):
             raise AccessError(_('Official figures and user cannot be set manually.'))
         if 'company_id' in vals and any(record.company_id.id != vals['company_id'] for record in self):
             raise AccessError(_('The company is fixed to the active company.'))

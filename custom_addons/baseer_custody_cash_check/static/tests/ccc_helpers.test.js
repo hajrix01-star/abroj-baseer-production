@@ -33,23 +33,30 @@ test("month options and bounds use calendar months in the user zone", () => {
 
 test("dashboard amount columns cover and format all figures", () => {
     expect(COLUMNS.map((col) => col.key)).toEqual([
-        "custody_amount", "official_custody", "purchases_amount", "official_remaining",
-        "cash_sales_amount", "cash_purchases_amount", "till_remaining", "official_cash",
+        "custody_amount", "official_custody", "purchases_amount", "rep_remaining",
+        "cash_sales_amount", "cash_purchases_amount", "till_remaining", "system_cash_match",
     ]);
+    expect(COLUMNS.map((col) => col.label)).toEqual([
+        "عهدة الموظف", "عهدة أودو", "الفواتير", "المتبقي",
+        "نقد الموظف", "الفواتير النقد", "الصافي المتبقي", "المطابق للسيستم",
+    ]);
+    expect(COLUMNS.find((col) => col.key === "till_remaining").subtitle).toBe(undefined);
     expect(GROUPS.map((group) => [group.key, group.colspan])).toEqual([["reconciliation", 1], ["custody", 4], ["cash", 4]]);
     expect(COLUMNS.map((col) => col.group)).toEqual(["custody", "custody", "custody", "custody", "cash", "cash", "cash", "cash"]);
     expect(AMOUNTS.every((key) => ALL_AMOUNTS.includes(key))).toBe(true);
     expect(ALL_AMOUNTS.includes("cash_difference")).toBe(true);
+    expect(ALL_AMOUNTS.includes("system_cash_match")).toBe(true);
+    expect(ALL_AMOUNTS.includes("official_cash")).toBe(false);
     const values = Object.fromEntries(ALL_AMOUNTS.map((key) => [key, -1]));
-    Object.assign(values, { custody_amount: 1500, official_custody: 1550, till_remaining: 250, official_cash: 270, cash_difference: -20 });
+    Object.assign(values, { custody_amount: 1500, official_custody: 1550, till_remaining: 250, official_cash: 270, cash_sales_amount: 250, system_cash_match: 20, cash_difference: -20 });
     const row = formatRow(values);
     for (const key of ALL_AMOUNTS) {
         expect(row.amounts[key].text).toBe(formatFloat(values[key], { digits: [16, 2] }));
         expect(row.amounts[key].negative).toBe(values[key] < 0);
     }
     expect(row.custodyMatch).toEqual({ matched: false, diffText: formatFloat(-50, { digits: [16, 2] }) });
-    expect(row.cashMatch).toEqual({ matched: false, diffText: formatFloat(-20, { digits: [16, 2] }) });
-    const matched = formatRow({ ...values, custody_amount: 0.1 + 0.2, official_custody: 0.3, cash_difference: 0.1 + 0.2 - 0.3 });
+    expect(row.cashMatch).toEqual({ matched: false, diffText: formatFloat(20, { digits: [16, 2] }) });
+    const matched = formatRow({ ...values, custody_amount: 0.1 + 0.2, official_custody: 0.3, official_cash: 500, cash_sales_amount: 500, system_cash_match: 0 });
     expect(matched.custodyMatch.matched).toBe(true);
     expect(matched.cashMatch.matched).toBe(true);
 });

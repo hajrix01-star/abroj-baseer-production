@@ -7,6 +7,27 @@ from odoo.addons.baseer_basser_workspace.models.workspace import BASEER_WORKSPAC
 
 
 class BasserWorkspaceCase(TransactionCase):
+    def __init__(self, methodName='runTest'):
+        super().__init__(methodName)
+        # The optional module depends on this one and loads later in the registry.
+        if methodName in {
+            'test_basser_t00_pos_cashier_gets_only_the_native_pos_dashboard',
+            'test_basser_t01_cashier_gets_only_seeded_shortcuts_and_native_actions',
+            'test_basser_t01a_accountant_gets_current_representative_petty_cash',
+        }:
+            self.test_tags = (self.test_tags - {'at_install'}) | {'post_install'}
+
+    def _custody_cash_item_ids(self, role, user):
+        item = self.env.ref(
+            'baseer_custody_cash_check.workspace_' + role, raise_if_not_found=False,
+        )
+        if item and 'baseer.custody.cash.check' in self.env:
+            opened = self.env['baseer.basser.workspace.section'].with_user(user).open_workspace_item(item.id)
+            self.assertEqual(opened['action']['type'], 'ir.actions.client')
+            self.assertEqual(opened['action']['tag'], 'baseer_ccc_dashboard')
+            return {item.id}
+        return set()
+
     def _user(self, role, company=None):
         company = company or self.env.company
         return self.env['res.users'].with_context(no_reset_password=True).create({
@@ -123,7 +144,8 @@ class BasserWorkspaceCase(TransactionCase):
         pos_item = self.env.ref(
             'baseer_basser_workspace.workspace_item_pos_cashier_point_of_sale'
         )
-        self.assertSetEqual(item_ids, {pos_item.id})
+        expected = {pos_item.id} | self._custody_cash_item_ids('pos_cashier', cashier)
+        self.assertSetEqual(item_ids, expected)
         opened = workspace_model.open_workspace_item(pos_item.id)
         self.assertEqual(opened['action_id'], native_dashboard.id)
         self.assertEqual(opened['action_id'], pos_menu.action.id)
@@ -182,6 +204,7 @@ class BasserWorkspaceCase(TransactionCase):
             self.env.ref('baseer_basser_workspace.workspace_item_cashier_heat_calendar').id,
             self.env.ref('baseer_basser_workspace.workspace_item_cashier_daily_purchase_report').id,
         }
+        expected |= self._custody_cash_item_ids('cashier', cashier)
         self.assertSetEqual(item_ids, expected)
 
         opened = self.env['baseer.basser.workspace.section'].with_user(cashier).open_workspace_item(
@@ -254,14 +277,16 @@ class BasserWorkspaceCase(TransactionCase):
         ))
         workspace = self.env['baseer.basser.workspace.section'].with_user(accountant).get_workspace()
         item_ids = {item['id'] for section in workspace['sections'] for item in section['items']}
-        self.assertSetEqual(item_ids, {
+        expected = {
             self.env.ref('baseer_basser_workspace.workspace_item_accountant_purchase_batches').id,
             self.env.ref('baseer_basser_workspace.workspace_item_accountant_advances').id,
             self.env.ref(
                 'baseer_basser_workspace.workspace_item_accountant_representative_petty_cash'
             ).id,
             self.env.ref('baseer_basser_workspace.workspace_item_accountant_daily_purchase_report').id,
-        })
+        }
+        expected |= self._custody_cash_item_ids('accountant', accountant)
+        self.assertSetEqual(item_ids, expected)
         with self.assertRaises(AccessError):
             self.env['baseer.basser.workspace.section'].with_user(accountant).open_workspace_item(
                 self.env.ref('baseer_basser_workspace.workspace_item_accountant_supplier_bills').id,

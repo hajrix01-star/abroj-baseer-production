@@ -34,19 +34,23 @@ test("month options and bounds use calendar months in the user zone", () => {
 test("dashboard amount columns cover and format all figures", () => {
     expect(COLUMNS.map((col) => col.key)).toEqual([
         "custody_amount", "official_custody", "purchases_amount", "rep_remaining",
-        "cash_sales_amount", "cash_purchases_amount", "till_remaining", "system_cash_match",
+        "cash_sales_amount", "cash_purchases_amount", "till_remaining", "official_cash", "official_counted_cash", "system_cash_match",
     ]);
     expect(COLUMNS.map((col) => col.label)).toEqual([
         "عهدة الموظف", "عهدة أودو", "الفواتير", "المتبقي",
-        "نقد الموظف", "الفواتير النقد", "الصافي المتبقي", "المطابق للسيستم",
+        "نقد الموظف", "الفواتير النقد", "الصافي المتبقي", "نقد نقاط البيع", "العدّ الفعلي للصندوق", "المطابق للسيستم",
     ]);
     expect(COLUMNS.find((col) => col.key === "till_remaining").subtitle).toBe(undefined);
-    expect(GROUPS.map((group) => [group.key, group.colspan])).toEqual([["reconciliation", 1], ["custody", 4], ["cash", 4]]);
-    expect(COLUMNS.map((col) => col.group)).toEqual(["custody", "custody", "custody", "custody", "cash", "cash", "cash", "cash"]);
+    expect(GROUPS.map((group) => [group.key, group.colspan])).toEqual([["reconciliation", 1], ["custody", 4], ["cash", 6]]);
+    expect(COLUMNS.map((col) => col.group)).toEqual(["custody", "custody", "custody", "custody", "cash", "cash", "cash", "cash", "cash", "cash"]);
     expect(AMOUNTS.every((key) => ALL_AMOUNTS.includes(key))).toBe(true);
     expect(ALL_AMOUNTS.includes("cash_difference")).toBe(true);
     expect(ALL_AMOUNTS.includes("system_cash_match")).toBe(true);
-    expect(ALL_AMOUNTS.includes("official_cash")).toBe(false);
+    expect(ALL_AMOUNTS.includes("official_cash")).toBe(true);
+    expect(ALL_AMOUNTS.includes("official_counted_cash")).toBe(true);
+    const incomplete = formatRow({ official_counted_cash: false, official_counted_incomplete: true, official_counted_cash_note: "pending" });
+    expect(incomplete.amounts.official_counted_cash.text).toBe("—");
+    expect(incomplete.amounts.official_counted_cash.note).toBe("pending");
     const values = Object.fromEntries(ALL_AMOUNTS.map((key) => [key, -1]));
     Object.assign(values, { custody_amount: 1500, official_custody: 1550, till_remaining: 250, official_cash: 270, cash_sales_amount: 250, system_cash_match: 20, cash_difference: -20 });
     const row = formatRow(values);

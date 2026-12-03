@@ -584,3 +584,23 @@ msgstr "المتبقي من عهدة أودو"
 #: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__system_cash_match
 msgid "System cash match"
 msgstr "المطابق للسيستم"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__official_counted_cash
+msgid "Actual till count"
+msgstr "العدّ الفعلي للصندوق"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__official_counted_incomplete
+msgid "Till count incomplete"
+msgstr "عدّ الصندوق غير مكتمل"
+
+#. module: baseer_custody_cash_check
+#: model:ir.model.fields,field_description:baseer_custody_cash_check.field_baseer_custody_cash_check__official_counted_cash_note
+msgid "Till count status"
+msgstr "حالة عدّ الصندوق"
+
+#. module: baseer_custody_cash_check
+#: code:addons/baseer_custody_cash_check/models/custody_cash_check.py:0
+msgid "A POS session is open or its till has not been counted yet."
+msgstr "توجد جلسة مفتوحة أو لم يُعدّ صندوقها بعد."

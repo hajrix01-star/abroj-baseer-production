@@ -18,7 +18,7 @@ class TestCustodyCashCheck(TransactionCase):
         keys = re.findall(r'key:\s*["\'](\w+)["\']', columns.group(1))
         self.assertEqual(keys, ['custody_amount', 'official_custody', 'purchases_amount',
                                 'rep_remaining', 'cash_sales_amount', 'cash_purchases_amount',
-                                'till_remaining', 'system_cash_match'])
+                                'till_remaining', 'official_cash', 'official_counted_cash', 'system_cash_match'])
         js = (dashboard / 'ccc_dashboard.js').read_text(encoding='utf-8')
         self.assertRegex(js, r'const fields\s*=\s*\[[^\]]*\.\.\.ALL_AMOUNTS')
         model = self.env['baseer.custody.cash.check']
@@ -36,6 +36,9 @@ class TestCustodyCashCheck(TransactionCase):
         template = (dashboard / 'ccc_dashboard.xml').read_text(encoding='utf-8')
         self.assertIn('t-att-data-label="col.label"', template)
         self.assertIn('o_ccc_table_wrap', template)
+        self.assertIn('نقد نقاط البيع', helpers)
+        self.assertIn('العدّ الفعلي للصندوق', helpers)
+        self.assertIn('row.amounts[col.key].note', template)
         self.assertIn('t-att-colspan="group.colspan"', template)
         for label in ('المطابقة', 'العهدة', 'الكاش'):
             self.assertIn(label, helpers)
@@ -425,6 +428,22 @@ class TestCustodyCashCheck(TransactionCase):
         self.assertEqual(check.official_sessions_count, 1)
         self.assertEqual(check.official_cash, -25)
         self.assertIn(session.name, check.official_cash_note)
+        self.assertTrue(check.official_counted_incomplete)
+        self.assertFalse(check.official_counted_cash)
+        self.assertTrue(check.official_counted_cash_note)
+        with self.assertRaises(AccessError):
+            check.write({'official_counted_cash': 42})
+        old_cash, old_time = check.official_cash, check.official_fetched_at
+        session.write({'state': 'closed', 'cash_register_balance_start': 0,
+                       'cash_register_balance_end_real': 625, 'cash_real_transaction': 621})
+        check._fill_counted_cash_snapshot()
+        self.assertEqual(check.official_counted_cash, 625)
+        self.assertFalse(check.official_counted_incomplete)
+        self.assertEqual((check.official_cash, check.official_fetched_at), (old_cash, old_time))
+        check.action_refresh_official()
+        self.assertEqual(check.official_cash, 621)
+        self.assertEqual(check.official_counted_cash, 625)
+        self.assertFalse(check.official_counted_incomplete)
         check.date = '2046-02-01'
         self.assertEqual(check.official_sessions_count, 0)
 

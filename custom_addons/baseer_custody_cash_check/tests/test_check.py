@@ -80,6 +80,35 @@ class TestCustodyCashCheck(TransactionCase):
                 'baseer_ccc_dashboard',
             )
 
+    def test_company_is_fixed(self):
+        from odoo import Command, SUPERUSER_ID
+
+        company_a = self.env.company
+        company_b = self.env['res.company'].create({'name': 'Fixed company B'})
+        accountant = self._user('accountant')
+        accountant.company_ids = [Command.link(company_b.id)]
+        self.env.user.company_ids |= company_b
+        model = self.env['baseer.custody.cash.check']
+        account_model = model.with_user(accountant).with_company(company_a)
+        self.assertEqual(account_model.create({}).company_id, company_a)
+        self.assertEqual(account_model.create({'company_id': False}).company_id, company_a)
+        self.assertEqual(account_model.with_company(company_b).create({}).company_id, company_b)
+        self.assertEqual(account_model.create({'company_id': company_a.id}).company_id, company_a)
+        defaults = account_model.with_context(default_company_id=company_b.id).default_get(['company_id'])
+        self.assertEqual(defaults['company_id'], company_a.id)
+        for guarded in (account_model, model.with_user(SUPERUSER_ID).with_company(company_a),
+                        model.sudo().with_company(company_a)):
+            with self.assertRaises(AccessError):
+                guarded.create({'company_id': company_b.id})
+        record = account_model.create({})
+        for guarded in (record, record.sudo()):
+            with self.assertRaises(AccessError):
+                guarded.write({'company_id': company_b.id})
+            guarded.write({'company_id': company_a.id})
+        older = account_model.with_company(company_b).create({})
+        older.with_company(company_a).write({'notes': 'Older record'})
+        self.assertEqual(older.notes, 'Older record')
+
     def test_exports(self):
         import io
         import openpyxl
@@ -130,16 +159,6 @@ class TestCustodyCashCheck(TransactionCase):
         partner.with_company(company_b).create({'name': 'Second buyer B', 'company_id': company_b.id, 'is_purchase_representative': True})
         self.assertFalse(model.with_company(company_b).default_get(fields_list).get('representative_partner_id'))
         self.assertFalse(model.with_company(company_a).with_context(default_representative_partner_id=False).default_get(fields_list).get('representative_partner_id'))
-        record = model.new({'company_id': company_b.id, 'date': '2046-01-01', 'representative_partner_id': a.id})
-        record._onchange_company_representative()
-        self.assertFalse(record.representative_partner_id)
-        record.company_id = company_a
-        record._onchange_company_representative()
-        self.assertEqual(record.representative_partner_id, a)
-        record.company_id = company_b
-        record.representative_partner_id = b
-        record._onchange_company_representative()
-        self.assertEqual(record.representative_partner_id, b)
 
     def test_official_custody_from_funding(self):
         from uuid import uuid4
@@ -325,7 +344,9 @@ class TestCustodyCashCheck(TransactionCase):
         check = model.create({})
         self.assertEqual(check.action_open_dialog()['res_id'], check.id)
         view = self.env.ref('baseer_custody_cash_check.view_check_dialog_form')
-        self.assertTrue(etree.fromstring(view.arch_db).xpath('//footer/button[@special="save"]'))
+        arch = etree.fromstring(view.arch_db)
+        self.assertTrue(arch.xpath('//footer/button[@special="save"]'))
+        self.assertEqual(arch.xpath('//field[@name="company_id"]')[0].get('readonly'), '1')
         view = self.env.ref('baseer_custody_cash_check.view_check_list')
         self.assertEqual(etree.fromstring(view.arch_db).get('create'), '0')
         dashboard = self.env.ref('baseer_custody_cash_check.action_dashboard')

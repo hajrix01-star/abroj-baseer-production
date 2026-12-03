@@ -8,7 +8,7 @@ The Baseer menu and workspace tile open the saved list. Use **New reconciliation
 
 ## Fields and calculations
 
-The date defaults to today in the user's timezone. Company defaults to the active company; purchase representative and notes are optional. The user and reference are assigned automatically. Enter custody, purchases, cash sales, and one manual total for cash purchases from the till; it creates no accounting or POS entries. Representative remaining is custody minus purchases; till remaining is cash sales minus cash purchases. Differences are the calculated remaining amounts minus their respective official figures. The dialog also shows source notes, fetch time, and the number of POS sessions. A new dialog previews official figures immediately, and changing the representative, date, or company refreshes the preview. Saving recomputes the snapshot on the server. Official figures are server-controlled snapshots and cannot be supplied directly through create or write.
+The date defaults to today in the user's timezone. Company is fixed to the active company at creation; it is read-only in the dialog and enforced by the server. The purchase representative and notes are optional. The user and reference are assigned automatically. Enter custody, purchases, cash sales, and one manual total for cash purchases from the till; it creates no accounting or POS entries. Representative remaining is custody minus purchases; till remaining is cash sales minus cash purchases. Differences are the calculated remaining amounts minus their respective official figures. The dialog also shows source notes, fetch time, and the number of POS sessions. A new dialog previews official figures immediately, and changing the representative or date refreshes the preview. Saving recomputes the snapshot on the server. Official figures are server-controlled snapshots and cannot be supplied directly through create or write.
 
 ## Access
 
@@ -20,7 +20,7 @@ Official custody is `baseer.procurement.representative.advance._baseer_represent
 
 The custody date is the latest posted funding movement date for the selected representative, or among those active representatives when none is selected. It is empty when there is no funding. It is independent of the reconciliation date and included in the snapshot and exports.
 
-Official cash is the sum of `pos.session.cash_register_balance_end - cash_register_balance_start` for sessions in the selected company with a cash-count payment method. Sessions are selected by `start_at` falling on the reconciliation date in the current user's timezone, including session cash-in and cash-out movements. A session spanning midnight belongs to its start day. These are theoretical POS movements, not a physical cash count or a historical till balance; purchases paid outside POS cash-out lines are not included. Multiple sessions are summed. Changing date, company, or representative refreshes the snapshot, as does the explicit refresh button. The timestamp records when it was fetched. Timezone changes can change which sessions fall on a date.
+Official cash is the sum of `pos.session.cash_register_balance_end - cash_register_balance_start` for sessions in the selected company with a cash-count payment method. Sessions are selected by `start_at` falling on the reconciliation date in the current user's timezone, including session cash-in and cash-out movements. A session spanning midnight belongs to its start day. These are theoretical POS movements, not a physical cash count or a historical till balance; purchases paid outside POS cash-out lines are not included. Multiple sessions are summed. Changing date or representative refreshes the snapshot, as does the explicit refresh button. The timestamp records when it was fetched. Timezone changes can change which sessions fall on a date.
 
 ## Exports and testing
 
@@ -41,4 +41,4 @@ Dashboard KPIs show the values of the latest record in the filtered set, ordered
 
 The dashboard defaults to the current month in the user timezone. The month dropdown includes at least 12 consecutive months and extends back to the earliest visible record; **كل الأشهر** removes the date filter. PDF and Excel export the displayed records.
 
-A new reconciliation selects the purchase representative automatically when exactly one active, eligible representative is available for its company. Changing company applies the same rule while preserving an eligible selection, and refreshes the official preview.
+A new reconciliation selects the purchase representative automatically when exactly one active, eligible representative is available for its company.

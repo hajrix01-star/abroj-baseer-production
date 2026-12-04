@@ -802,3 +802,27 @@ msgstr "اختر عمودًا صالحًا في التقرير."
 #: code:addons/baseer_purchase_daily_report/models/daily_report.py:0
 msgid "Opening custody balance"
 msgstr "الرصيد الافتتاحي للعهدة"
+
+#. module: baseer_purchase_daily_report
+#. odoo-javascript
+#: code:addons/baseer_purchase_daily_report/static/src/purchase_daily_report.js:0
+msgid "Description"
+msgstr "البيان"
+
+#. module: baseer_purchase_daily_report
+#. odoo-javascript
+#: code:addons/baseer_purchase_daily_report/static/src/purchase_daily_report.js:0
+msgid "Invoice"
+msgstr "الفاتورة"
+
+#. module: baseer_purchase_daily_report
+#. odoo-javascript
+#: code:addons/baseer_purchase_daily_report/static/src/purchase_daily_report.js:0
+msgid "Journal entry"
+msgstr "القيد المحاسبي"
+
+#. module: baseer_purchase_daily_report
+#. odoo-javascript
+#: code:addons/baseer_purchase_daily_report/static/src/purchase_daily_report.js:0
+msgid "Amount"
+msgstr "المبلغ"

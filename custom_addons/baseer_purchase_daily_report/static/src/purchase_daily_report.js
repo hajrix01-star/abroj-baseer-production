@@ -39,6 +39,8 @@ class PurchaseCellDialog extends Component {
             loading: _t("Loading purchases…"), retry: _t("Try again"),
             empty: _t("No records contribute to this value."),
             total: _t("Total"), entryDate: _t("Journal entry date"),
+            description: _t("Description"), invoice: _t("Invoice"), entry: _t("Journal entry"),
+            date: _t("Date"), amount: _t("Amount"), supplier: _t("Supplier"),
             previous: _t("Previous"), next: _t("Next"), page: _t("Page"),
             openInvoice: _t("Open invoice in Odoo"), openEntry: _t("Open journal entry"),
             viewInvoice: _t("View details"),
@@ -53,6 +55,8 @@ class PurchaseCellDialog extends Component {
     }
 
     get pageNumber() { return Math.floor(this.offset / PAGE_SIZE) + 1; }
+    get showInvoices() { return this.props.selection.column !== "transfer"; }
+    get showEntries() { return !["count", "total", "unpaid", "transfer"].includes(this.props.selection.column); }
 
     async loadPage(offset) {
         const request = ++this.requestId;

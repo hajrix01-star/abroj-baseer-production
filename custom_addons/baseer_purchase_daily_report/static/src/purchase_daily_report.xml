@@ -199,36 +199,58 @@
                     <strong><bdi t-esc="state.data.total"/> <small t-if="props.selection.column !== 'count'" t-esc="state.data.currency"/></strong>
                 </div>
                 <p t-if="!state.data.rows.length" class="text-muted text-center py-3 mb-0" t-esc="labels.empty"/>
-                <ul t-else="" class="bpr-cell-records">
-                    <li t-foreach="state.data.rows" t-as="row" t-key="row.key" class="bpr-cell-record">
-                        <div class="bpr-cell-description">
-                            <span class="bpr-cell-record-heading">
+                <table t-else="" class="bpr-cell-table" role="table" t-att-aria-label="props.selection.label">
+                    <thead role="rowgroup">
+                        <tr role="row">
+                            <th role="columnheader" scope="col" t-esc="showEntries || !showInvoices ? labels.description : labels.supplier"/>
+                            <th t-if="showInvoices" role="columnheader" scope="col" t-esc="labels.invoice"/>
+                            <th t-if="showEntries" role="columnheader" scope="col" t-esc="labels.entry"/>
+                            <th role="columnheader" scope="col" t-esc="labels.date"/>
+                            <th role="columnheader" scope="col" class="bpr-cell-amount" t-esc="labels.amount"/>
+                        </tr>
+                    </thead>
+                    <tbody role="rowgroup">
+                        <tr t-foreach="state.data.rows" t-as="row" t-key="row.key" class="bpr-cell-record" role="row">
+                            <th scope="row" role="rowheader" class="bpr-cell-description">
                                 <strong t-esc="row.label"/>
-                                <small t-if="row.bill_status === 'draft'" class="text-muted" t-esc="labels.draft"/>
-                                <small t-if="row.bill_kind === 'in_refund'" class="text-muted" t-esc="labels.creditNote"/>
-                            </span>
-                            <small t-if="row.date or row.reference or row.journal">
-                                <bdi t-if="row.date" t-esc="row.date"/>
-                                <t t-if="row.journal"><span t-if="row.date" aria-hidden="true"> · </span><bdi t-esc="row.journal"/></t>
-                                <t t-if="row.reference"><span t-if="row.date or row.journal" aria-hidden="true"> · </span><bdi t-esc="row.reference"/></t>
-                            </small>
-                            <small t-if="row.move_date"><t t-esc="labels.entryDate"/> <bdi t-esc="row.move_date"/></small>
-                            <div t-if="row.bill_id or row.move_id" class="bpr-cell-actions">
-                                <button t-if="row.bill_move_id" class="btn btn-sm btn-outline-secondary" type="button"
+                                <small t-if="row.bill_status === 'draft'" class="bpr-cell-meta" t-esc="labels.draft"/>
+                                <small t-if="row.bill_kind === 'in_refund'" class="bpr-cell-meta" t-esc="labels.creditNote"/>
+                                <small t-if="row.reference and !row.bill_id and !row.journal" class="bpr-cell-meta" t-esc="row.reference"/>
+                            </th>
+                            <td t-if="showInvoices" role="cell" t-attf-class="bpr-cell-invoice {{row.bill_id ? '' : 'bpr-cell-missing'}}">
+                                <span t-if="row.bill_id" class="bpr-cell-mobile-label" aria-hidden="true" t-esc="labels.invoice"/>
+                                <button t-if="row.bill_move_id" type="button" class="bpr-cell-record-link"
                                         t-att-title="labels.openInvoice" t-on-click="() => this.openNative(row.bill_move_id, labels.openInvoice)">
-                                    <i class="fa fa-external-link" aria-hidden="true"/> <bdi t-esc="row.bill_number || labels.openInvoice"/>
+                                    <bdi t-esc="row.bill_number || labels.openInvoice"/> <i class="fa fa-external-link" aria-hidden="true"/>
                                 </button>
-                                <button t-elif="row.bill_id" class="btn btn-sm btn-outline-secondary" type="button"
+                                <button t-elif="row.bill_id" type="button" class="bpr-cell-record-link"
                                         t-att-title="labels.viewInvoice" t-on-click="() => this.viewInvoice(row.bill_id)">
                                     <bdi t-esc="row.bill_number || labels.viewInvoice"/>
                                 </button>
-                                <button t-if="row.move_id and row.move_id !== row.bill_move_id" class="btn btn-sm btn-outline-secondary" type="button"
-                                        t-on-click="() => this.openNative(row.move_id, labels.openEntry)" t-esc="labels.openEntry"/>
-                            </div>
-                        </div>
-                        <strong class="bpr-cell-amount"><bdi t-esc="row.amount"/> <small t-esc="state.data.currency"/></strong>
-                    </li>
-                </ul>
+                                <span t-else="" class="bpr-cell-meta">—</span>
+                                <small t-if="row.bill_id and !row.journal and row.reference" class="bpr-cell-meta" t-esc="row.reference"/>
+                            </td>
+                            <td t-if="showEntries" role="cell" t-attf-class="bpr-cell-entry {{row.journal || row.move_id ? '' : 'bpr-cell-missing'}}">
+                                <span t-if="row.journal or row.move_id" class="bpr-cell-mobile-label" aria-hidden="true" t-esc="labels.entry"/>
+                                <button t-if="row.move_id and row.move_id !== row.bill_move_id" type="button"
+                                        class="bpr-cell-record-link" t-att-title="labels.openEntry"
+                                        t-on-click="() => this.openNative(row.move_id, labels.openEntry)">
+                                    <bdi t-esc="row.reference || labels.openEntry"/> <i class="fa fa-external-link" aria-hidden="true"/>
+                                </button>
+                                <bdi t-elif="row.journal and row.reference" t-esc="row.reference"/>
+                                <span t-elif="!row.journal" class="bpr-cell-meta">—</span>
+                                <small t-if="row.journal" class="bpr-cell-meta" t-esc="row.journal"/>
+                            </td>
+                            <td role="cell" class="bpr-cell-dates">
+                                <bdi t-esc="row.date"/>
+                                <small t-if="row.move_date and row.move_date !== row.date" class="bpr-cell-meta">
+                                    <span t-esc="labels.entryDate"/> <bdi t-esc="row.move_date"/>
+                                </small>
+                            </td>
+                            <td role="cell" class="bpr-cell-amount"><strong><bdi t-esc="row.amount"/></strong> <small t-esc="state.data.currency"/></td>
+                        </tr>
+                    </tbody>
+                </table>
                 <nav t-if="state.data.offset or state.data.has_more" class="bpr-cell-pagination" t-att-aria-label="labels.page">
                     <button type="button" class="btn btn-sm btn-outline-secondary" t-on-click="previousPage" t-att-disabled="!state.data.offset" t-esc="labels.previous"/>
                     <span><t t-esc="labels.page"/> <bdi t-esc="pageNumber"/></span>

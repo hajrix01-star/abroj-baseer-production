@@ -23,6 +23,7 @@ class TestVatInclusiveAnalytic(TransactionCase):
             'date_from': '2047-05-01',
             'date_to': '2047-05-31',
             'journal_ids': [],
+            'recognition_basis': 'accrual',
         }
         Account = self.env['account.account'].with_company(self.company)
         self.accounts = {}

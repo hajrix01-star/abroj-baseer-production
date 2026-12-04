@@ -14,6 +14,14 @@ LABELS = {
     'other_expense': ('مصروفات أخرى', 'Other Expense'),
     'net_other_income': ('صافي الإيرادات الأخرى', 'Net Other Income'),
     'net_income': ('صافي الربح', 'Net Income'),
+    'unpaid_vendor_bills': (
+        'فواتير موردين غير مسددة (للعلم — غير داخل في الحساب)',
+        'Unpaid vendor bills (for reference — not included in the result)',
+    ),
+    'unpaid_customer_invoices': (
+        'فواتير عملاء غير محصّلة (للعلم — غير داخل في الحساب)',
+        'Unpaid customer invoices (for reference — not included in the result)',
+    ),
 }
 
 

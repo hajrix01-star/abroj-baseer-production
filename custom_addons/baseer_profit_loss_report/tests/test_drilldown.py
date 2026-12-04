@@ -15,7 +15,7 @@ class TestProfitLossDrill(TransactionCase):
         super().setUp()
         self.company = self.env.company
         self.report = self.env['baseer.profit.loss.report']
-        self.filters = {'company_id': self.company.id, 'date_from': '2044-10-01', 'date_to': '2044-10-31', 'journal_ids': []}
+        self.filters = {'company_id': self.company.id, 'date_from': '2044-10-01', 'date_to': '2044-10-31', 'journal_ids': [], 'recognition_basis': 'accrual'}
         self.accounts = {}
         for index, kind in enumerate(('asset_cash', 'income', 'expense', 'expense_depreciation'), 1):
             account = self.env['account.account'].create({'code': '9625' + str(index), 'name': 'Drill ' + kind,
@@ -172,6 +172,7 @@ class TestProfitLossDrill(TransactionCase):
             'date_from': '2045-02-01',
             'date_to': '2045-02-28',
             'journal_ids': [],
+            'recognition_basis': 'accrual',
         }
         report = self.report.with_user(self.reader).get_report(feb_filters)
         expense_row = next(row for row in report['rows'] if row['key'] == 'expense')
@@ -311,6 +312,7 @@ class TestProfitLossDrill(TransactionCase):
             'date_from': '2045-02-01',
             'date_to': '2045-02-28',
             'journal_ids': [],
+            'recognition_basis': 'accrual',
         }
         invalid_selectors = [
             {'kind': 'expense_category', 'category_key': 'none', 'period_key': 'current', 'extra': 1},
@@ -359,6 +361,7 @@ class TestProfitLossDrill(TransactionCase):
             'period': {'kind': 'month', 'anchor_date': '2045-02-15', 'direction': 0},
             'comparison': {'kind': 'previous_period', 'count': 1, 'order': 'descending'},
             'journal_ids': [],
+            'recognition_basis': 'accrual',
         }
         zero_cat = self.engine.get_drilldown('profit_loss', comp_filters, {
             'kind': 'expense_category', 'category_key': f'plan:{plan_prev.id}', 'period_key': 'current',

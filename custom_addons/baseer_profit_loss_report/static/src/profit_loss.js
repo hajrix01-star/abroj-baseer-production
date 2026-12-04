@@ -21,6 +21,7 @@ const copy = {
         gross: "إجمالي الربح", totalIncome: "إجمالي الإيرادات", totalExpense: "إجمالي المصروفات", operating: "صافي الربح التشغيلي", otherNet: "صافي الإيرادات الأخرى", net: "صافي الربح",
         source: "عرض قيود اليومية", previous: "السابق", next: "التالي", page: "صفحة", noAccounts: "لا توجد حسابات في هذا القسم.", debit: "مدين", credit: "دائن",
         taxInclusiveNote: "الأرقام شاملة الضريبة", shareOfRevenue: "% من الإيرادات", ofRevenue: "من الإيرادات",
+        recognitionBasis: "الأساس", basisPayment: "تاريخ الدفع الفعلي", basisAccrual: "الأساس المحاسبي",
         reconciliationWarningPrefix: "تنبيه: مجموع التقرير لا يطابق مجموع قيود الفترة — الفرق", reconciliationWarningFallback: "تنبيه: مجموع التقرير لا يطابق مجموع قيود الفترة",
 
         period: "الفترة", comparison: "المقارنة", month: "شهر", quarter: "ربع سنة", fiscalYear: "سنة مالية", customDates: "تواريخ مخصصة", noComparison: "دون مقارنة", previousPeriods: "الفترة السابقة", samePeriodLastYear: "الفترة نفسها العام الماضي", periods: "فترات", periodOrder: "ترتيب الفترات", descending: "تنازلي", ascending: "تصاعدي", from: "من", to: "إلى", current: "الحالية",
@@ -35,6 +36,7 @@ const copy = {
         gross: "Gross profit", totalIncome: "Total income", totalExpense: "Total expense", operating: "Net operating income", otherNet: "Net other income", net: "Net income",
         source: "View journal items", previous: "Previous", next: "Next", page: "Page", noAccounts: "No accounts in this section.", debit: "Debit", credit: "Credit",
         taxInclusiveNote: "Figures include VAT", shareOfRevenue: "% of revenue", ofRevenue: "of revenue",
+        recognitionBasis: "Basis", basisPayment: "Payment date", basisAccrual: "Accrual",
         reconciliationWarningPrefix: "Warning: report total does not match period ledger entries — difference", reconciliationWarningFallback: "Warning: report total does not match period ledger entries",
 
         period: "Period", comparison: "Comparison", month: "Month", quarter: "Quarter", fiscalYear: "Fiscal year", customDates: "Custom dates", noComparison: "No comparison", previousPeriods: "Previous period", samePeriodLastYear: "Same period last year", periods: "Periods", periodOrder: "Period order", descending: "Descending", ascending: "Ascending", from: "From", to: "To", current: "Current",
@@ -45,6 +47,7 @@ const copy = {
 
 const PERIOD_KINDS = ["month", "quarter", "fiscal_year", "custom"];
 const COMPARISON_KINDS = ["none", "previous_period", "same_period_last_year", "custom"];
+const RECOGNITION_BASES = ["payment", "accrual"];
 
 export class BaseerProfitLossReport extends Component {
     static template = "baseer_profit_loss_report.Report";
@@ -64,7 +67,7 @@ export class BaseerProfitLossReport extends Component {
         onWillStart(() => this.refreshActiveCompany());
     }
 
-    emptyFilters() { return { company_id: 0, tax_inclusive: true, period: { kind: "month", anchor_date: "", direction: 0, date_from: "", date_to: "" }, comparison: { kind: "none", order: "descending", count: 1, date_from: "", date_to: "" }, journal_ids: [] }; }
+    emptyFilters() { return { company_id: 0, tax_inclusive: true, recognition_basis: "payment", period: { kind: "month", anchor_date: "", direction: 0, date_from: "", date_to: "" }, comparison: { kind: "none", order: "descending", count: 1, date_from: "", date_to: "" }, journal_ids: [] }; }
     get labels() { return copy[this.lang]; }
     get dashboard() { return this.state.report?.dashboard || { cards: [], waterfall: [], expense_breakdown: [], revenue_accounts: [], notes: [] }; }
     get reconciliation() { return this.state.report?.reconciliation || null; }
@@ -106,6 +109,10 @@ export class BaseerProfitLossReport extends Component {
         }
         return `${this.labels.comparison}: ${this.comparisonKindLabel(comparison.kind)}`;
     }
+    get basisSummary() {
+        return `${this.labels.recognitionBasis}: ${this.basisLabel(this.state.filters.recognition_basis || "payment")}`;
+    }
+    basisLabel(basis) { return basis === "accrual" ? this.labels.basisAccrual : this.labels.basisPayment; }
     periodKindLabel(kind) { return { month: this.labels.month, quarter: this.labels.quarter, fiscal_year: this.labels.fiscalYear, custom: this.labels.customDates }[kind] || kind; }
     comparisonKindLabel(kind) { return { none: this.labels.noComparison, previous_period: this.labels.previousPeriods, same_period_last_year: this.labels.samePeriodLastYear, custom: this.labels.customDates }[kind] || kind; }
     amountClass(value) {
@@ -135,15 +142,15 @@ export class BaseerProfitLossReport extends Component {
     sectionLabel(key) { return this.labels[key] || key; }
     rowColspan() { return Math.max(3, 1 + 2 * this.reportPeriods.length); }
     cloneFilters(direction = 0) {
-        const { period, comparison } = this.state.filters;
-        return { company_id: this.activeCompanyId, tax_inclusive: true, period: { ...period, direction }, comparison: { ...comparison }, journal_ids: [...this.state.filters.journal_ids] };
+        const { period, comparison, recognition_basis } = this.state.filters;
+        return { company_id: this.activeCompanyId, tax_inclusive: true, recognition_basis: recognition_basis || "payment", period: { ...period, direction }, comparison: { ...comparison }, journal_ids: [...this.state.filters.journal_ids] };
     }
     installContext(context) {
         this.state.journals = context.journals || [];
         const defaults = context.default_filters || {};
         const period = defaults.period || { kind: "month", anchor_date: context.default_date_to || "", date_from: context.default_date_from || "", date_to: context.default_date_to || "" };
         const comparison = defaults.comparison || { kind: "none", order: "descending" };
-        Object.assign(this.state.filters, this.emptyFilters(), { company_id: defaults.company_id || context.default_company_id || 0, period: { ...this.emptyFilters().period, ...period, direction: 0 }, comparison: { ...this.emptyFilters().comparison, ...comparison }, journal_ids: [...(defaults.journal_ids || [])] });
+        Object.assign(this.state.filters, this.emptyFilters(), { company_id: defaults.company_id || context.default_company_id || 0, recognition_basis: defaults.recognition_basis || "payment", period: { ...this.emptyFilters().period, ...period, direction: 0 }, comparison: { ...this.emptyFilters().comparison, ...comparison }, journal_ids: [...(defaults.journal_ids || [])] });
     }
     invalidate() {
         this.requestToken += 1;
@@ -224,6 +231,18 @@ export class BaseerProfitLossReport extends Component {
         if (event.target.checked) { next.add(id); } else { next.delete(id); }
         this.state.filters.journal_ids = [...next];
         this.apply();
+    }
+    async setRecognitionBasis(basis) {
+        if (!RECOGNITION_BASES.includes(basis) || this.state.filters.recognition_basis === basis) { return; }
+        this.state.filters.recognition_basis = basis;
+        await this.apply();
+    }
+    openRowDrill(row, periodKey) {
+        if (!periodKey) { return; }
+        if (row.drill_kind) {
+            return this.drill.open({ kind: row.drill_kind, period_key: periodKey });
+        }
+        return this.drill.open({ kind: "row", row_key: row.key, period_key: periodKey });
     }
     legacyReport(report) {
         if (report.rows) { return report; }

@@ -31,6 +31,11 @@ SECTION_GROUPS = {
     # individual account type remains addressable for the legacy detail API.
     'expense': ('expense', 'expense_depreciation'),
 }
+RECOGNITION_BASES = frozenset(('payment', 'accrual'))
+RECOGNITION_BASIS_PARAM = 'baseer_profit_loss_report.recognition_basis'
+PARTNER_SETTLEMENT_TYPES = frozenset(('asset_receivable', 'liability_payable'))
+UNPAID_VENDOR_KEY = 'unpaid_vendor_bills'
+UNPAID_CUSTOMER_KEY = 'unpaid_customer_invoices'
 
 
 class NoorixSourceConflict(ValidationError):
@@ -66,6 +71,24 @@ class BaseerProfitLossReport(models.AbstractModel):
     def _format_money(cls, value, currency):
         rounded = cls._round_currency(value, currency)
         return f'{rounded:,.{int(currency.decimal_places)}f}'
+
+    @classmethod
+    def _scale_amount(cls, amount, numerator, denominator, currency):
+        """Scale a Decimal amount by a payment ratio, rounding once at currency precision."""
+        if not amount or not numerator:
+            return Decimal('0')
+        if numerator == denominator:
+            return amount
+        with localcontext() as context:
+            context.prec = max(
+                28,
+                len(amount.as_tuple().digits)
+                + len(numerator.as_tuple().digits)
+                + len(denominator.as_tuple().digits)
+                + 8,
+            )
+            scaled = amount * numerator / denominator
+        return cls._round_currency(scaled, currency)
 
     @api.model
     def _check_accounting_access(self):
@@ -105,6 +128,22 @@ class BaseerProfitLossReport(models.AbstractModel):
         return True
 
     @api.model
+    def _default_recognition_basis(self):
+        value = self.env['ir.config_parameter'].sudo().get_param(RECOGNITION_BASIS_PARAM)
+        return value if value in RECOGNITION_BASES else 'payment'
+
+    @api.model
+    def _recognition_basis(self, filters):
+        if not isinstance(filters, dict):
+            raise ValidationError(_('Select a company and a period.'))
+        if 'recognition_basis' not in filters:
+            return self._default_recognition_basis()
+        basis = filters['recognition_basis']
+        if type(basis) is not str or basis not in RECOGNITION_BASES:
+            raise ValidationError(_('Select valid report filters.'))
+        return basis
+
+    @api.model
     def get_context(self, company_id=None):
         self._check_accounting_access()
         company = self._company(company_id if company_id is not None else self.env.company.id)
@@ -127,6 +166,7 @@ class BaseerProfitLossReport(models.AbstractModel):
             'default_date_to': fields.Date.to_string(last),
             'default_filters': {
                 'company_id': company.id,
+                'recognition_basis': self._default_recognition_basis(),
                 'period': {
                     'kind': 'month',
                     'anchor_date': fields.Date.to_string(today),
@@ -415,13 +455,595 @@ class BaseerProfitLossReport(models.AbstractModel):
     @api.model
     def _scope(self, filters):
         company, journal_ids = self._base_filters(filters)
+        basis = self._recognition_basis(filters)
         periods, period_control, comparison_control = self._resolve_periods(company, filters)
         for period in periods:
-            period['domain'] = self._domain(
-                company, fields.Date.to_date(period['date_from']),
-                fields.Date.to_date(period['date_to']), journal_ids,
-            )
+            start = fields.Date.to_date(period['date_from'])
+            end = fields.Date.to_date(period['date_to'])
+            period['domain'] = self._domain(company, start, end, journal_ids)
+            period['_company'] = company
+            period['_start'] = start
+            period['_end'] = end
+            period['_journal_ids'] = journal_ids
+            period['_basis'] = basis
         return company, journal_ids, periods, period_control, comparison_control
+
+    @staticmethod
+    def _payment_scope(period, extra_domain=None):
+        if period.get('_basis') != 'payment':
+            return None
+        scope = {
+            'company': period['_company'],
+            'start': period['_start'],
+            'end': period['_end'],
+            'journal_ids': period['_journal_ids'],
+        }
+        if extra_domain is not None:
+            scope['extra_domain'] = extra_domain
+        return scope
+
+    @api.model
+    def _custody_account_ids(self, company):
+        ids = set()
+        for field_name in (
+            'baseer_procurement_representative_petty_cash_account_id',
+            'baseer_procurement_custody_account_id',
+        ):
+            if field_name in company._fields:
+                account = company[field_name]
+                if account:
+                    account.check_access('read')
+                    ids.add(account.id)
+        return frozenset(ids)
+
+    @staticmethod
+    def _is_tax_line(line):
+        return bool(
+            line.display_type == 'tax'
+            or line.tax_line_id
+            or line.tax_repartition_line_id
+            or (line.tax_tag_ids and line.account_id.internal_group == 'liability')
+        )
+
+    @classmethod
+    def _classify_move_lines(cls, move_lines, custody_ids):
+        """Classify a move with P&L lines into Type B (partner AR/AP), A (liquidity), or D (non-cash)."""
+        non_pnl = [
+            line for line in move_lines
+            if line.account_id
+            and line.display_type not in ('line_section', 'line_note')
+            and line.account_id.account_type not in SECTION_KEYS
+            and not cls._is_tax_line(line)
+        ]
+        settlement_lines = [
+            line for line in non_pnl
+            if line.account_id.account_type in PARTNER_SETTLEMENT_TYPES
+            and line.account_id.id not in custody_ids
+        ]
+        if settlement_lines:
+            return 'B', settlement_lines
+        if any(
+            line.account_id.account_type == 'asset_cash' or line.account_id.id in custody_ids
+            for line in non_pnl
+        ):
+            return 'A', []
+        return 'D', []
+
+    @staticmethod
+    def _partial_recognition_date(partial, counterpart):
+        dates = [
+            partial.max_date,
+            partial.debit_move_id.date,
+            partial.credit_move_id.date,
+            counterpart.move_id.date,
+        ]
+        payment = (
+            (counterpart.payment_id if 'payment_id' in counterpart._fields else False)
+            or (counterpart.move_id.origin_payment_id
+                if 'origin_payment_id' in counterpart.move_id._fields else False)
+        )
+        if payment and payment.date:
+            dates.append(payment.date)
+        valid = [value for value in dates if value]
+        return max(valid) if valid else None
+
+    @api.model
+    def _batch_partials_for_lines(self, company, line_ids):
+        by_line = {}
+        unique_ids = sorted(set(line_ids))
+        if not unique_ids:
+            return by_line
+        Partial = self.env['account.partial.reconcile']
+        Partial.browse().check_access('read')
+        seen_partials = Partial.browse()
+        for offset in range(0, len(unique_ids), self.SECURITY_BATCH):
+            chunk = unique_ids[offset:offset + self.SECURITY_BATCH]
+            seen_partials |= Partial.search([
+                ('company_id', '=', company.id),
+                '|', ('debit_move_id', 'in', chunk),
+                ('credit_move_id', 'in', chunk),
+            ])
+        if not seen_partials:
+            return by_line
+        seen_partials.check_access('read')
+        amls = seen_partials.mapped('debit_move_id') | seen_partials.mapped('credit_move_id')
+        amls.check_access('read')
+        moves = amls.mapped('move_id')
+        moves.check_access('read')
+        payments = self.env['account.payment']
+        if 'origin_payment_id' in moves._fields:
+            payments |= moves.mapped('origin_payment_id')
+        if 'payment_id' in amls._fields:
+            payments |= amls.mapped('payment_id')
+        if payments:
+            payments.check_access('read')
+        line_id_set = set(unique_ids)
+        for partial in seen_partials:
+            debit_line = partial.debit_move_id
+            credit_line = partial.credit_move_id
+            if debit_line.id in line_id_set:
+                by_line.setdefault(debit_line.id, []).append((partial, credit_line))
+            if credit_line.id in line_id_set:
+                by_line.setdefault(credit_line.id, []).append((partial, debit_line))
+        return by_line
+
+    @api.model
+    def _type_b_paid_ratio(self, move, settlement_lines, partials_by_line, start, end):
+        ar_ap_total = sum(
+            (abs(self._decimal(line.balance)) for line in settlement_lines),
+            Decimal('0'),
+        )
+        if ar_ap_total <= 0:
+            return Decimal('0'), Decimal('1')
+        paid = Decimal('0')
+        seen_ids = set()
+        for sl in settlement_lines:
+            for partial, counterpart in partials_by_line.get(sl.id, ()):
+                if partial.id in seen_ids:
+                    continue
+                if counterpart.move_id == move or counterpart.move_id.state != 'posted':
+                    continue
+                rec_date = self._partial_recognition_date(partial, counterpart)
+                if rec_date and start <= rec_date <= end:
+                    seen_ids.add(partial.id)
+                    paid += self._decimal(partial.amount)
+        if paid <= 0:
+            return Decimal('0'), Decimal('1')
+        return paid, ar_ap_total
+
+    @api.model
+    def _candidate_settled_move_ids(self, company, start, end):
+        """Identity-only census of moves with AR/AP reconciliations near [start, end]."""
+        self.env['account.partial.reconcile'].flush_model([
+            'company_id', 'max_date', 'debit_move_id', 'credit_move_id',
+        ])
+        self.env['account.move.line'].flush_model(['date', 'move_id', 'account_id'])
+        move_flush = ['date', 'state', 'company_id']
+        origin_stored = (
+            'origin_payment_id' in self.env['account.move']._fields
+            and self.env['account.move']._fields['origin_payment_id'].store
+        )
+        payment_date_stored = (
+            'date' in self.env['account.payment']._fields
+            and self.env['account.payment']._fields['date'].store
+        )
+        if origin_stored:
+            move_flush.append('origin_payment_id')
+        self.env['account.move'].flush_model(move_flush)
+        if origin_stored and payment_date_stored:
+            self.env['account.payment'].flush_model(['date', 'move_id', 'company_id'])
+            self.env.cr.execute('''
+                WITH matched AS (
+                    SELECT d.move_id AS dm_id, c.move_id AS cm_id
+                    FROM account_partial_reconcile p
+                    JOIN account_move_line d ON d.id = p.debit_move_id
+                    JOIN account_move_line c ON c.id = p.credit_move_id
+                    JOIN account_account a ON a.id = d.account_id
+                    JOIN account_move dm ON dm.id = d.move_id
+                    JOIN account_move cm ON cm.id = c.move_id
+                    LEFT JOIN account_payment dp ON dp.id = dm.origin_payment_id
+                    LEFT JOIN account_payment cp ON cp.id = cm.origin_payment_id
+                    WHERE p.company_id = %s
+                      AND a.account_type IN ('asset_receivable', 'liability_payable')
+                      AND (
+                          (p.max_date >= %s AND p.max_date <= %s)
+                          OR (d.date >= %s AND d.date <= %s)
+                          OR (c.date >= %s AND c.date <= %s)
+                          OR (dm.date >= %s AND dm.date <= %s)
+                          OR (cm.date >= %s AND cm.date <= %s)
+                          OR (dp.date >= %s AND dp.date <= %s)
+                          OR (cp.date >= %s AND cp.date <= %s)
+                      )
+                )
+                SELECT dm_id FROM matched
+                UNION
+                SELECT cm_id FROM matched
+            ''', [
+                company.id,
+                start, end, start, end, start, end,
+                start, end, start, end, start, end, start, end,
+            ])
+        else:
+            self.env.cr.execute('''
+                WITH matched AS (
+                    SELECT d.move_id AS dm_id, c.move_id AS cm_id
+                    FROM account_partial_reconcile p
+                    JOIN account_move_line d ON d.id = p.debit_move_id
+                    JOIN account_move_line c ON c.id = p.credit_move_id
+                    JOIN account_account a ON a.id = d.account_id
+                    JOIN account_move dm ON dm.id = d.move_id
+                    JOIN account_move cm ON cm.id = c.move_id
+                    WHERE p.company_id = %s
+                      AND a.account_type IN ('asset_receivable', 'liability_payable')
+                      AND (
+                          (p.max_date >= %s AND p.max_date <= %s)
+                          OR (d.date >= %s AND d.date <= %s)
+                          OR (c.date >= %s AND c.date <= %s)
+                          OR (dm.date >= %s AND dm.date <= %s)
+                          OR (cm.date >= %s AND cm.date <= %s)
+                      )
+                )
+                SELECT dm_id FROM matched
+                UNION
+                SELECT cm_id FROM matched
+            ''', [
+                company.id,
+                start, end, start, end, start, end, start, end, start, end,
+            ])
+        return {row[0] for row in self.env.cr.fetchall() if row[0]}
+
+    @api.model
+    def _candidate_later_settled_line_ids(self, company, as_of_date, account_type):
+        """Identity-only census of AR/AP lines reconciled after as_of_date."""
+        self.env['account.partial.reconcile'].flush_model([
+            'company_id', 'max_date', 'debit_move_id', 'credit_move_id',
+        ])
+        self.env['account.move.line'].flush_model(['date', 'move_id', 'account_id'])
+        move_flush = ['date', 'state', 'company_id']
+        origin_stored = (
+            'origin_payment_id' in self.env['account.move']._fields
+            and self.env['account.move']._fields['origin_payment_id'].store
+        )
+        payment_date_stored = (
+            'date' in self.env['account.payment']._fields
+            and self.env['account.payment']._fields['date'].store
+        )
+        if origin_stored:
+            move_flush.append('origin_payment_id')
+        self.env['account.move'].flush_model(move_flush)
+        if origin_stored and payment_date_stored:
+            self.env['account.payment'].flush_model(['date', 'move_id', 'company_id'])
+            self.env.cr.execute('''
+                WITH matched AS (
+                    SELECT p.debit_move_id AS d_id, p.credit_move_id AS c_id
+                    FROM account_partial_reconcile p
+                    JOIN account_move_line d ON d.id = p.debit_move_id
+                    JOIN account_move_line c ON c.id = p.credit_move_id
+                    JOIN account_account a ON a.id = d.account_id
+                    JOIN account_move dm ON dm.id = d.move_id
+                    JOIN account_move cm ON cm.id = c.move_id
+                    LEFT JOIN account_payment dp ON dp.id = dm.origin_payment_id
+                    LEFT JOIN account_payment cp ON cp.id = cm.origin_payment_id
+                    WHERE p.company_id = %s
+                      AND a.account_type = %s
+                      AND (
+                          p.max_date > %s
+                          OR d.date > %s
+                          OR c.date > %s
+                          OR dm.date > %s
+                          OR cm.date > %s
+                          OR dp.date > %s
+                          OR cp.date > %s
+                      )
+                )
+                SELECT d_id FROM matched
+                UNION
+                SELECT c_id FROM matched
+            ''', [
+                company.id, account_type,
+                as_of_date, as_of_date, as_of_date,
+                as_of_date, as_of_date, as_of_date, as_of_date,
+            ])
+        else:
+            self.env.cr.execute('''
+                WITH matched AS (
+                    SELECT p.debit_move_id AS d_id, p.credit_move_id AS c_id
+                    FROM account_partial_reconcile p
+                    JOIN account_move_line d ON d.id = p.debit_move_id
+                    JOIN account_move_line c ON c.id = p.credit_move_id
+                    JOIN account_account a ON a.id = d.account_id
+                    JOIN account_move dm ON dm.id = d.move_id
+                    JOIN account_move cm ON cm.id = c.move_id
+                    WHERE p.company_id = %s
+                      AND a.account_type = %s
+                      AND (
+                          p.max_date > %s
+                          OR d.date > %s
+                          OR c.date > %s
+                          OR dm.date > %s
+                          OR cm.date > %s
+                      )
+                )
+                SELECT d_id FROM matched
+                UNION
+                SELECT c_id FROM matched
+            ''', [
+                company.id, account_type,
+                as_of_date, as_of_date, as_of_date, as_of_date, as_of_date,
+            ])
+        return {row[0] for row in self.env.cr.fetchall() if row[0]}
+
+    @api.model
+    def _collect_payment_allocations(self, company, start, end, journal_ids, extra_domain=None):
+        """Return verified P&L lines and pro-rata (numerator, denominator) ratios for payment basis."""
+        AML = self.env['account.move.line'].with_context(active_test=False)
+        base_pnl = (
+            Domain('company_id', '=', company.id)
+            & Domain('parent_state', '=', 'posted')
+            & Domain('account_id.account_type', 'in', list(SECTION_KEYS))
+            & Domain('display_type', 'not in', ['line_section', 'line_note'])
+        )
+        if journal_ids:
+            base_pnl &= Domain('journal_id', 'in', journal_ids)
+        if extra_domain is not None:
+            base_pnl &= extra_domain
+
+        def search_verified(dom):
+            found = AML.browse()
+            cursor = 0
+            while True:
+                batch = AML.search(dom & Domain('id', '>', cursor),
+                                   order='id', limit=self.SECURITY_BATCH)
+                if not batch:
+                    break
+                self._verify_links(batch)
+                found |= batch
+                cursor = batch[-1].id
+                if len(batch) < self.SECURITY_BATCH:
+                    break
+            return found
+
+        in_period = search_verified(base_pnl & Domain('date', '>=', start) & Domain('date', '<=', end))
+        settled_move_ids = self._candidate_settled_move_ids(company, start, end)
+        extra_move_ids = sorted(settled_move_ids - set(in_period.mapped('move_id').ids))
+        settled = AML.browse()
+        for offset in range(0, len(extra_move_ids), self.SECURITY_BATCH):
+            chunk = extra_move_ids[offset:offset + self.SECURITY_BATCH]
+            settled |= search_verified(base_pnl & Domain('move_id', 'in', chunk))
+        candidate_lines = in_period | settled
+        if not candidate_lines:
+            return {
+                'lines': AML.browse(),
+                'line_ratios': [],
+                'ratio_by_line_id': {},
+                'ratio_by_move_id': {},
+            }
+
+        candidate_moves = candidate_lines.mapped('move_id')
+        all_move_lines = AML.browse()
+        move_id_list = sorted(candidate_moves.ids)
+        for offset in range(0, len(move_id_list), self.SECURITY_BATCH):
+            chunk = move_id_list[offset:offset + self.SECURITY_BATCH]
+            batch = AML.search([('move_id', 'in', chunk)])
+            batch.check_access('read')
+            batch.mapped('account_id').check_access('read')
+            all_move_lines |= batch
+        lines_by_move = {}
+        for line in all_move_lines:
+            lines_by_move.setdefault(line.move_id.id, []).append(line)
+
+        custody_ids = self._custody_account_ids(company)
+        move_types = {}
+        settlement_by_move = {}
+        all_settlement_ids = []
+        for move in candidate_moves:
+            kind, settlement_lines = self._classify_move_lines(
+                lines_by_move.get(move.id, ()), custody_ids,
+            )
+            move_types[move.id] = kind
+            if kind == 'B':
+                settlement_by_move[move.id] = settlement_lines
+                all_settlement_ids.extend(sl.id for sl in settlement_lines)
+
+        partials_by_line = self._batch_partials_for_lines(company, all_settlement_ids)
+        ratio_by_move_id = {}
+        for move in candidate_moves:
+            kind = move_types[move.id]
+            if kind == 'B':
+                num, den = self._type_b_paid_ratio(
+                    move, settlement_by_move[move.id], partials_by_line, start, end,
+                )
+                if num > 0:
+                    ratio_by_move_id[move.id] = (num, den)
+            else:
+                ratio_by_move_id[move.id] = (Decimal('1'), Decimal('1'))
+
+        contributing_ids = []
+        line_ratios = []
+        ratio_by_line_id = {}
+        for line in candidate_lines.sorted('id'):
+            if line.display_type in ('line_section', 'line_note'):
+                continue
+            move_id = line.move_id.id
+            kind = move_types.get(move_id)
+            if kind != 'B':
+                if not line.date or not (start <= line.date <= end):
+                    continue
+            ratio = ratio_by_move_id.get(move_id)
+            if not ratio:
+                continue
+            contributing_ids.append(line.id)
+            line_ratios.append((line, ratio))
+            ratio_by_line_id[line.id] = ratio
+
+        contributing_lines = AML.browse(contributing_ids)
+        return {
+            'lines': contributing_lines,
+            'line_ratios': line_ratios,
+            'ratio_by_line_id': ratio_by_line_id,
+            'ratio_by_move_id': ratio_by_move_id,
+        }
+
+    @api.model
+    def _unpaid_documents_as_of(self, company, as_of_date, kind):
+        """Return (total_residual, documents) for unpaid posted bills/invoices as of as_of_date.
+
+        Company-wide (journal filter never applies). Refunds are signed so the
+        total represents the net amount still owed to vendors / by customers.
+        """
+        if kind == UNPAID_VENDOR_KEY:
+            move_types = ('in_invoice', 'in_refund')
+            account_type = 'liability_payable'
+            sign = Decimal('-1')
+        elif kind == UNPAID_CUSTOMER_KEY:
+            move_types = ('out_invoice', 'out_refund')
+            account_type = 'asset_receivable'
+            sign = Decimal('1')
+        else:
+            raise ValidationError(_('Select a valid report detail.'))
+
+        AML = self.env['account.move.line'].with_context(active_test=False)
+        custody_ids = self._custody_account_ids(company)
+        later_ids = self._candidate_later_settled_line_ids(company, as_of_date, account_type)
+        open_or_later = Domain('reconciled', '=', False) | Domain('amount_residual', '!=', 0)
+        if later_ids:
+            open_or_later |= Domain('id', 'in', sorted(later_ids))
+        domain = (
+            Domain('company_id', '=', company.id)
+            & Domain('parent_state', '=', 'posted')
+            & Domain('move_id.move_type', 'in', list(move_types))
+            & Domain('date', '<=', as_of_date)
+            & Domain('account_id.account_type', '=', account_type)
+            & open_or_later
+        )
+        if custody_ids:
+            domain &= Domain('account_id', 'not in', sorted(custody_ids))
+
+        lines = AML.browse()
+        cursor = 0
+        while True:
+            batch = AML.search(domain & Domain('id', '>', cursor),
+                               order='id', limit=self.SECURITY_BATCH)
+            if not batch:
+                break
+            self._verify_links(batch)
+            lines |= batch
+            cursor = batch[-1].id
+            if len(batch) < self.SECURITY_BATCH:
+                break
+        if not lines:
+            return Decimal('0'), []
+
+        partials_by_line = self._batch_partials_for_lines(company, lines.ids)
+        owed_by_move = {}
+        moves_by_id = {}
+        for sl in lines:
+            bal = self._decimal(sl.balance)
+            if not bal:
+                continue
+            move = sl.move_id
+            reconciled = Decimal('0')
+            seen_ids = set()
+            for partial, counterpart in partials_by_line.get(sl.id, ()):
+                if partial.id in seen_ids:
+                    continue
+                if counterpart.move_id == move or counterpart.move_id.state != 'posted':
+                    continue
+                if bal < 0 and partial.credit_move_id != sl:
+                    continue
+                if bal > 0 and partial.debit_move_id != sl:
+                    continue
+                rec_date = self._partial_recognition_date(partial, counterpart)
+                if rec_date and rec_date <= as_of_date:
+                    seen_ids.add(partial.id)
+                    reconciled += self._decimal(partial.amount)
+            residual_bal = bal + reconciled if bal < 0 else bal - reconciled
+            owed = sign * residual_bal
+            if owed:
+                moves_by_id[move.id] = move
+                owed_by_move[move.id] = owed_by_move.get(move.id, Decimal('0')) + owed
+
+        unpaid_moves = self.env['account.move'].browse([
+            move_id for move_id, amount in owed_by_move.items() if amount
+        ])
+        if unpaid_moves:
+            unpaid_moves.mapped('partner_id').check_access('read')
+
+        docs = []
+        total = Decimal('0')
+        for move_id, amount in owed_by_move.items():
+            if not amount:
+                continue
+            move = moves_by_id[move_id]
+            doc_date = move.invoice_date or move.date
+            docs.append({
+                'move_id': move.id,
+                'date': doc_date,
+                'move_name': move.name or '',
+                'partner_name': move.partner_id.display_name if move.partner_id else '',
+                'amount': amount,
+            })
+            total += amount
+        docs.sort(key=lambda item: (item['date'] or date.min, item['move_id']))
+        return total, docs
+
+    @api.model
+    def _reference_rows(self, company, periods, totals, currency):
+        """Build payment-basis unpaid reference rows placed directly under net_income."""
+        ar = (self.env.lang or '').startswith('ar')
+        vendor_amounts = {}
+        vendor_shares = {}
+        customer_raw = {}
+        for period in periods:
+            pk = period['key']
+            as_of = fields.Date.to_date(period['date_to'])
+            vendor_total, _vendor_docs = self._unpaid_documents_as_of(
+                company, as_of, UNPAID_VENDOR_KEY,
+            )
+            customer_total, _customer_docs = self._unpaid_documents_as_of(
+                company, as_of, UNPAID_CUSTOMER_KEY,
+            )
+            income_total = totals[pk]['income']
+            vendor_amounts[pk] = self._period_amount(vendor_total, currency)
+            vendor_shares[pk] = self._dashboard_percentage(vendor_total, income_total)
+            customer_raw[pk] = customer_total
+
+        rows = [{
+            'key': UNPAID_VENDOR_KEY,
+            'kind': 'reference',
+            'level': 0,
+            'label': (
+                'فواتير موردين غير مسددة (للعلم — غير داخل في الحساب)' if ar
+                else 'Unpaid vendor bills (for reference — not included in the result)'
+            ),
+            'expandable': False,
+            'drill_kind': UNPAID_VENDOR_KEY,
+            'amounts': vendor_amounts,
+            'shares': vendor_shares,
+        }]
+        if any(value != Decimal('0') for value in customer_raw.values()):
+            rows.append({
+                'key': UNPAID_CUSTOMER_KEY,
+                'kind': 'reference',
+                'level': 0,
+                'label': (
+                    'فواتير عملاء غير محصّلة (للعلم — غير داخل في الحساب)' if ar
+                    else 'Unpaid customer invoices (for reference — not included in the result)'
+                ),
+                'expandable': False,
+                'drill_kind': UNPAID_CUSTOMER_KEY,
+                'amounts': {
+                    period['key']: self._period_amount(customer_raw[period['key']], currency)
+                    for period in periods
+                },
+                'shares': {
+                    period['key']: self._dashboard_percentage(
+                        customer_raw[period['key']], totals[period['key']]['income'],
+                    )
+                    for period in periods
+                },
+            })
+        return rows
 
     @api.model
     def _filters(self, filters, period_key='current'):
@@ -436,13 +1058,66 @@ class BaseerProfitLossReport(models.AbstractModel):
                 fields.Date.to_date(selected['date_to']), journal_ids, selected['domain'])
 
     @api.model
-    def _verified_groups(self, domain, *, adjustments_out=None, tax_evidence_out=None):
+    def _verified_groups(self, domain, *, adjustments_out=None, tax_evidence_out=None,
+                         payment_scope=None):
         """Aggregate only AML IDs whose linked records have all passed read rules.
 
         AML record rules are applied by search. A linked move, account or journal
         can have an independent rule; checking each batch before aggregation avoids
         publishing a total whose source the caller cannot read. No sudo or cap.
         """
+        if payment_scope is not None:
+            company = payment_scope['company']
+            currency = company.currency_id
+            alloc = payment_scope.get('allocation') or self._collect_payment_allocations(
+                company, payment_scope['start'], payment_scope['end'],
+                payment_scope['journal_ids'], extra_domain=payment_scope.get('extra_domain'),
+            )
+            totals = {}
+            for line, (num, den) in alloc['line_ratios']:
+                account = line.account_id
+                current = totals.setdefault(account.id, {
+                    'account': account, 'debit': Decimal('0'),
+                    'credit': Decimal('0'), 'count': 0,
+                })
+                current['debit'] += self._scale_amount(self._decimal(line.debit), num, den, currency)
+                current['credit'] += self._scale_amount(self._decimal(line.credit), num, den, currency)
+                current['count'] += 1
+            if self.env.context.get('_baseer_pl_inclusive'):
+                if alloc['lines']:
+                    effective_domain = Domain('id', 'in', alloc['lines'].ids)
+                    if tax_evidence_out is None:
+                        raw_adjustments = self._inclusive_adjustments(effective_domain)
+                    else:
+                        raw_adjustments = self._inclusive_adjustments(
+                            effective_domain, evidence_out=tax_evidence_out,
+                        )
+                    ratio_by_line = alloc['ratio_by_line_id']
+                    adjustments = {}
+                    for line, delta in raw_adjustments.items():
+                        num, den = ratio_by_line.get(line.id, (Decimal('1'), Decimal('1')))
+                        scaled = self._scale_amount(delta, num, den, currency)
+                        if scaled:
+                            adjustments[line] = scaled
+                    if tax_evidence_out is not None:
+                        tax_evidence_out['line_ids'] = frozenset(alloc['lines'].ids)
+                        tax_evidence_out['adjustments'] = adjustments
+                else:
+                    adjustments = {}
+                    if tax_evidence_out is not None:
+                        tax_evidence_out['line_ids'] = frozenset()
+                        tax_evidence_out['noorix_sources'] = {}
+                        tax_evidence_out['adjustments'] = {}
+                if adjustments_out is not None:
+                    adjustments_out.update(adjustments)
+                for line, delta in adjustments.items():
+                    entry = totals.get(line.account_id.id)
+                    if entry is not None:
+                        if line.account_id.account_type in EXPENSE_KEYS:
+                            entry['debit'] += delta
+                        else:
+                            entry['credit'] += delta
+            return totals
         AML = self.env['account.move.line'].with_context(active_test=False)
         totals = {}
         cursor = 0
@@ -700,11 +1375,16 @@ class BaseerProfitLossReport(models.AbstractModel):
         lines.mapped('account_id').check_access('read')
 
     @api.model
-    def _section_rows(self, domain, *, adjustments_out=None, tax_evidence_out=None):
+    def _section_rows(self, domain, *, adjustments_out=None, tax_evidence_out=None,
+                      payment_scope=None):
         rows = {key: [] for key in SECTION_KEYS}
-        verified = self._verified_groups(
-            domain, adjustments_out=adjustments_out, tax_evidence_out=tax_evidence_out,
-        )
+        kwargs = {
+            'adjustments_out': adjustments_out,
+            'tax_evidence_out': tax_evidence_out,
+        }
+        if payment_scope is not None:
+            kwargs['payment_scope'] = payment_scope
+        verified = self._verified_groups(domain, **kwargs)
         for entry in verified.values():
             account = entry['account']
             section = account.account_type
@@ -896,7 +1576,9 @@ class BaseerProfitLossReport(models.AbstractModel):
         income_domain = Domain('account_id.account_type', '=', 'income')
         totals = {}
         for period in periods:
-            verified = self._verified_groups(period['domain'] & income_domain)
+            payment_scope = self._payment_scope(period, extra_domain=income_domain)
+            kwargs = {'payment_scope': payment_scope} if payment_scope is not None else {}
+            verified = self._verified_groups(period['domain'] & income_domain, **kwargs)
             totals[period['key']] = sum(
                 (entry['credit'] - entry['debit'] for entry in verified.values()),
                 Decimal('0'),
@@ -925,6 +1607,43 @@ class BaseerProfitLossReport(models.AbstractModel):
         for period in periods:
             period_key = period['key']
             expense_domain = period['domain'] & expense_type_domain
+            payment_scope = self._payment_scope(period, extra_domain=expense_type_domain)
+            if payment_scope is not None:
+                alloc = self._collect_payment_allocations(
+                    company, payment_scope['start'], payment_scope['end'],
+                    payment_scope['journal_ids'], extra_domain=expense_type_domain,
+                )
+                if adjustments_by_period is not None:
+                    adj_source = adjustments_by_period.get(period_key) or {}
+                elif self.env.context.get('_baseer_pl_inclusive') and alloc['lines']:
+                    raw_adj = self._inclusive_adjustments(Domain('id', 'in', alloc['lines'].ids))
+                    adj_source = {}
+                    for line, delta in raw_adj.items():
+                        num, den = alloc['ratio_by_line_id'].get(line.id, (Decimal('1'), Decimal('1')))
+                        scaled = self._scale_amount(delta, num, den, currency)
+                        if scaled:
+                            adj_source[line] = scaled
+                else:
+                    adj_source = {}
+                adj_by_id = {line.id: delta for line, delta in adj_source.items()}
+                period_lines = []
+                for line, (num, den) in alloc['line_ratios']:
+                    account = line.account_id
+                    scaled_debit = self._scale_amount(self._decimal(line.debit), num, den, currency)
+                    scaled_credit = self._scale_amount(self._decimal(line.credit), num, den, currency)
+                    amount = scaled_debit - scaled_credit + adj_by_id.get(line.id, Decimal('0'))
+                    dist = line.analytic_distribution if isinstance(line.analytic_distribution, dict) else None
+                    if dist:
+                        for raw_key in dist:
+                            referenced_analytic_ids.update(self._parse_analytic_key(raw_key))
+                    period_lines.append((
+                        account.id, account.code or '', account.name or '', amount, dist,
+                        line.id if provenance_out is not None else None,
+                        line.date if provenance_out is not None else None,
+                        (line.move_id.name or '') if provenance_out is not None else '',
+                    ))
+                lines_by_period[period_key] = period_lines
+                continue
             if adjustments_by_period is not None:
                 adj_source = adjustments_by_period.get(period_key) or {}
             elif self.env.context.get('_baseer_pl_inclusive'):
@@ -1161,18 +1880,31 @@ class BaseerProfitLossReport(models.AbstractModel):
         return categories, current_breakdown, period_cat_totals
 
     @api.model
-    def _expense_breakdown_contributions(self, company, period_key, domain, category_key, line_key=None):
+    def _expense_breakdown_contributions(self, company, period_key, domain, category_key,
+                                         line_key=None, period=None):
         """Return (found, meta, contributions) for one expense category or detail line.
 
         Reuses ``_section_rows`` and ``_expense_analytic_breakdown`` (strict=True)
         so allocated line contributions match the page totals identically.
         """
         adjustments = {}
-        grouped = self._section_rows(domain, adjustments_out=adjustments)
+        expense_type_domain = Domain('account_id.account_type', 'in', list(SECTION_GROUPS['expense']))
+        payment_scope = (
+            self._payment_scope(period, extra_domain=expense_type_domain)
+            if period is not None else None
+        )
+        section_kwargs = {'adjustments_out': adjustments}
+        if payment_scope is not None:
+            section_kwargs['payment_scope'] = payment_scope
+        grouped = self._section_rows(domain, **section_kwargs)
         provenance = []
+        period_entry = (
+            {**period, 'key': period_key, 'domain': domain}
+            if period is not None else {'key': period_key, 'domain': domain}
+        )
         categories, _breakdown, _totals = self._expense_analytic_breakdown(
             company,
-            [{'key': period_key, 'domain': domain}],
+            [period_entry],
             {period_key: grouped},
             {period_key: Decimal('0')},
             adjustments_by_period={period_key: adjustments},
@@ -1210,7 +1942,12 @@ class BaseerProfitLossReport(models.AbstractModel):
     @api.model
     def _reconciliation_payload(self, company, journal_ids, periods, grouped_by_period,
                                 totals, adjustments_by_period, expense_cat_totals):
-        """Independently reconcile report totals against all posted P&L lines."""
+        """Independently reconcile report totals against posted P&L lines on the active basis.
+
+        On payment basis, ledger_net sums the allocated posted P&L lines (Type A/D
+        in-period + Type B reconciled in-period pro-rata) and ledger_line_count
+        counts contributing allocated P&L lines, excluding unpaid reference rows.
+        """
         currency = company.currency_id
         Account = self.env['account.account'].with_context(active_test=False)
         pnl_accounts = Account.search([
@@ -1221,28 +1958,47 @@ class BaseerProfitLossReport(models.AbstractModel):
         recon_periods = []
         for period in periods:
             period_key = period['key']
+            start = fields.Date.to_date(period['date_from'])
+            end = fields.Date.to_date(period['date_to'])
             if pnl_accounts:
-                recon_domain = (
-                    Domain('company_id', '=', company.id)
-                    & Domain('parent_state', '=', 'posted')
-                    & Domain('date', '>=', fields.Date.to_date(period['date_from']))
-                    & Domain('date', '<=', fields.Date.to_date(period['date_to']))
-                    & Domain('account_id', 'in', pnl_accounts.ids)
-                )
-                if journal_ids:
-                    recon_domain &= Domain('journal_id', 'in', journal_ids)
-                agg = AML._read_group(recon_domain, [], ['debit:sum', 'credit:sum'])
-                ledger_debit = self._decimal(agg[0][0]) if agg else Decimal('0')
-                ledger_credit = self._decimal(agg[0][1]) if agg else Decimal('0')
-                ledger_net = ledger_credit - ledger_debit
-                ledger_line_count = AML.search_count(recon_domain)
+                if period.get('_basis') == 'payment':
+                    alloc = self._collect_payment_allocations(
+                        company, start, end, journal_ids,
+                        extra_domain=Domain('account_id', 'in', pnl_accounts.ids),
+                    )
+                    ledger_debit = Decimal('0')
+                    ledger_credit = Decimal('0')
+                    for line, (num, den) in alloc['line_ratios']:
+                        ledger_debit += self._scale_amount(
+                            self._decimal(line.debit), num, den, currency,
+                        )
+                        ledger_credit += self._scale_amount(
+                            self._decimal(line.credit), num, den, currency,
+                        )
+                    ledger_net = ledger_credit - ledger_debit
+                    ledger_line_count = len(alloc['line_ratios'])
+                else:
+                    recon_domain = (
+                        Domain('company_id', '=', company.id)
+                        & Domain('parent_state', '=', 'posted')
+                        & Domain('date', '>=', start)
+                        & Domain('date', '<=', end)
+                        & Domain('account_id', 'in', pnl_accounts.ids)
+                    )
+                    if journal_ids:
+                        recon_domain &= Domain('journal_id', 'in', journal_ids)
+                    agg = AML._read_group(recon_domain, [], ['debit:sum', 'credit:sum'])
+                    ledger_debit = self._decimal(agg[0][0]) if agg else Decimal('0')
+                    ledger_credit = self._decimal(agg[0][1]) if agg else Decimal('0')
+                    ledger_net = ledger_credit - ledger_debit
+                    ledger_line_count = AML.search_count(recon_domain)
                 # Informational only: draft lines are outside the posted-only
                 # dashboard filter, so surface them instead of leaving them silent.
                 unposted_domain = (
                     Domain('company_id', '=', company.id)
                     & Domain('parent_state', '=', 'draft')
-                    & Domain('date', '>=', fields.Date.to_date(period['date_from']))
-                    & Domain('date', '<=', fields.Date.to_date(period['date_to']))
+                    & Domain('date', '>=', start)
+                    & Domain('date', '<=', end)
                     & Domain('account_id', 'in', pnl_accounts.ids)
                 )
                 if journal_ids:
@@ -1384,12 +2140,17 @@ class BaseerProfitLossReport(models.AbstractModel):
     @api.model
     def _build_report_payload(self, company, journal_ids, periods, period_control, comparison_control):
         """Build the shared VAT-inclusive P&L payload for both report and dashboard."""
+        basis = periods[0].get('_basis', 'accrual') if periods else 'accrual'
         grouped_by_period = {}
         adjustments_by_period = {}
         for period in periods:
             adjustments = {}
+            payment_scope = self._payment_scope(period)
+            kwargs = {'adjustments_out': adjustments}
+            if payment_scope is not None:
+                kwargs['payment_scope'] = payment_scope
             grouped_by_period[period['key']] = self._section_rows(
-                period['domain'], adjustments_out=adjustments,
+                period['domain'], **kwargs,
             )
             adjustments_by_period[period['key']] = adjustments
         currency = company.currency_id
@@ -1403,6 +2164,8 @@ class BaseerProfitLossReport(models.AbstractModel):
             company, journal_ids, periods, grouped_by_period, totals,
             adjustments_by_period, expense_cat_totals,
         )
+        if basis == 'payment':
+            rows = rows + self._reference_rows(company, periods, totals, currency)
         # Preserve the old current-column envelope for callers that have not
         # yet moved to rows/periods.  New work must consume the keyed rows.
         grouped = grouped_by_period['current']
@@ -1427,11 +2190,13 @@ class BaseerProfitLossReport(models.AbstractModel):
                 'currency_symbol': currency.symbol or currency.name,
                 'currency_digits': int(currency.decimal_places),
             },
+            'recognition_basis': basis,
             'period': {'date_from': current_period['date_from'],
                        'date_to': current_period['date_to']},
             'period_controls': period_control,
             'comparison_controls': comparison_control,
-            'periods': [{key: value for key, value in period.items() if key != 'domain'}
+            'periods': [{key: value for key, value in period.items()
+                         if key != 'domain' and not key.startswith('_')}
                         for period in periods],
             'rows': rows,
             'is_partial_journals': bool(journal_ids),
@@ -1485,19 +2250,21 @@ class BaseerProfitLossReport(models.AbstractModel):
         grouped_by_period = {}
         for period in periods:
             domain = period['domain'] & section_domain
+            payment_scope = self._payment_scope(period, extra_domain=section_domain)
+            extra = {'payment_scope': payment_scope} if payment_scope is not None else {}
             if tax_evidence is not None:
                 evidence = tax_evidence.setdefault(period['key'], {})
                 grouped_by_period[period['key']] = self._section_rows(
-                    domain, tax_evidence_out=evidence,
+                    domain, tax_evidence_out=evidence, **extra,
                 )
             elif adjustments_by_period is not None:
                 adjustments = {}
                 grouped_by_period[period['key']] = self._section_rows(
-                    domain, adjustments_out=adjustments,
+                    domain, adjustments_out=adjustments, **extra,
                 )
                 adjustments_by_period[period['key']] = adjustments
             else:
-                grouped_by_period[period['key']] = self._section_rows(domain)
+                grouped_by_period[period['key']] = self._section_rows(domain, **extra)
         if section == 'income':
             revenue_totals = {
                 period['key']: sum(
@@ -1544,13 +2311,20 @@ class BaseerProfitLossReport(models.AbstractModel):
         currency = company.currency_id
         accounts = []
         if channel_periods is None:
-            channel_periods = {
-                period['key']: self._revenue_channels(
-                    company, period['domain'] & Domain('account_id', 'in',
-                        [item['account'].id for item in selected]),
-                    **({'_tax_evidence': tax_evidence[period['key']]} if tax_evidence is not None else {}))
-                for period in periods
-            } if section in ('income', 'income_other') else {}
+            selected_ids = [item['account'].id for item in selected]
+            account_filter = Domain('account_id', 'in', selected_ids)
+            channel_periods = {}
+            if section in ('income', 'income_other'):
+                for period in periods:
+                    payment_scope = self._payment_scope(period, extra_domain=account_filter)
+                    ch_kwargs = {}
+                    if tax_evidence is not None:
+                        ch_kwargs['_tax_evidence'] = tax_evidence[period['key']]
+                    if payment_scope is not None:
+                        ch_kwargs['payment_scope'] = payment_scope
+                    channel_periods[period['key']] = self._revenue_channels(
+                        company, period['domain'] & account_filter, **ch_kwargs,
+                    )
         for row in selected:
             account = row['account']
             amounts = {}
@@ -2002,14 +2776,38 @@ class BaseerProfitLossReport(models.AbstractModel):
         }
 
     @api.model
-    def _revenue_channels(self, company, domain, provenance=None, _export_channel_budget=None, _tax_evidence=None):
+    def _revenue_channels(self, company, domain, provenance=None, _export_channel_budget=None,
+                          _tax_evidence=None, payment_scope=None):
         """Only attribute a whole move/account after exact POS net matching."""
-        lines = self.env['account.move.line'].search(domain)
-        self._verify_links(lines)
-        posted_by_move_account = {}
-        for line in lines:
-            key = (line.move_id.id, line.account_id.id)
-            posted_by_move_account[key] = posted_by_move_account.get(key, Decimal('0')) - self._decimal(line.balance)
+        currency = company.currency_id
+        partial_move_ids = set()
+        if payment_scope is not None:
+            alloc = self._collect_payment_allocations(
+                company, payment_scope['start'], payment_scope['end'],
+                payment_scope['journal_ids'], extra_domain=payment_scope.get('extra_domain'),
+            )
+            lines = alloc['lines']
+            effective_domain = Domain('id', 'in', lines.ids) if lines else Domain.FALSE
+            posted_by_move_account = {}
+            for line, (num, den) in alloc['line_ratios']:
+                key = (line.move_id.id, line.account_id.id)
+                scaled_bal = (
+                    self._scale_amount(self._decimal(line.debit), num, den, currency)
+                    - self._scale_amount(self._decimal(line.credit), num, den, currency)
+                )
+                posted_by_move_account[key] = posted_by_move_account.get(key, Decimal('0')) - scaled_bal
+            partial_move_ids = {
+                move_id for move_id, (num, den) in alloc['ratio_by_move_id'].items()
+                if num != den
+            }
+        else:
+            lines = self.env['account.move.line'].search(domain)
+            self._verify_links(lines)
+            effective_domain = domain
+            posted_by_move_account = {}
+            for line in lines:
+                key = (line.move_id.id, line.account_id.id)
+                posted_by_move_account[key] = posted_by_move_account.get(key, Decimal('0')) - self._decimal(line.balance)
         grouped = dict(posted_by_move_account)
         noorix = {}
         method_by_account = {}
@@ -2022,6 +2820,18 @@ class BaseerProfitLossReport(models.AbstractModel):
                     and 'adjustments' in _tax_evidence):
                 noorix.update(_tax_evidence['noorix_sources'])
                 adjustments = _tax_evidence['adjustments']
+            elif payment_scope is not None:
+                raw_adjustments = (
+                    self._inclusive_adjustments(effective_domain, noorix_sources=noorix)
+                    if lines else {}
+                )
+                ratio_by_line = alloc['ratio_by_line_id']
+                adjustments = {}
+                for line, delta in raw_adjustments.items():
+                    num, den = ratio_by_line.get(line.id, (Decimal('1'), Decimal('1')))
+                    scaled = self._scale_amount(delta, num, den, currency)
+                    if scaled:
+                        adjustments[line] = scaled
             else:
                 adjustments = self._inclusive_adjustments(domain, noorix_sources=noorix)
             for line, delta in adjustments.items():
@@ -2031,7 +2841,7 @@ class BaseerProfitLossReport(models.AbstractModel):
         if dates and not inclusive:
             try:
                 noorix, _incomplete = self._verified_noorix_gross_channels(
-                    company, min(dates), max(dates), domain)
+                    company, min(dates), max(dates), effective_domain)
             except AccessError:
                 # Report-only users retain the posted net, without learning
                 # whether an inaccessible source or evidence record exists.
@@ -2054,6 +2864,16 @@ class BaseerProfitLossReport(models.AbstractModel):
         order_census = None
         for (move_id, account_id), amount in grouped.items():
             allocation = {UNALLOCATED: ('', amount)}
+            if move_id in partial_move_ids:
+                target = result.setdefault(account_id, {})
+                for key, (name, value) in allocation.items():
+                    self._claim_export_channel(_export_channel_budget, account_id, key)
+                    if provenance is not None:
+                        provenance.append({'move_id': move_id, 'account_id': account_id,
+                                           'channel_key': key, 'name': name, 'value': value})
+                    previous = target.get(key, (name, Decimal('0')))
+                    target[key] = (name, previous[1] + value)
+                continue
             posted_net = posted_by_move_account.get((move_id, account_id), Decimal('0'))
             source = noorix.get((move_id, account_id))
             if source is not None and not inclusive:
@@ -2446,26 +3266,75 @@ class BaseerProfitLossReport(models.AbstractModel):
             raise ValidationError(_('Select a profit and loss account.'))
         if type(page) is not int or page < 1:
             raise ValidationError(_('Select a valid page.'))
-        company, _start, _end, _journal_ids, domain = self._filters(filters, period_key)
+        basis = self._recognition_basis(filters)
+        company, start, end, journal_ids, domain = self._filters(filters, period_key)
         account = self.env['account.account'].with_context(active_test=False).browse(account_id)
         if not account.exists():
             raise AccessError(_('The selected account is not available.'))
         account.check_access('read')
         if company not in account.company_ids or account.account_type not in SECTION_KEYS:
             raise AccessError(_('The selected account is not available for this company.'))
-        domain &= Domain('account_id', '=', account.id)
+        account_filter = Domain('account_id', '=', account.id)
+        domain &= account_filter
+        income = account.account_type not in EXPENSE_KEYS
+        currency = company.currency_id
+        if basis == 'payment':
+            alloc = self._collect_payment_allocations(
+                company, start, end, journal_ids, extra_domain=account_filter,
+            )
+            payment_scope = {
+                'company': company, 'start': start, 'end': end,
+                'journal_ids': journal_ids, 'extra_domain': account_filter,
+                'allocation': alloc,
+            }
+            adjustments = {}
+            grouped = self._verified_groups(
+                domain, adjustments_out=adjustments, payment_scope=payment_scope,
+            ).get(account.id)
+            debit = grouped['debit'] if grouped else Decimal('0')
+            credit = grouped['credit'] if grouped else Decimal('0')
+            count = grouped['count'] if grouped else 0
+            total = credit - debit if income else debit - credit
+            ordered_lines = sorted(
+                alloc['lines'], key=lambda item: (item.date or date.min, item.id),
+            )
+            offset = (page - 1) * self.PAGE_SIZE
+            selected = ordered_lines[offset:offset + self.PAGE_SIZE]
+            rows = []
+            for line in selected:
+                num, den = alloc['ratio_by_line_id'][line.id]
+                line_debit = self._scale_amount(self._decimal(line.debit), num, den, currency)
+                line_credit = self._scale_amount(self._decimal(line.credit), num, den, currency)
+                raw = line_credit - line_debit if income else line_debit - line_credit
+                display = raw + adjustments.get(line, Decimal('0'))
+                rows.append({
+                    'id': line.id,
+                    'date': fields.Date.to_string(line.date),
+                    'move_id': line.move_id.id,
+                    'move_name': line.move_id.name or '',
+                    'label': line.name or '',
+                    'debit': self._format_money(line_debit, currency),
+                    'credit': self._format_money(line_credit, currency),
+                    'amount': self._format_money(display, currency),
+                    'negative': display < 0,
+                })
+            return {
+                'account_id': account.id, 'period_key': period_key, 'page': page,
+                'page_size': self.PAGE_SIZE,
+                'total_count': count,
+                'total_amount': self._format_money(total, currency),
+                'lines': rows,
+            }
         AML = self.env['account.move.line'].with_context(active_test=False)
         grouped = self._verified_groups(domain).get(account.id)
         debit = grouped['debit'] if grouped else Decimal('0')
         credit = grouped['credit'] if grouped else Decimal('0')
         count = grouped['count'] if grouped else 0
-        income = account.account_type not in EXPENSE_KEYS
         total = credit - debit if income else debit - credit
         selected = AML.search(domain, order='date asc, id asc',
                               offset=(page - 1) * self.PAGE_SIZE,
                               limit=self.PAGE_SIZE)
         self._verify_links(selected)
-        currency = company.currency_id
         rows = []
         adjustments = self._inclusive_adjustments(domain) if self.env.context.get('_baseer_pl_inclusive') else {}
         for line in selected:
@@ -2501,6 +3370,7 @@ class BaseerProfitLossReport(models.AbstractModel):
         """
         if type(account_id) is not int or account_id <= 0:
             raise ValidationError(_('Select a profit and loss account.'))
+        basis = self._recognition_basis(filters)
         company, start, end, journal_ids, domain = self._filters(filters, period_key)
         account = self.env['account.account'].with_context(active_test=False).browse(account_id)
         if not account.exists():
@@ -2508,18 +3378,31 @@ class BaseerProfitLossReport(models.AbstractModel):
         account.check_access('read')
         if company not in account.company_ids or account.account_type not in SECTION_KEYS:
             raise AccessError(_('The selected account is not available for this company.'))
-        if account.id not in self._verified_groups(domain & Domain('account_id', '=', account.id)):
-            raise AccessError(_('The selected account is not available for this period.'))
-
-        action_domain = [
-            ('company_id', '=', company.id),
-            ('parent_state', '=', 'posted'),
-            ('date', '>=', fields.Date.to_string(start)),
-            ('date', '<=', fields.Date.to_string(end)),
-            ('account_id', '=', account.id),
-        ]
-        if journal_ids:
-            action_domain.append(('journal_id', 'in', journal_ids))
+        account_filter = Domain('account_id', '=', account.id)
+        if basis == 'payment':
+            alloc = self._collect_payment_allocations(
+                company, start, end, journal_ids, extra_domain=account_filter,
+            )
+            payment_scope = {
+                'company': company, 'start': start, 'end': end,
+                'journal_ids': journal_ids, 'extra_domain': account_filter,
+                'allocation': alloc,
+            }
+            if account.id not in self._verified_groups(domain & account_filter, payment_scope=payment_scope):
+                raise AccessError(_('The selected account is not available for this period.'))
+            action_domain = [('id', 'in', alloc['lines'].ids)]
+        else:
+            if account.id not in self._verified_groups(domain & account_filter):
+                raise AccessError(_('The selected account is not available for this period.'))
+            action_domain = [
+                ('company_id', '=', company.id),
+                ('parent_state', '=', 'posted'),
+                ('date', '>=', fields.Date.to_string(start)),
+                ('date', '<=', fields.Date.to_string(end)),
+                ('account_id', '=', account.id),
+            ]
+            if journal_ids:
+                action_domain.append(('journal_id', 'in', journal_ids))
         return {
             'type': 'ir.actions.act_window',
             'name': _('Journal Items'),
@@ -2534,7 +3417,17 @@ class BaseerProfitLossReport(models.AbstractModel):
         """Recheck one source immediately before opening its AML form."""
         if type(line_id) is not int or line_id <= 0:
             raise ValidationError(_('Select a source entry.'))
-        _company, _start, _end, _journal_ids, domain = self._filters(filters, period_key)
+        basis = self._recognition_basis(filters)
+        company, start, end, journal_ids, domain = self._filters(filters, period_key)
+        if basis == 'payment':
+            alloc = self._collect_payment_allocations(
+                company, start, end, journal_ids, extra_domain=Domain('id', '=', line_id),
+            )
+            if line_id not in alloc['ratio_by_line_id']:
+                raise AccessError(_('The source entry is not available.'))
+            line = self.env['account.move.line'].with_context(active_test=False).browse(line_id)
+            self._verify_links(line)
+            return {'line_id': line.id, 'move_id': line.move_id.id}
         line = self.env['account.move.line'].with_context(active_test=False).search(
             domain & Domain('id', '=', line_id), limit=1,
         )

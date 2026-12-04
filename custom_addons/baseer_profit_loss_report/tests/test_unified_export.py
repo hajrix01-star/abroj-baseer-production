@@ -42,7 +42,7 @@ class TestUnifiedExport(TransactionCase):
         self.company.write({'fiscalyear_last_day': 31, 'fiscalyear_last_month': '12'})
         self.report = self.env['baseer.profit.loss.report']
         self.filters = {'company_id': self.company.id, 'date_from': '2044-10-01',
-                        'date_to': '2044-10-31', 'journal_ids': []}
+                        'date_to': '2044-10-31', 'journal_ids': [], 'recognition_basis': 'accrual'}
         accounts = self.env['account.account'].with_company(self.company)
         for index, (name, kind) in enumerate((('cash', 'asset_cash'), ('income', 'income'), ('expense', 'expense')), 1):
             setattr(self, name, accounts.create({'code': '9624' + str(index),

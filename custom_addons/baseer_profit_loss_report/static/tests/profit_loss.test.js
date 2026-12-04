@@ -14,6 +14,7 @@ defineMailModels();
 const filters = {
     company_id: 1,
     tax_inclusive: true,
+    recognition_basis: "payment",
     period: { kind: "month", anchor_date: "2026-10-15", direction: 0, date_from: "", date_to: "" },
     comparison: { kind: "previous_period", order: "descending", count: 1, date_from: "", date_to: "" },
     journal_ids: [],
@@ -644,4 +645,27 @@ test("mounted Arabic report keeps backend values and exposes Arabic period filte
     expect(document.querySelector(".o_baseer_pl_table thead th.is-share").textContent.trim()).toBe("% من الإيرادات");
     expect(document.querySelector('.o_baseer_pl_filter_chip[aria-label="المقارنة"]').textContent.includes("دون مقارنة") || document.querySelector('.o_baseer_pl_filter_chip[aria-label="المقارنة"]').textContent.includes("الفترة السابقة")).toBe(true);
     expect(document.querySelector(".o_baseer_pl_result .is-negative").textContent).toBe("-50.00");
+    expect(document.querySelector("[data-testid='recognition-basis-filter']").textContent.includes("تاريخ الدفع الفعلي")).toBe(true);
+});
+
+test("recognition basis filter switches between payment and accrual and reference rows open dedicated drill kinds", async () => {
+    patchWithCleanup(user, { lang: "en_US" });
+    const calls = [];
+    const dialogs = await mountReport(calls);
+    expect(document.querySelector("[data-testid='recognition-basis-filter']").textContent.includes("Payment date")).toBe(true);
+    await click("[data-testid='recognition-basis-filter']");
+    await waitUntil(() => document.querySelector(".o_baseer_pl_basis_popover"));
+    const items = document.querySelectorAll(".o_baseer_pl_basis_popover .dropdown-item");
+    expect(items.length).toBe(2);
+    await click(items[1]);
+    await waitUntil(() => calls.filter(([method]) => method === "get_report").length === 2);
+    expect(calls.filter(([method]) => method === "get_report")[1][1][0].recognition_basis).toBe("accrual");
+    const drillCalls = [];
+    BaseerProfitLossReport.prototype.openRowDrill.call(
+        { drill: { open: (sel) => drillCalls.push(sel) } },
+        { key: "unpaid_vendor_bills", kind: "reference", drill_kind: "unpaid_vendor_bills" },
+        "current",
+    );
+    expect(drillCalls).toEqual([{ kind: "unpaid_vendor_bills", period_key: "current" }]);
+    expect(dialogs.length).toBe(0);
 });

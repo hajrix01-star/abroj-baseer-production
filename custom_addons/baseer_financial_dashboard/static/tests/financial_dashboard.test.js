@@ -136,6 +136,12 @@ test("isolated financial P&L names materials cost and shows revenue shares", asy
     expect(source.includes("o_baseer_pl_category")).toBe(true);
     expect(source.includes("expense_breakdown")).toBe(true);
     expect(source.includes("is-share")).toBe(true);
+    expect(source.includes("kind: 'expense_category', category_key: category.key, period_key: period.key")).toBe(true);
+    expect(source.includes("kind: 'expense_category', category_key: item.key, period_key: primaryPeriod.key")).toBe(true);
+    expect(source.includes("kind: 'expense_line', category_key: category.key, line_key: line.key, period_key: period.key")).toBe(true);
+    expect(source.includes("kind: 'expense_line', category_key: category.key, line_key: line.key, period_key: primaryPeriod.key")).toBe(true);
+    expect(source.includes("kind: 'row', row_key: card.key, period_key: primaryPeriod.key")).toBe(true);
+    expect(source.includes("kind: 'row', row_key: step.key, period_key: primaryPeriod.key")).toBe(true);
     report.state.report = { periods: [{ key: "current", role: "primary" }, { key: "comparison", role: "comparison" }] };
     expect(report.rowColspan()).toBe(5);
 });

@@ -851,7 +851,8 @@ class BaseerProfitLossReport(models.AbstractModel):
 
     @api.model
     def _expense_analytic_breakdown(self, company, periods, grouped_by_period,
-                                    revenue_totals, adjustments_by_period=None, strict=True):
+                                    revenue_totals, adjustments_by_period=None, strict=True,
+                                    provenance_out=None):
         """Break operating expenses down dynamically by analytic plan and account.
 
         Reads expense AMLs in bounded id-ordered batches with ``_verify_links``,
@@ -897,6 +898,9 @@ class BaseerProfitLossReport(models.AbstractModel):
                             referenced_analytic_ids.update(self._parse_analytic_key(raw_key))
                     period_lines.append((
                         account.id, account.code or '', account.name or '', amount, dist,
+                        line.id if provenance_out is not None else None,
+                        line.date if provenance_out is not None else None,
+                        (line.move_id.name or '') if provenance_out is not None else '',
                     ))
                 last_id = lines[-1].id
                 if len(lines) < self.SECURITY_BATCH:
@@ -907,15 +911,16 @@ class BaseerProfitLossReport(models.AbstractModel):
         plan_by_id = {}
         plan_depth = {}
         if referenced_analytic_ids:
-            AnalyticAccount = self.env['account.analytic.account'].with_context(active_test=False)
+            # Ids come only from already verified, readable expense AMLs.
+            # A P&L reader (account.group_account_readonly) may lack Analytic
+            # Accounting rights, so plan/account names are resolved with sudo.
+            AnalyticAccount = self.env['account.analytic.account'].sudo().with_context(active_test=False)
             analytics = AnalyticAccount.browse(sorted(referenced_analytic_ids)).exists()
             if analytics:
-                analytics.check_access('read')
                 analytic_by_id = {record.id: record for record in analytics}
                 seen_plans = analytics.mapped('plan_id')
                 frontier = seen_plans
                 while frontier:
-                    frontier.check_access('read')
                     parents = frontier.mapped('parent_id') - seen_plans
                     seen_plans |= parents
                     frontier = parents
@@ -958,7 +963,7 @@ class BaseerProfitLossReport(models.AbstractModel):
         for period in periods:
             period_key = period['key']
             allocated_total = Decimal('0')
-            for gl_id, gl_code, gl_name, line_amount, dist in lines_by_period[period_key]:
+            for gl_id, gl_code, gl_name, line_amount, dist, line_id, line_date, move_name in lines_by_period[period_key]:
                 none_target = ('none', no_analytic_label, f'account:{gl_id}', gl_code, gl_name)
                 if not dist:
                     allocations = [(none_target, Decimal('100'))]
@@ -1015,6 +1020,16 @@ class BaseerProfitLossReport(models.AbstractModel):
                         part = self._round_currency(line_amount * pct / denom, currency)
                         line_so_far += part
                     add_allocation(period_key, *target, part)
+                    if provenance_out is not None and part:
+                        provenance_out.append({
+                            'period_key': period_key,
+                            'category_key': target[0],
+                            'line_key': target[2],
+                            'line_id': line_id,
+                            'date': line_date,
+                            'move_name': move_name,
+                            'amount': part,
+                        })
                     allocated_total += part
             expected_expense = sum(
                 (row['raw'] for key in SECTION_GROUPS['expense']
@@ -1090,6 +1105,53 @@ class BaseerProfitLossReport(models.AbstractModel):
             for cat_key, cat_name, raw in current_cats
         ]
         return categories, current_breakdown, period_cat_totals
+
+    @api.model
+    def _expense_breakdown_contributions(self, company, period_key, domain, category_key, line_key=None):
+        """Return (found, meta, contributions) for one expense category or detail line.
+
+        Reuses ``_section_rows`` and ``_expense_analytic_breakdown`` (strict=True)
+        so allocated line contributions match the page totals identically.
+        """
+        adjustments = {}
+        grouped = self._section_rows(domain, adjustments_out=adjustments)
+        provenance = []
+        categories, _breakdown, _totals = self._expense_analytic_breakdown(
+            company,
+            [{'key': period_key, 'domain': domain}],
+            {period_key: grouped},
+            {period_key: Decimal('0')},
+            adjustments_by_period={period_key: adjustments},
+            strict=True,
+            provenance_out=provenance,
+        )
+        cat = next((item for item in categories if item['key'] == category_key), None)
+        if line_key is not None:
+            detail = next((item for item in cat['lines'] if item['key'] == line_key), None) if cat else None
+            found = detail is not None
+            meta = (cat['name'], detail['code'], detail['name']) if found else None
+        else:
+            found = cat is not None
+            meta = (cat['name'], '', '') if found else None
+        by_line = {}
+        for item in provenance:
+            if item['category_key'] != category_key:
+                continue
+            if line_key is not None and item['line_key'] != line_key:
+                continue
+            existing = by_line.get(item['line_id'])
+            if existing is None:
+                by_line[item['line_id']] = {
+                    'line_id': item['line_id'],
+                    'date': item['date'],
+                    'move_name': item['move_name'],
+                    'amount': item['amount'],
+                }
+            else:
+                existing['amount'] += item['amount']
+        contributions = [item for item in by_line.values() if item['amount']]
+        contributions.sort(key=lambda item: (item['date'] or date.min, item['line_id']))
+        return found, meta, contributions
 
     @api.model
     def _reconciliation_payload(self, company, journal_ids, periods, grouped_by_period,

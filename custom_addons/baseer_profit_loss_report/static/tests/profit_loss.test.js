@@ -256,29 +256,73 @@ test("KPI cards hide share when share.available is false", async () => {
     expect(document.querySelectorAll("[data-testid='kpi-share']").length).toBe(0);
 });
 
-test("expense section expands into collapsible analytic categories and waterfall renders expense breakdown", async () => {
+test("expense section expands into collapsible analytic categories and waterfall renders expense breakdown with drilldown buttons", async () => {
     patchWithCleanup(user, { lang: "en_US" });
     const calls = [];
-    await mountReport(calls);
+    const dialogs = await mountReport(calls);
     const breakdownRows = document.querySelectorAll("[data-testid='financial-expense-breakdown'] .o_baseer_financial_expense_breakdown_row");
     expect(breakdownRows.length).toBe(2);
     expect(breakdownRows[0].textContent.includes("Rent")).toBe(true);
     expect(breakdownRows[0].textContent.includes("69.57%")).toBe(true);
+    // Expense breakdown amount drills expense_category for primary period.
+    const breakdownBtn = breakdownRows[0].querySelector(".o_baseer_financial_expense_breakdown_value button.o_baseer_amount_link");
+    expect(breakdownBtn).not.toBe(null);
+    await click(breakdownBtn);
+    await waitUntil(() => dialogs.length === 1);
+    expect(dialogs[0].selector).toEqual({ kind: "expense_category", category_key: "plan:1", period_key: "current" });
+
+    // KPI cards drill row keys; gross_margin does not drill.
+    const incomeKpiBtn = document.querySelector("[data-testid='financial-kpi-income'] .o_baseer_financial_kpi_value button.o_baseer_amount_link");
+    expect(incomeKpiBtn).not.toBe(null);
+    expect(document.querySelector("[data-testid='financial-kpi-gross_margin'] button")).toBe(null);
+    await click(incomeKpiBtn);
+    await waitUntil(() => dialogs.length === 2);
+    expect(dialogs[1].selector).toEqual({ kind: "row", row_key: "income", period_key: "current" });
+
+    // Waterfall step amount drills row key for primary period.
+    const waterfallBtn = document.querySelector(".o_baseer_financial_waterfall_row .o_baseer_financial_waterfall_value button.o_baseer_amount_link");
+    expect(waterfallBtn).not.toBe(null);
+    await click(waterfallBtn);
+    await waitUntil(() => dialogs.length === 3);
+    expect(dialogs[2].selector).toEqual({ kind: "row", row_key: "income", period_key: "current" });
+
     await click('.o_baseer_pl_expense .o_baseer_pl_toggle');
     await waitUntil(() => document.querySelectorAll(".o_baseer_pl_category").length === 2);
     expect(document.querySelectorAll(".o_baseer_pl_category_line").length).toBe(0);
-    // Category amounts are plain text, not drill-down buttons.
-    expect(document.querySelectorAll(".o_baseer_pl_category td button").length).toBe(0);
+    // Category amounts are drill-down buttons (2 periods x 2 categories = 4).
+    const catButtons = document.querySelectorAll(".o_baseer_pl_category td button.o_baseer_amount_link");
+    expect(catButtons.length).toBe(4);
     expect(document.querySelector(".o_baseer_pl_category td.is-share").textContent.trim()).toBe("-69.57%");
+    await click(catButtons[0]);
+    await waitUntil(() => dialogs.length === 4);
+    expect(dialogs[3].selector).toEqual({ kind: "expense_category", category_key: "plan:1", period_key: "current" });
+    await click(catButtons[1]);
+    await waitUntil(() => dialogs.length === 5);
+    expect(dialogs[4].selector).toEqual({ kind: "expense_category", category_key: "plan:1", period_key: "previous_1" });
+
+    // Caret toggle expands category without opening a drill dialog.
     await click('.o_baseer_pl_category[data-category-key="plan:1"] .o_baseer_pl_category_toggle');
     await waitUntil(() => document.querySelectorAll(".o_baseer_pl_category_line").length === 1);
+    expect(dialogs.length).toBe(5);
     expect(document.querySelector('.o_baseer_pl_category_line[data-line-key="analytic:10"] th').textContent.trim()).toBe("Main Branch Rent");
-    expect(document.querySelectorAll(".o_baseer_pl_category_line td button").length).toBe(0);
+    const lineButtons = document.querySelectorAll('.o_baseer_pl_category_line[data-line-key="analytic:10"] td button.o_baseer_amount_link');
+    expect(lineButtons.length).toBe(2);
+    await click(lineButtons[0]);
+    await waitUntil(() => dialogs.length === 6);
+    expect(dialogs[5].selector).toEqual({ kind: "expense_line", category_key: "plan:1", line_key: "analytic:10", period_key: "current" });
+    await click(lineButtons[1]);
+    await waitUntil(() => dialogs.length === 7);
+    expect(dialogs[6].selector).toEqual({ kind: "expense_line", category_key: "plan:1", line_key: "analytic:10", period_key: "previous_1" });
+
     await click('.o_baseer_pl_category[data-category-key="none"] .o_baseer_pl_category_toggle');
     await waitUntil(() => document.querySelectorAll(".o_baseer_pl_category_line").length === 2);
     const noneLineHeader = document.querySelector('.o_baseer_pl_category_line[data-line-key="account:55"] th').textContent.trim();
     expect(noneLineHeader.includes("600100")).toBe(true);
     expect(noneLineHeader.includes("Office Supplies")).toBe(true);
+    // Detail-line name/code is clickable for the primary period.
+    await click('.o_baseer_pl_category_line[data-line-key="account:55"] th button.o_baseer_amount_link');
+    await waitUntil(() => dialogs.length === 8);
+    expect(dialogs[7].selector).toEqual({ kind: "expense_line", category_key: "none", line_key: "account:55", period_key: "current" });
 });
 
 test("reconciliation banner is hidden when reconciled and no scope info bar or notes panel exists", async () => {

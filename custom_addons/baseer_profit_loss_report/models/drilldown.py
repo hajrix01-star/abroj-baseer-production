@@ -1,5 +1,6 @@
 """Read-only signed summary composition and allocation provenance."""
 from decimal import Decimal
+import re
 from odoo import _, fields, models
 from odoo.exceptions import AccessError, ValidationError
 from odoo.fields import Domain
@@ -16,6 +17,8 @@ FORMULAS = {
     'net_other_income': [('other_income', 1), ('other_expense', -1)],
     'net_income': [('net_operating_income', 1), ('net_other_income', 1)],
 }
+_PLAN_KEY_RE = re.compile(r'plan:[1-9][0-9]{0,18}')
+_LINE_KEY_RE = re.compile(r'(?:analytic|account):[1-9][0-9]{0,18}')
 
 
 class ProfitLossDrill(models.AbstractModel):
@@ -27,19 +30,32 @@ class ProfitLossDrill(models.AbstractModel):
             'period_direction', 'comparison_mode', 'comparison_count', 'comparison_order',
             'comparison_date_from', 'comparison_date_to', 'tax_inclusive'})
         kind = selector.get('kind') if type(selector) is dict else None
-        keys = {'row': {'kind', 'row_key', 'period_key'}, 'account': {'kind', 'account_id', 'period_key'},
-                'channel': {'kind', 'account_id', 'channel_key', 'period_key'}}
+        keys = {
+            'row': {'kind', 'row_key', 'period_key'},
+            'account': {'kind', 'account_id', 'period_key'},
+            'channel': {'kind', 'account_id', 'channel_key', 'period_key'},
+            'expense_category': {'kind', 'category_key', 'period_key'},
+            'expense_line': {'kind', 'category_key', 'line_key', 'period_key'},
+        }
         if type(kind) is not str or kind not in keys:
             raise ValidationError(_('Select a valid report detail.'))
         exact_selector(selector, keys[kind])
         if kind == 'row' and (type(selector['row_key']) is not str or selector['row_key'] not in LABELS):
             raise ValidationError(_('Select a valid report row.'))
-        if kind != 'row':
+        if kind in ('account', 'channel'):
             positive_id(selector['account_id'])
         if kind == 'channel' and (type(selector['channel_key']) is not str or len(selector['channel_key']) > 80):
             raise ValidationError(_('Select a valid payment channel.'))
+        if kind in ('expense_category', 'expense_line'):
+            category_key = selector['category_key']
+            if type(category_key) is not str or (category_key != 'none' and not _PLAN_KEY_RE.fullmatch(category_key)):
+                raise ValidationError(_('Select a valid report detail.'))
+        if kind == 'expense_line':
+            line_key = selector['line_key']
+            if type(line_key) is not str or not _LINE_KEY_RE.fullmatch(line_key):
+                raise ValidationError(_('Select a valid report detail.'))
         company, _start, _end, _journals, domain = self._filters(filters, selector['period_key'])
-        if kind != 'row':
+        if kind in ('account', 'channel'):
             account = self.env['account.account'].with_context(active_test=False).browse(selector['account_id'])
             if not account.exists():
                 raise AccessError(_('The account is not available.'))
@@ -47,6 +63,8 @@ class ProfitLossDrill(models.AbstractModel):
             if company not in account.company_ids or (kind == 'channel' and account.account_type not in ('income', 'income_other')):
                 raise AccessError(_('The account is not available in this report.'))
             domain &= Domain('account_id', '=', account.id)
+        elif kind in ('expense_category', 'expense_line'):
+            domain &= Domain('account_id.account_type', 'in', list(SECTION_GROUPS['expense']))
         aml = self.env['account.move.line'].with_context(active_test=False)
         if aml.search_count(domain, limit=5001) > 5000:
             raise ValidationError(_('The complete detail is too large. Select a shorter period.'))
@@ -84,6 +102,53 @@ class ProfitLossDrill(models.AbstractModel):
                         account = item['account']
                         rows.append({'key': account.id, 'cells': {'label': account.display_name, 'amount': fmt(item['raw'])},
                             'drill': {'kind': 'account', 'account_id': account.id, 'period_key': period_key}})
+        elif kind in ('expense_category', 'expense_line'):
+            category_key = selector['category_key']
+            line_key = selector['line_key'] if kind == 'expense_line' else None
+            found, meta, contributions = self._expense_breakdown_contributions(
+                company, period_key, domain, category_key, line_key=line_key,
+            )
+            if not found:
+                # A category or detail line present in another comparison period can be zero here.
+                _company, _journals, periods, _pc, _cc = self._scope(filters)
+                expense_type_domain = Domain('account_id.account_type', 'in', list(SECTION_GROUPS['expense']))
+                aml = self.env['account.move.line'].with_context(active_test=False)
+                for period in periods:
+                    if period['key'] == period_key:
+                        continue
+                    other_domain = period['domain'] & expense_type_domain
+                    if aml.search_count(other_domain, limit=5001) > 5000:
+                        raise ValidationError(_('The complete detail is too large. Select a shorter period.'))
+                    other_found, other_meta, _other_contribs = self._expense_breakdown_contributions(
+                        company, period['key'], other_domain, category_key, line_key=line_key,
+                    )
+                    if other_found:
+                        found, meta = True, other_meta
+                        break
+                if not found:
+                    raise AccessError(
+                        _('The expense detail is not in this report.')
+                        if line_key is not None else
+                        _('The expense category is not in this report.')
+                    )
+            cat_name, line_code, line_name = meta
+            if line_key is not None:
+                line_label = f'{line_code} {line_name}'.strip()
+                title = f'{cat_name} · {line_label}' if line_label else cat_name
+            else:
+                title = cat_name
+            total = sum((item['amount'] for item in contributions), Decimal('0'))
+            value = fmt(total)
+            basis = (
+                'توزيع المصروفات التشغيلية على التصنيف التحليلي بنفس قواعد التقرير شاملة الضريبة؛ يعرض كل بند حصته الموزّعة من القيد.' if ar else
+                'Operating expenses allocated to this analytic category using the report VAT-inclusive rules; each row shows the allocated share.'
+            )
+            for item in contributions:
+                rows.append({
+                    'key': item['line_id'],
+                    'cells': {'label': f"{item['date']} · {item['move_name']}", 'amount': fmt(item['amount'])},
+                    'source': {'kind': 'source', 'parent': dict(selector), 'line_id': item['line_id']},
+                })
         else:
             account = self.env['account.account'].browse(selector['account_id'])
             title = account.display_name

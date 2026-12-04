@@ -14,7 +14,7 @@ class ProfitLossExport(models.AbstractModel):
     _inherit = 'baseer.profit.loss.report'
 
     def _get_export_document(self, filters):
-        self = self.with_context(_baseer_pl_inclusive=self._tax_inclusive(filters))
+        self = self.with_context(_baseer_pl_inclusive=self._tax_inclusive_display(filters))
         require_active_filters(self.env, filters, {
             'company_id', 'period', 'comparison', 'journal_ids', 'date_from', 'date_to',
             'period_mode', 'anchor_date', 'period_direction', 'comparison_mode', 'comparison_count',
@@ -147,24 +147,8 @@ class ProfitLossExport(models.AbstractModel):
             company, journal_ids, periods, grouped, totals,
             adjustments_by_period, expense_cat_totals,
         )
-        notes = [
-            'قيود مرحلة فقط' if arabic else 'Posted entries only',
-            'الأرقام شاملة الضريبة' if arabic else 'Figures include VAT',
-        ]
-        if reconciliation['ok']:
-            total_lines = sum(item['ledger_line_count'] for item in reconciliation['periods'])
-            notes.append(
-                f'تمت مطابقة الأرقام مع جميع قيود الفترة ({total_lines} قيد).'
-                if arabic else
-                f'Figures reconciled with all period entries ({total_lines} entries).'
-            )
-            unposted = sum(item.get('unposted_line_count', 0) for item in reconciliation['periods'])
-            if unposted:
-                notes.append(
-                    f'{unposted} قيد مسودة غير مرحّل لم يُحتسب في التقرير.' if arabic else
-                    f'{unposted} draft entries are not posted and are excluded from the report.'
-                )
-        else:
+        notes = ['الأرقام شاملة الضريبة' if arabic else 'Figures include VAT']
+        if not reconciliation['ok']:
             mismatches = [item for item in reconciliation['periods'] if not item['ok']]
             for item in mismatches or reconciliation['periods']:
                 notes.append(

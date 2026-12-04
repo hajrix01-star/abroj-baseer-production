@@ -361,7 +361,7 @@ class TestProfitLoss(TransactionCase):
         }
         for inclusive in (False, True):
             filters = {**comparison, 'tax_inclusive': inclusive}
-            report = self.report.with_context(_baseer_pl_inclusive=True)
+            report = self.report.with_context(_baseer_pl_inclusive=inclusive)
             company, _journals, periods, _controls, _comparison = report._scope(filters)
             self.assertEqual(len(periods), 2)
             groups = {period['key']: report._section_rows(period['domain']) for period in periods}
@@ -543,16 +543,15 @@ class TestProfitLoss(TransactionCase):
             ],
         })
         move.action_post()
-        # The report is always VAT-inclusive even when filters pass tax_inclusive=False.
         filters = {**self.filters, 'tax_inclusive': False}
         account = next(row for row in self.report.get_accounts(filters, 'income')['accounts']
                        if row['id'] == self.accounts['income'].id)
         channels = {row['key']: row for row in account['channels']}
-        self.assertEqual(channels['payment_%s' % methods[0].id]['amounts']['current']['amount'], '15.00')
-        self.assertEqual(channels['payment_%s' % methods[1].id]['amounts']['current']['amount'], '100.00')
-        self.assertEqual(account['amounts']['current']['amount'], '115.00')
+        self.assertEqual(channels['estimated_payment_%s' % methods[0].id]['amounts']['current']['amount'], '13.04')
+        self.assertEqual(channels['estimated_payment_%s' % methods[1].id]['amounts']['current']['amount'], '86.96')
+        self.assertEqual(account['amounts']['current']['amount'], '100.00')
         self.assertEqual(sum(Decimal(row['amounts']['current']['amount'].replace(',', ''))
-                             for row in channels.values()), Decimal('115.00'))
+                             for row in channels.values()), Decimal('100.00'))
         gross = next(row for row in self.report.get_accounts({**filters, 'tax_inclusive': True}, 'income')['accounts']
                      if row['id'] == self.accounts['income'].id)
         self.assertEqual(gross['amounts']['current']['amount'], '115.00')
@@ -563,11 +562,19 @@ class TestProfitLoss(TransactionCase):
         separate = next(row for row in self.report.get_accounts(filters, 'income')['accounts']
                         if row['id'] == self.accounts['income'].id)
         separate_channels = {row['key']: row for row in separate['channels']}
-        self.assertEqual(separate_channels['payment_%s' % methods[0].id]
-                         ['amounts']['current']['amount'], '30.00')
-        self.assertEqual(separate_channels['payment_%s' % methods[1].id]
-                         ['amounts']['current']['amount'], '200.00')
-        self.assertEqual(separate['amounts']['current']['amount'], '230.00')
+        self.assertEqual(separate_channels['estimated_payment_%s' % methods[0].id]
+                         ['amounts']['current']['amount'], '26.08')
+        self.assertEqual(separate_channels['estimated_payment_%s' % methods[1].id]
+                         ['amounts']['current']['amount'], '173.92')
+        # An untagged competitor for the same company, source and day may be
+        # the same event imported twice. Neither estimate may claim certainty.
+        duplicate = move.copy({'date': move.date, 'ref': 'NOORIX-SALES SHAMI 2041-05-10'})
+        duplicate.action_post()
+        ambiguous = next(row for row in self.report.get_accounts(filters, 'income')['accounts']
+                         if row['id'] == self.accounts['income'].id)
+        self.assertFalse(any(row['key'].startswith('estimated_payment_')
+                             for row in ambiguous['channels']))
+        self.assertEqual(ambiguous['amounts']['current']['amount'], '300.00')
 
     def test_explicit_noorix_mapping_groups_with_native_pos_and_keeps_sources(self):
         if 'baseer.noorix.sales.evidence' not in self.env or 'pos.order' not in self.env:
@@ -613,10 +620,21 @@ class TestProfitLoss(TransactionCase):
         self.assertEqual(len(channel_rows), 1)
         self.assertEqual(channel_rows[0]['cells']['current'], Decimal('120.00'))
         exclusive = {**filters, 'tax_inclusive': False}
-        account_from_false = next(row for row in self.report.get_accounts(exclusive, 'income')['accounts']
+        estimated_key = 'estimated_payment_' + str(method.id)
+        account_net = next(row for row in self.report.get_accounts(exclusive, 'income')['accounts']
+                           if row['id'] == self.income.id)
+        channels_net = {row['key']: row for row in account_net['channels']}
+        self.assertEqual(channels_net[channel_key]['amounts']['current']['amount'], '100.00')
+        self.assertEqual(channels_net[estimated_key]['amounts']['current']['amount'], '20.00')
+        self.assertIn('estimate', channels_net[estimated_key]['name'].lower())
+        from unittest.mock import patch
+        with patch.object(type(self.report), '_verified_noorix_gross_channels', side_effect=AccessError('hidden')):
+            hidden_account = next(row for row in self.report.get_accounts(exclusive, 'income')['accounts']
                                   if row['id'] == self.income.id)
-        self.assertEqual([(row['key'], row['amounts']['current']['amount']) for row in account_from_false['channels']],
-                         [(channel_key, '120.00')])
+            hidden = {row['key']: row['amounts']['current']['amount'] for row in hidden_account['channels']}
+            self.assertNotIn(estimated_key, hidden)
+            self.assertEqual(hidden['unallocated'], '20.00')
+            self.assertEqual(hidden[channel_key], '100.00')
         # This synthetic fixture links the already posted move directly; close
         # its test session before archiving, as the native method guard requires.
         orders.session_id.write({'state': 'closed'})
@@ -741,8 +759,12 @@ class TestProfitLoss(TransactionCase):
             user_report = self.report.with_user(reader).with_context(allowed_company_ids=self.company.ids)
             with self.assertRaises(AccessError):
                 user_report.get_accounts(self.filters, 'income')
-            with self.assertRaises(AccessError):
-                user_report.get_accounts({**self.filters, 'tax_inclusive': False}, 'income')
+            net_account = next(item for item in user_report.get_accounts(
+                {**self.filters, 'tax_inclusive': False}, 'income')['accounts']
+                if item['id'] == self.accounts['income'].id)
+            net_channels = {item['key']: item['amounts']['current']['amount'] for item in net_account['channels']}
+            self.assertEqual(net_account['amounts']['current']['amount'], '50.00')
+            self.assertEqual(net_channels, {'unallocated': '50.00'})
         finally:
             rule.unlink()
         method.active = False
@@ -1305,7 +1327,7 @@ class TestProfitLoss(TransactionCase):
         self._entry('expense_depreciation', '5')
         for inclusive in (False, True):
             filters = {**self.filters, 'tax_inclusive': inclusive}
-            report = self.report.with_context(_baseer_pl_inclusive=True)
+            report = self.report.with_context(_baseer_pl_inclusive=inclusive)
             company, _journals, periods, _control, _comparison = report._scope(filters)
             full_groups = {p['key']: report._section_rows(p['domain']) for p in periods}
             expected = report._account_section(company, periods, full_groups, 'expense', page=1)

@@ -116,7 +116,9 @@ test("isolated financial P&L is always VAT inclusive, has no toggle and says so"
     expect(source.includes("toggleTaxBasis")).toBe(false);
     expect(source.includes("o_baseer_pl_tax_toggle")).toBe(false);
     expect(source.includes('data-testid="reconciliation-warning"')).toBe(true);
-    expect(source.includes('data-testid="reconciliation-ok"')).toBe(true);
+    expect(source.includes('data-testid="reconciliation-ok"')).toBe(false);
+    expect(source.includes('data-testid="financial-notes"')).toBe(false);
+    expect(source.includes("o_baseer_report_notice")).toBe(false);
     expect(/\bString\(|\bNumber\(/.test(source)).toBe(false);
     const report = isolatedReport("ar");
     expect(report.labels.taxInclusiveNote).toBe("الأرقام شاملة الضريبة");
@@ -138,17 +140,11 @@ test("isolated financial P&L names materials cost and shows revenue shares", asy
     expect(report.rowColspan()).toBe(5);
 });
 
-test("isolated financial P&L reconciliation text reports ok, entries, drafts and mismatches", () => {
+test("isolated financial P&L warning is empty when reconciled and names the difference on mismatch", () => {
     const report = isolatedReport("ar");
-    report.state.report = {
-        periods: [{ key: "current", role: "primary" }],
-        reconciliation: { ok: true, periods: [{ key: "current", difference: "0.00", ledger_line_count: 12, unposted_line_count: 3, ok: true }] },
-    };
-    expect(report.reconciliationOkText.includes("12")).toBe(true);
-    expect(report.reconciliationOkText.includes("3")).toBe(true);
+    report.state.report = { periods: [{ key: "current", role: "primary" }], reconciliation: { ok: true, periods: [] } };
     expect(report.reconciliationWarningLines.length).toBe(0);
     report.state.report.reconciliation = { ok: false, periods: [{ key: "current", label: "Oct 2026", difference: "5.00", ledger_line_count: 12, ok: false }] };
-    expect(report.reconciliationOkText).toBe("");
     expect(report.reconciliationWarningLines[0].includes("5.00")).toBe(true);
     expect(report.reconciliationWarningLines[0].startsWith("تنبيه: مجموع التقرير لا يطابق مجموع قيود الفترة")).toBe(true);
 });

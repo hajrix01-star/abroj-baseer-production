@@ -180,10 +180,10 @@ class TestVatInclusiveAnalytic(TransactionCase):
         self.assertEqual(cards['expense']['value']['amount'], '69.00')
         self.assertEqual(cards['net_income']['value']['amount'], '46.00')
 
-        acc_false = self.report.get_accounts({**self.filters, 'tax_inclusive': False}, 'income')
-        self.assertEqual(acc_false['total_amount'], '115.00')
-        lines_false = self.report.get_lines({**self.filters, 'tax_inclusive': False}, self.accounts['income'].id)
-        self.assertEqual(lines_false['total_amount'], '115.00')
+        acc_default = self.report.get_accounts(self.filters, 'income')
+        self.assertEqual(acc_default['total_amount'], '115.00')
+        lines_default = self.report.get_lines(self.filters, self.accounts['income'].id)
+        self.assertEqual(lines_default['total_amount'], '115.00')
 
     def test_analytic_expense_categories_dynamic_hierarchy_splits_and_none(self):
         Plan = self.env['account.analytic.plan']
@@ -414,7 +414,9 @@ class TestVatInclusiveAnalytic(TransactionCase):
         self.assertEqual(doc['title'], 'الربح والخسارة — شامل الضريبة')
         self.assertTrue(any(col['type'] == 'percent' for col in doc['columns']))
         self.assertTrue(any('الأرقام شاملة الضريبة' in note for note in doc['notes']))
-        self.assertTrue(any('مطابقة' in note for note in doc['notes']))
+        # Only the VAT note on a clean report: no scope/ok notes.
+        self.assertEqual(len(doc['notes']), 1)
+        self.assertFalse(any('قيود مرحلة' in note or 'مطابقة' in note for note in doc['notes']))
 
         # Expense rows rendered as category (indent 1) + analytic line (indent 2), no GL account rows
         cat_row = next(r for r in doc['rows'] if r['cells']['label'] == 'الإيجارات')

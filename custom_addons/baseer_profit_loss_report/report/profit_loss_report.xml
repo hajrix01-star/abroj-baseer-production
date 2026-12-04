@@ -80,7 +80,6 @@
                     </t>
                     <div t-else="" t-esc="'تنبيه: مجموع التقرير لا يطابق مجموع قيود الفترة' if arabic else 'Warning: report total does not match period ledger entries'"/>
                 </div>
-                <div class="notice" t-esc="'قيود مرحلة حسب التاريخ المحاسبي؛ التقرير يعاد حسابه عند الطباعة وليس لقطة تاريخية مجمدة.' if arabic else 'Posted entries by accounting date; recalculated at print time, not a frozen historical snapshot.'"/>
                 <table>
                     <thead>
                         <tr>

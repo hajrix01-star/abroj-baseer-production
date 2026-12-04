@@ -281,11 +281,13 @@ test("expense section expands into collapsible analytic categories and waterfall
     expect(noneLineHeader.includes("Office Supplies")).toBe(true);
 });
 
-test("reconciliation banner warns on mismatch and shows muted status when reconciled", async () => {
+test("reconciliation banner is hidden when reconciled and no scope info bar or notes panel exists", async () => {
     patchWithCleanup(user, { lang: "ar_001" });
     await mountReport([]);
     expect(document.querySelector("[data-testid='reconciliation-warning']")).toBe(null);
-    expect(document.querySelector("[data-testid='reconciliation-ok']").textContent.trim()).toBe("تمت مطابقة الأرقام مع جميع قيود الفترة (14 قيد)");
+    expect(document.querySelector("[data-testid='reconciliation-ok']")).toBe(null);
+    expect(document.querySelector(".o_baseer_report_notice")).toBe(null);
+    expect(document.querySelector("[data-testid='financial-notes']")).toBe(null);
 });
 
 test("reconciliation warning alert is shown when reconciliation.ok is false", async () => {
@@ -332,7 +334,7 @@ test("amount styling receives only server-formatted values", () => {
 test("financial dashboard retains the approved information order and server display values", async () => {
     await mountReport([]);
     expect([...document.querySelectorAll("[data-testid]")].map((node) => node.dataset.testid).filter((value) => value === "financial-filters" || value === "financial-kpis" || value === "financial-waterfall" || value === "financial-statement" || value === "financial-revenue-accounts" || value === "financial-notes")).toEqual([
-        "financial-filters", "financial-kpis", "financial-waterfall", "financial-statement", "financial-revenue-accounts", "financial-notes",
+        "financial-filters", "financial-kpis", "financial-waterfall", "financial-statement", "financial-revenue-accounts",
     ]);
     expect([...document.querySelectorAll("[data-testid^='financial-kpi-']")].map((node) => node.dataset.testid)).toEqual([
         "financial-kpi-income", "financial-kpi-cost_of_sales", "financial-kpi-gross_profit",
@@ -344,7 +346,7 @@ test("financial dashboard retains the approved information order and server disp
     ]);
     expect(document.querySelector("[data-testid='financial-statement']")).not.toBe(null);
     expect(document.querySelector("[data-testid='financial-revenue-accounts']")).not.toBe(null);
-    expect(document.querySelector("[data-testid='financial-notes']")).not.toBe(null);
+    expect(document.querySelector("[data-testid='financial-notes']")).toBe(null);
 });
 
 test("an unavailable server margin is never relabelled as a zero value", () => {

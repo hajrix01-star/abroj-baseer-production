@@ -33,7 +33,6 @@
                     </details>
                 </div>
             </header>
-            <div class="o_baseer_report_notice" role="note" t-esc="labels.posted"/>
             <div t-if="state.error" class="alert alert-danger o_baseer_reports_hub_alert" role="alert" t-esc="state.error"/>
             <div t-if="state.loading" class="o_baseer_reports_hub_status" role="status" t-esc="labels.loading"/>
             <div t-if="state.report" class="o_baseer_report_canvas o_baseer_financial_dashboard">
@@ -51,7 +50,6 @@
                     <div t-if="reconciliation &amp;&amp; reconciliation.ok === false" class="alert alert-danger o_baseer_pl_reconciliation_warning" role="alert" data-testid="reconciliation-warning">
                         <div t-foreach="reconciliationWarningLines" t-as="line" t-key="line_index" t-esc="line"/>
                     </div>
-                    <p t-elif="reconciliation &amp;&amp; reconciliation.ok === true" class="o_baseer_pl_reconciliation_ok" data-testid="reconciliation-ok" t-esc="reconciliationOkText"/>
 
                     <section class="o_baseer_financial_kpis" data-testid="financial-kpis" t-att-aria-label="labels.keyIndicators">
                         <article t-foreach="dashboard.cards" t-as="card" t-key="card.key" t-att-data-testid="'financial-kpi-' + card.key" t-att-class="'o_baseer_financial_kpi is-' + card.key + (card.value.negative ? ' is-negative' : '')">
@@ -176,11 +174,6 @@
                                 </button>
                             </div>
                             <p t-else="" class="o_baseer_financial_empty" t-esc="labels.noRevenueAccounts"/>
-                        </section>
-
-                        <section class="o_baseer_financial_panel o_baseer_financial_notes" data-testid="financial-notes" t-att-aria-label="labels.financialNotesTitle">
-                            <header><div><h2 t-esc="labels.financialNotesTitle"/><p t-esc="labels.financialNotesCaption"/></div><i class="fa fa-shield" aria-hidden="true"/></header>
-                            <ul><li t-foreach="dashboard.notes" t-as="note" t-key="note"><i class="fa fa-check-circle" aria-hidden="true"/> <span t-esc="noteLabel(note)"/></li></ul>
                         </section>
                     </div>
                 </section>

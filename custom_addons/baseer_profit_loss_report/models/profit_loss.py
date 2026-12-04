@@ -93,6 +93,15 @@ class BaseerProfitLossReport(models.AbstractModel):
     def _tax_inclusive(self, filters):
         if not isinstance(filters, dict) or type(filters.get('tax_inclusive', True)) is not bool:
             raise ValidationError(_('Select a valid tax display option.'))
+        return filters.get('tax_inclusive', True)
+
+    @api.model
+    def _tax_inclusive_display(self, filters):
+        """The user-facing report (page, dashboard, exports, drill-down) is ALWAYS
+        VAT-inclusive; a legacy tax_inclusive flag is validated but never honoured.
+        The explicit flag stays honoured only by the source-evidence helpers
+        (get_accounts / get_lines) used by the operations/dashboard2 reports."""
+        self._tax_inclusive(filters)
         return True
 
     @api.model
@@ -1324,7 +1333,7 @@ class BaseerProfitLossReport(models.AbstractModel):
 
     @api.model
     def get_report(self, filters):
-        self = self.with_context(_baseer_pl_inclusive=self._tax_inclusive(filters))
+        self = self.with_context(_baseer_pl_inclusive=self._tax_inclusive_display(filters))
         company, journal_ids, periods, period_control, comparison_control = self._scope(filters)
         return self._build_report_payload(
             company, journal_ids, periods, period_control, comparison_control,

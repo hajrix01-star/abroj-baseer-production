@@ -66,11 +66,11 @@ class TestProfitLossDrill(TransactionCase):
             self.assertEqual(tax.call_count, 1)
         self.assertEqual(detail['value'], '138.00')
         self.assertEqual(detail['rows'][0]['cells']['amount'], '138.00')
-        with patch.object(type(report), '_inclusive_adjustments') as tax:
+        with patch.object(type(report), '_inclusive_adjustments', return_value={line: Decimal('18')}) as tax:
             detail = report._get_drilldown({**self.filters, 'tax_inclusive': False}, selector)
-            self.assertEqual(tax.call_count, 0)
-        self.assertEqual(detail['value'], '120.00')
-        self.assertEqual(detail['rows'][0]['cells']['amount'], '120.00')
+            self.assertEqual(tax.call_count, 1)
+        self.assertEqual(detail['value'], '138.00')
+        self.assertEqual(detail['rows'][0]['cells']['amount'], '138.00')
 
     def test_invalid_selectors_company_period_and_zero(self):
         selector = {'kind': 'row', 'row_key': 'net_income', 'period_key': 'current'}

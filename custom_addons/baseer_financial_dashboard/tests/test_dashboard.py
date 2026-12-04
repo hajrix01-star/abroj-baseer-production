@@ -257,3 +257,124 @@ class TestFinancialDashboard(TransactionCase):
         negative_bridge = {step['key']: step['amount']['amount'] for step in negative['dashboard']['waterfall']}
         self.assertEqual(negative_bridge['income'], '-25.00')
         self.assertEqual(negative_bridge['net_income'], '-25.00')
+
+    def test_dashboard_report_is_always_vat_inclusive_with_shares_reconciliation_and_breakdown(self):
+        company = self.env.company
+        Account = self.env['account.account'].with_company(company)
+        income = Account.create({
+            'code': '959051', 'name': 'Dashboard VAT income', 'account_type': 'income',
+            'company_ids': [Command.set(company.ids)],
+        })
+        expense = Account.create({
+            'code': '959052', 'name': 'Dashboard VAT expense', 'account_type': 'expense',
+            'company_ids': [Command.set(company.ids)],
+        })
+        receivable = Account.create({
+            'code': '959053', 'name': 'Dashboard VAT receivable', 'account_type': 'asset_receivable',
+            'reconcile': True, 'company_ids': [Command.set(company.ids)],
+        })
+        payable = Account.create({
+            'code': '959054', 'name': 'Dashboard VAT payable', 'account_type': 'liability_payable',
+            'reconcile': True, 'company_ids': [Command.set(company.ids)],
+        })
+        vat_out = Account.create({
+            'code': '959055', 'name': 'Dashboard output VAT', 'account_type': 'liability_current',
+            'company_ids': [Command.set(company.ids)],
+        })
+        vat_in = Account.create({
+            'code': '959056', 'name': 'Dashboard input VAT', 'account_type': 'asset_current',
+            'company_ids': [Command.set(company.ids)],
+        })
+        partner = self.env['res.partner'].with_company(company).create({
+            'name': 'Dashboard VAT partner',
+            'property_account_receivable_id': receivable.id,
+            'property_account_payable_id': payable.id,
+        })
+        sale_journal = self.env['account.journal'].with_company(company).create({
+            'name': 'Dashboard VAT Sale', 'code': 'DVS', 'type': 'sale', 'company_id': company.id,
+        })
+        purchase_journal = self.env['account.journal'].with_company(company).create({
+            'name': 'Dashboard VAT Purchase', 'code': 'DVP', 'type': 'purchase', 'company_id': company.id,
+        })
+        sale_tax = self.env['account.tax'].with_company(company).create({
+            'name': 'Dashboard Sale 15%', 'amount': 15, 'amount_type': 'percent',
+            'type_tax_use': 'sale', 'company_id': company.id,
+        })
+        sale_tax.invoice_repartition_line_ids.filtered(
+            lambda l: l.repartition_type == 'tax',
+        ).write({'account_id': vat_out.id})
+        purchase_tax = self.env['account.tax'].with_company(company).create({
+            'name': 'Dashboard Purchase 15%', 'amount': 15, 'amount_type': 'percent',
+            'type_tax_use': 'purchase', 'company_id': company.id,
+        })
+        purchase_tax.invoice_repartition_line_ids.filtered(
+            lambda l: l.repartition_type == 'tax',
+        ).write({'account_id': vat_in.id})
+        plan = self.env['account.analytic.plan'].create({'name': 'Dashboard Rent Plan'})
+        analytic = self.env['account.analytic.account'].with_company(company).create({
+            'name': 'Dashboard Main Branch Rent', 'plan_id': plan.id, 'company_id': company.id,
+        })
+        inv = self.env['account.move'].with_company(company).create({
+            'move_type': 'out_invoice', 'partner_id': partner.id, 'journal_id': sale_journal.id,
+            'invoice_date': '2048-06-10',
+            'invoice_line_ids': [Command.create({
+                'name': 'Sale', 'quantity': 1, 'price_unit': 200,
+                'account_id': income.id, 'tax_ids': [Command.set(sale_tax.ids)],
+            })],
+        })
+        inv.action_post()
+        bill = self.env['account.move'].with_company(company).create({
+            'move_type': 'in_invoice', 'partner_id': partner.id, 'journal_id': purchase_journal.id,
+            'invoice_date': '2048-06-12',
+            'invoice_line_ids': [Command.create({
+                'name': 'Rent', 'quantity': 1, 'price_unit': 100,
+                'account_id': expense.id, 'tax_ids': [Command.set(purchase_tax.ids)],
+                'analytic_distribution': {str(analytic.id): 100},
+            })],
+        })
+        bill.action_post()
+
+        filters = {'company_id': company.id, 'date_from': '2048-06-01', 'date_to': '2048-06-30', 'journal_ids': []}
+        pl_report = self.env['baseer.profit.loss.report'].get_report(filters)
+        dash_report = self.env['baseer.financial.dashboard.report'].get_dashboard_report(filters)
+        dash_false = self.env['baseer.financial.dashboard.report'].get_dashboard_report(
+            {**filters, 'tax_inclusive': False},
+        )
+        self.assertEqual(dash_report, pl_report)
+        self.assertEqual(dash_false, pl_report)
+
+        rows = {row['key']: row for row in dash_report['rows']}
+        self.assertEqual(rows['income']['amounts']['current']['amount'], '230.00')
+        self.assertEqual(rows['expense']['amounts']['current']['amount'], '115.00')
+        self.assertEqual(rows['expense']['shares']['current']['display'], '50.00%')
+        self.assertEqual(rows['expense']['shares']['current']['ratio'], '0.5000')
+        self.assertEqual(rows['net_income']['amounts']['current']['amount'], '115.00')
+        self.assertEqual(rows['net_income']['shares']['current']['display'], '50.00%')
+
+        cards = {card['key']: card for card in dash_report['dashboard']['cards']}
+        self.assertEqual(cards['income']['value']['amount'], '230.00')
+        self.assertNotIn('share', cards['income'])
+        self.assertEqual(cards['expense']['value']['amount'], '115.00')
+        self.assertEqual(cards['expense']['share']['display'], '50.00%')
+        self.assertEqual(cards['net_income']['share']['display'], '50.00%')
+
+        waterfall = {step['key']: step for step in dash_report['dashboard']['waterfall']}
+        self.assertEqual(waterfall['expense']['share']['display'], '-50.00%')
+        self.assertEqual(waterfall['net_income']['share']['display'], '50.00%')
+
+        breakdown = dash_report['dashboard']['expense_breakdown']
+        self.assertEqual(len(breakdown), 1)
+        self.assertEqual(breakdown[0]['key'], f'plan:{plan.id}')
+        self.assertEqual(breakdown[0]['amount']['amount'], '115.00')
+        self.assertEqual(breakdown[0]['share']['display'], '50.00%')
+        self.assertEqual(breakdown[0]['visual_width'], 100)
+
+        self.assertTrue(dash_report['reconciliation']['ok'])
+        self.assertEqual(dash_report['reconciliation']['periods'][0]['difference'], '0.00')
+        self.assertEqual(dash_report['reconciliation']['periods'][0]['report_net'], '115.00')
+
+        accounts = self.env['baseer.financial.dashboard.report'].get_accounts(filters, 'expense')
+        self.assertEqual(accounts['total_amount'], '115.00')
+        self.assertEqual(accounts['total_shares']['current']['display'], '50.00%')
+        self.assertEqual(len(accounts['categories']), 1)
+        self.assertEqual(accounts['categories'][0]['key'], f'plan:{plan.id}')

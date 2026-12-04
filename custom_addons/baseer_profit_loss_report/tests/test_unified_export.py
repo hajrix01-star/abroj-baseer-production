@@ -64,8 +64,13 @@ class TestUnifiedExport(TransactionCase):
         self.assertEqual(len(summary), len(source['rows']))
         for actual, expected in zip(summary, source['rows']):
             for period in source['periods']:
-                self.assertEqual(actual['cells'][period['key']], source_money(expected['amounts'][period['key']]['amount']))
+                pk = period['key']
+                self.assertEqual(actual['cells'][pk], source_money(expected['amounts'][pk]['amount']))
+                share = expected['shares'][pk]
+                expected_ratio = Decimal(share['ratio']) if share['available'] else None
+                self.assertEqual(actual['cells'][f'{pk}_share'], expected_ratio)
         expense = next(row for row in doc['rows'] if row['cells']['label'] == f"{self.expense.code} {self.expense.name}")
+        self.assertEqual(expense['indent'], 2)
         self.assertEqual(expense['cells']['current'], Decimal('40.00'))
 
     def test_denied_foreign_and_tampered_filters(self):
@@ -100,22 +105,42 @@ class TestUnifiedExport(TransactionCase):
         result = []
         arabic = (report.env.lang or '').startswith('ar')
 
-        def append(label, amounts, kind='detail', indent=0):
-            result.append({'kind': kind, 'indent': indent, 'cells': {'label': label,
-                **{period['key']: source_money(amounts[period['key']]['amount']) for period in source['periods']}}})
+        def share_val(shares, pk):
+            share = (shares or {}).get(pk)
+            if not share or not share.get('available') or not share.get('ratio'):
+                return None
+            return Decimal(share['ratio'])
+
+        def append(label, amounts, shares=None, kind='detail', indent=0):
+            cells = {'label': label}
+            for period in source['periods']:
+                pk = period['key']
+                cells[pk] = source_money(amounts[pk]['amount'])
+                cells[f'{pk}_share'] = share_val(shares, pk)
+            result.append({'kind': kind, 'indent': indent, 'cells': cells})
 
         for row in source['rows']:
             append(LABELS.get(row['key'], (row['label'], row['label']))[0 if arabic else 1],
-                   row['amounts'], 'total' if row['kind'] == 'result' else row['kind'])
+                   row['amounts'], row.get('shares'),
+                   'total' if row['kind'] == 'result' else row['kind'])
             if not row.get('expandable'):
+                continue
+            if row['section'] == 'expense':
+                detail = report.get_accounts(filters, row['section'], 1)
+                for category in detail.get('categories', []):
+                    append(category['name'], category['amounts'], category.get('shares'), indent=1)
+                    for line in category.get('lines', []):
+                        append(f"{line['code']} {line['name']}".strip(),
+                               line['amounts'], line.get('shares'), indent=2)
                 continue
             page, count = 1, 0
             while True:
                 detail = report.get_accounts(filters, row['section'], page)
                 for account in detail['accounts']:
-                    append(f"{account['code']} {account['name']}".strip(), account['amounts'], indent=1)
+                    append(f"{account['code']} {account['name']}".strip(),
+                           account['amounts'], account.get('shares'), indent=1)
                     for channel in account['channels']:
-                        append(channel['name'], channel['amounts'], indent=2)
+                        append(channel['name'], channel['amounts'], channel.get('shares'), indent=2)
                 count += len(detail['accounts'])
                 if count == detail['total_count']:
                     break
@@ -150,8 +175,9 @@ class TestUnifiedExport(TransactionCase):
                      patch.object(type(report), '_revenue_channels', wraps=localized._revenue_channels) as channels:
                     actual = localized._get_export_document(filters)
                 self.assertEqual(actual['rows'], expected)
-                self.assertEqual(groups.call_count, len(actual['columns']) - 1)
-                self.assertEqual(channels.call_count, len(actual['columns']) - 1)
+                period_count = (len(actual['columns']) - 1) // 2
+                self.assertEqual(groups.call_count, period_count)
+                self.assertEqual(channels.call_count, period_count)
                 _logger.info('PL_EXPORT_SYNTHETIC_REUSE lang=%s filtered=%s legacy_s=%.4f legacy_queries=%s '
                              'optimized_s=%.4f optimized_queries=%s; not a QA latency certificate',
                              lang, bool(journals), legacy_seconds, legacy_queries,
@@ -170,9 +196,10 @@ class TestUnifiedExport(TransactionCase):
         self.assertTrue(all(row['cells']['current'] == Decimal('0') for row in doc['rows']))
 
     def test_channel_budget_exact_boundary_and_comparison_union(self):
-        # 9 summary rows + 2 account rows leave exactly 4,989 channel rows.
+        # 9 summary rows + 1 income account row + 1 expense 'none' category row
+        # + 1 expense detail row leave exactly 4,988 channel rows.
         channels = {self.income.id: {f'payment_{index}': ('Synthetic channel', Decimal('0'))
-                                   for index in range(4989)}}
+                                   for index in range(4988)}}
         filters = dict(self.filters, comparison={'kind': 'previous_period', 'count': 1, 'order': 'ascending'})
         with patch.object(type(self.report), '_revenue_channels', return_value=channels):
             self.assertEqual(len(self.report._get_export_document(filters)['rows']), 5000)
@@ -423,7 +450,10 @@ class TestUnifiedExport(TransactionCase):
         filters = dict(self.filters, comparison={'kind': 'previous_periods', 'count': 2, 'order': 'ascending'})
         source = self.report.get_report(filters)
         doc = self.report._get_export_document(filters)
-        self.assertEqual([column['key'] for column in doc['columns'][1:]], [period['key'] for period in source['periods']])
+        money_columns = [column['key'] for column in doc['columns'][1:] if column['type'] == 'money']
+        percent_columns = [column['key'] for column in doc['columns'][1:] if column['type'] == 'percent']
+        self.assertEqual(money_columns, [period['key'] for period in source['periods']])
+        self.assertEqual(percent_columns, [f"{period['key']}_share" for period in source['periods']])
         summary = [row for row in doc['rows'] if row.get('indent', 0) == 0]
         for exported, original in zip(summary, source['rows']):
             for period in source['periods']:
@@ -453,30 +483,29 @@ class TestUnifiedExport(TransactionCase):
     def test_tax_basis_in_bilingual_document_excel_and_pdf(self):
         exports = self.env['baseer.report.export']
         for lang, inclusive, basis, note in (
-            ('en_US', True, 'Tax inclusive', 'not accounting net profit'),
-            ('en_US', False, 'Tax exclusive', None),
-            ('ar_001', True, 'شامل الضريبة', 'ليس صافي الربح المحاسبي'),
-            ('ar_001', False, 'غير شامل الضريبة', None),
+            ('en_US', True, 'Tax inclusive', 'Figures include VAT'),
+            ('en_US', False, 'Tax inclusive', 'Figures include VAT'),
+            ('ar_001', True, 'شامل الضريبة', 'الأرقام شاملة الضريبة'),
+            ('ar_001', False, 'شامل الضريبة', 'الأرقام شاملة الضريبة'),
         ):
             filters = {**self.filters, 'tax_inclusive': inclusive}
             report = self.report.with_context(lang=lang)
             doc = report._get_export_document(filters)
             self.assertIn(basis, doc['title'])
             self.assertIn(basis, dict(doc['metadata']).values())
+            self.assertNotIn('Management view', doc['title'])
+            self.assertNotIn('عرض إداري', doc['title'])
+            self.assertFalse(any('accounting net profit' in item or 'الربح المحاسبي' in item
+                                 for item in doc['notes']))
             html = render_html(doc)
             self.assertIn(basis, html)
-            if note:
-                self.assertTrue(any(note in item for item in doc['notes']))
-                self.assertIn(note, html)
-            else:
-                self.assertFalse(any('accounting net profit' in item or 'الربح المحاسبي' in item
-                                     for item in doc['notes']))
+            self.assertTrue(any(note in item for item in doc['notes']))
+            self.assertIn(note, html)
             payload, _mime, _filename = exports.with_context(lang=lang)._export('profit_loss', filters, 'xlsx')
             sheet = load_workbook(BytesIO(payload)).active
             text = '\n'.join(str(cell.value) for row in sheet for cell in row if cell.value is not None)
             self.assertIn(basis, text)
-            if note:
-                self.assertIn(note, text)
+            self.assertIn(note, text)
             payload, mime, _filename = exports.with_context(lang=lang)._export('profit_loss', filters, 'pdf')
             self.assertEqual(mime, 'application/pdf')
             self.assertTrue(payload.startswith(b'%PDF-'))
@@ -485,9 +514,8 @@ class TestUnifiedExport(TransactionCase):
                 if lang.startswith('ar'):
                     # PDF text extraction visits Arabic words in visual rather
                     # than logical order and may introduce line breaks.
-                    for word in (basis + (' ' + note if note else '')).split():
+                    for word in (basis + ' ' + note).split():
                         self.assertIn(word.strip('؛،.'), pdf_text)
                 else:
                     self.assertIn(basis, pdf_text)
-                    if note:
-                        self.assertIn(note, pdf_text)
+                    self.assertIn(note, pdf_text)

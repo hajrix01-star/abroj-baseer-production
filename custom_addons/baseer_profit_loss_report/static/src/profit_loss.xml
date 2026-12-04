@@ -31,10 +31,6 @@
                             <label t-foreach="state.journals" t-as="journal" t-key="journal.id"><input type="checkbox" t-att-value="journal.id" t-att-checked="state.filters.journal_ids.includes(journal.id)" t-on-change="onJournalChange"/><span t-esc="journal.code + ' · ' + journal.name"/></label>
                         </div>
                     </details>
-                    <button type="button" class="o_baseer_pl_filter_chip o_baseer_pl_tax_toggle" t-on-click="toggleTaxBasis" t-att-aria-pressed="state.filters.tax_inclusive ? 'true' : 'false'">
-                        <span class="o_baseer_pl_tax_switch" aria-hidden="true"/>
-                        <span t-esc="state.filters.tax_inclusive ? labels.taxInclusive : labels.taxExclusive"/>
-                    </button>
                 </div>
             </header>
             <div class="o_baseer_report_notice" role="note" t-esc="labels.posted"/>
@@ -45,18 +41,23 @@
                     <header class="o_baseer_financial_head" data-testid="financial-header">
                         <div>
                             <p class="o_baseer_financial_eyebrow" t-esc="labels.financialPerformance"/>
-                            <h1 class="o_baseer_report_title"><span t-esc="labels.title"/> — <span t-esc="appliedFilters?.tax_inclusive ? labels.taxInclusive : labels.taxExclusive"/><t t-if="appliedFilters?.tax_inclusive"> (<span t-esc="labels.managementView"/>)</t></h1>
-                            <p t-if="appliedFilters?.tax_inclusive" class="o_baseer_pl_tax_note" data-testid="tax-management-note" t-esc="labels.managementTaxNote"/>
+                            <h1 class="o_baseer_report_title" t-esc="labels.title"/>
+                            <p class="o_baseer_pl_tax_note" data-testid="tax-inclusive-note" t-esc="labels.taxInclusiveNote"/>
                             <p class="o_baseer_report_period"><span t-esc="state.report.company.name"/> · <span t-if="primaryPeriod" t-esc="reportPeriodCaption"/></p>
                         </div>
                         <span class="o_baseer_financial_currency"><i class="fa fa-building-o" aria-hidden="true"/> <span t-esc="state.report.company.currency_code"/></span>
                     </header>
                     <p t-if="state.report.is_partial_journals" class="o_baseer_pl_partial" role="status" t-esc="labels.selectedJournals"/>
+                    <div t-if="reconciliation &amp;&amp; reconciliation.ok === false" class="alert alert-danger o_baseer_pl_reconciliation_warning" role="alert" data-testid="reconciliation-warning">
+                        <div t-foreach="reconciliationWarningLines" t-as="line" t-key="line_index" t-esc="line"/>
+                    </div>
+                    <p t-elif="reconciliation &amp;&amp; reconciliation.ok === true" class="o_baseer_pl_reconciliation_ok" data-testid="reconciliation-ok" t-esc="reconciliationOkText"/>
 
                     <section class="o_baseer_financial_kpis" data-testid="financial-kpis" t-att-aria-label="labels.keyIndicators">
                         <article t-foreach="dashboard.cards" t-as="card" t-key="card.key" t-att-data-testid="'financial-kpi-' + card.key" t-att-class="'o_baseer_financial_kpi is-' + card.key + (card.value.negative ? ' is-negative' : '')">
                             <div class="o_baseer_financial_kpi_top"><span t-esc="dashboardLabel(card.key)"/><i t-att-class="'fa ' + dashboardIcon(card.key)" aria-hidden="true"/></div>
                             <strong class="o_baseer_financial_kpi_value" t-esc="dashboardValue(card)"/>
+                            <span t-if="card.share &amp;&amp; card.share.available" class="o_baseer_financial_kpi_share" data-testid="kpi-share"><span class="o_baseer_pl_share_num" t-esc="card.share.display"/> <span t-esc="labels.ofRevenue"/></span>
                             <span t-if="card.change.available" t-att-class="'o_baseer_financial_change is-' + card.change.tone"><i t-att-class="'fa ' + (card.change.direction === 'down' ? 'fa-arrow-down' : (card.change.direction === 'up' ? 'fa-arrow-up' : 'fa-minus'))" aria-hidden="true"/> <span t-esc="card.change.display"/> <span t-esc="labels.vsComparison"/></span>
                             <span t-else="" class="o_baseer_financial_change is-unavailable" t-esc="labels.noComparisonData"/>
                         </article>
@@ -66,11 +67,20 @@
                         <section class="o_baseer_financial_panel o_baseer_financial_waterfall" data-testid="financial-waterfall" t-att-aria-label="labels.waterfallTitle">
                             <header><div><h2 t-esc="labels.waterfallTitle"/><p t-esc="labels.waterfallCaption"/></div><span class="o_baseer_financial_panel_badge" t-esc="labels.postedShort"/></header>
                             <div class="o_baseer_financial_waterfall_body" role="list">
-                                <div t-foreach="dashboard.waterfall" t-as="step" t-key="step.key" class="o_baseer_financial_waterfall_row" role="listitem">
-                                    <span class="o_baseer_financial_waterfall_label" t-esc="dashboardLabel(step.key)"/>
-                                    <span class="o_baseer_financial_waterfall_track"><span t-att-class="'o_baseer_financial_waterfall_bar is-' + step.tone" t-att-style="'--financial-bar-width: ' + step.visual_width + '%'"/></span>
-                                    <strong t-att-class="amountClass(step.amount)" t-esc="step.amount.amount"/>
-                                </div>
+                                <t t-foreach="dashboard.waterfall" t-as="step" t-key="step.key">
+                                    <div class="o_baseer_financial_waterfall_row" role="listitem">
+                                        <span class="o_baseer_financial_waterfall_label" t-esc="dashboardLabel(step.key)"/>
+                                        <span class="o_baseer_financial_waterfall_track"><span t-att-class="'o_baseer_financial_waterfall_bar is-' + step.tone" t-att-style="'--financial-bar-width: ' + step.visual_width + '%'"/></span>
+                                        <span class="o_baseer_financial_waterfall_value"><strong t-att-class="amountClass(step.amount)" t-esc="step.amount.amount"/><small t-if="step.share &amp;&amp; step.share.available" class="o_baseer_financial_waterfall_share" t-esc="step.share.display"/></span>
+                                    </div>
+                                    <div t-if="step.key === 'expense' &amp;&amp; dashboard.expense_breakdown &amp;&amp; dashboard.expense_breakdown.length" class="o_baseer_financial_expense_breakdown" data-testid="financial-expense-breakdown" role="list">
+                                        <div t-foreach="dashboard.expense_breakdown" t-as="item" t-key="item.key" class="o_baseer_financial_expense_breakdown_row" role="listitem">
+                                            <span class="o_baseer_financial_expense_breakdown_label" t-esc="item.name"/>
+                                            <span class="o_baseer_financial_expense_breakdown_track"><span class="o_baseer_financial_expense_breakdown_bar" t-att-style="'--financial-bar-width: ' + item.visual_width + '%'"/></span>
+                                            <span class="o_baseer_financial_expense_breakdown_value"><span t-att-class="amountClass(item.amount)" t-esc="item.amount.amount"/><small t-if="item.share &amp;&amp; item.share.available" class="o_baseer_financial_expense_breakdown_share" t-esc="item.share.display"/></span>
+                                        </div>
+                                    </div>
+                                </t>
                             </div>
                             <p class="o_baseer_sr_only" t-esc="labels.waterfallAccessible"/>
                         </section>
@@ -78,21 +88,77 @@
                         <section class="o_baseer_financial_panel o_baseer_financial_statement" data-testid="financial-statement" t-att-aria-label="labels.statementTitle">
                             <header><div><h2 t-esc="labels.statementTitle"/><p t-esc="labels.statementCaption"/></div><span class="o_baseer_financial_panel_badge" t-esc="state.report.company.currency_code"/></header>
                             <div class="o_baseer_pl_table_wrap"><table class="o_baseer_pl_table">
-                        <thead><tr><th scope="col" rowspan="2" t-esc="labels.account"/><th t-foreach="reportPeriods" t-as="period" t-key="period.key" scope="col" class="is-number"><span t-att-title="period.label" t-att-aria-label="period.label" t-esc="period.display_label || period.label"/></th></tr><tr><th t-foreach="reportPeriods" t-as="period" t-key="period.key" scope="col" class="is-number"><small t-esc="labels.balance"/></th></tr></thead>
+                        <colgroup>
+                            <col class="o_baseer_pl_col_account"/>
+                            <t t-foreach="reportPeriods" t-as="period" t-key="period.key">
+                                <col class="o_baseer_pl_col_amount"/>
+                                <col class="o_baseer_pl_col_share"/>
+                            </t>
+                        </colgroup>
+                        <thead>
+                            <tr>
+                                <th scope="col" rowspan="2" t-esc="labels.account"/>
+                                <th t-foreach="reportPeriods" t-as="period" t-key="period.key" scope="colgroup" colspan="2" class="is-number is-period-group"><span t-att-title="period.label" t-att-aria-label="period.label" t-esc="period.display_label || period.label"/></th>
+                            </tr>
+                            <tr>
+                                <t t-foreach="reportPeriods" t-as="period" t-key="period.key">
+                                    <th scope="col" class="is-number"><small t-esc="labels.balance"/></th>
+                                    <th scope="col" class="is-number is-share"><small t-esc="labels.shareOfRevenue"/></th>
+                                </t>
+                            </tr>
+                        </thead>
                         <tbody>
                             <t t-foreach="state.report.rows" t-as="row" t-key="row.key">
                                 <tr t-att-class="rowClass(row)">
                                     <th scope="row" t-att-data-label="labels.account"><button t-if="row.expandable" type="button" class="o_baseer_pl_toggle" t-att-aria-expanded="state.expanded[row.section || row.key] ? 'true' : 'false'" t-att-aria-label="row.label" t-on-click="() => this.toggleSection(row)"><i t-att-class="state.expanded[row.section || row.key] ? 'fa fa-caret-down' : 'fa fa-caret-right'" aria-hidden="true"/><span t-esc="row.label"/></button><button t-else="" type="button" class="o_baseer_amount_link" t-on-click="() => this.drill.open({kind: 'row', row_key: row.key, period_key: primaryPeriod.key})" t-esc="row.label"/></th>
-                                    <td t-foreach="reportPeriods" t-as="period" t-key="period.key" class="is-number" t-att-data-label="period.display_label || period.label"><button type="button" t-on-click="() => this.drill.open({kind: 'row', row_key: row.key, period_key: period.key})" t-att-class="'o_baseer_amount_link fw-bold ' + amountClass(amountFor(row, period.key))" t-esc="amountFor(row, period.key).amount"/></td>
+                                    <t t-foreach="reportPeriods" t-as="period" t-key="period.key">
+                                        <td class="is-number" t-att-data-label="period.display_label || period.label"><button type="button" t-on-click="() => this.drill.open({kind: 'row', row_key: row.key, period_key: period.key})" t-att-class="'o_baseer_amount_link fw-bold ' + amountClass(amountFor(row, period.key))" t-esc="amountFor(row, period.key).amount"/></td>
+                                        <td class="is-number is-share" t-att-data-label="shareDataLabel(period)"><span t-esc="shareDisplay(row, period.key)"/></td>
+                                    </t>
                                 </tr>
                                 <tr t-if="row.expandable &amp;&amp; state.expanded[row.section || row.key] &amp;&amp; state.accountLoading[row.section || row.key]"><td t-att-colspan="rowColspan()" class="o_baseer_pl_status" role="status" t-esc="labels.accountsLoading"/></tr>
                                 <t t-if="row.expandable &amp;&amp; state.expanded[row.section || row.key] &amp;&amp; state.pages[row.section || row.key]">
-                                    <t t-foreach="state.pages[row.section || row.key].accounts" t-as="account" t-key="account.id">
-                                        <tr class="o_baseer_pl_account"><th scope="row" t-att-data-label="labels.account"><button type="button" class="o_baseer_amount_link" t-on-click="() => this.openAccount(account, primaryPeriod.key)"><span t-esc="account.code"/> <span t-esc="account.name"/></button></th><td t-foreach="reportPeriods" t-as="period" t-key="period.key" class="is-number" t-att-data-label="period.display_label || period.label"><button type="button" class="o_baseer_pl_account_amount" t-att-aria-label="labels.source + ' ' + (period.display_label || period.label) + ' ' + account.code + ' ' + account.name" t-on-click="() => this.openAccount(account, period.key)"><span t-att-class="amountClass(amountFor(account, period.key))" t-esc="amountFor(account, period.key).amount"/></button></td></tr>
-                                        <tr t-foreach="account.channels || []" t-as="channel" t-key="channel.key" class="o_baseer_pl_channel"><th scope="row" t-att-data-label="labels.account"><button type="button" class="o_baseer_amount_link" t-on-click="() => this.drill.open({kind: 'channel', account_id: account.id, channel_key: channel.key, period_key: primaryPeriod.key})" t-esc="channel.name"/></th><td t-foreach="reportPeriods" t-as="period" t-key="period.key" class="is-number" t-att-data-label="period.display_label || period.label"><button type="button" t-on-click="() => this.drill.open({kind: 'channel', account_id: account.id, channel_key: channel.key, period_key: period.key})" t-att-class="'o_baseer_amount_link ' + amountClass(amountFor(channel, period.key))" t-esc="amountFor(channel, period.key).amount"/></td></tr>
+                                    <t t-if="hasCategories(row.section || row.key)">
+                                        <t t-foreach="state.pages[row.section || row.key].categories" t-as="category" t-key="category.key">
+                                            <tr class="o_baseer_pl_category" t-att-data-category-key="category.key">
+                                                <th scope="row" t-att-data-label="labels.account"><button type="button" class="o_baseer_pl_toggle o_baseer_pl_category_toggle" t-att-aria-expanded="state.expandedCategories[category.key] ? 'true' : 'false'" t-att-aria-label="category.name" t-on-click="() => this.toggleCategory(category.key)"><i t-att-class="state.expandedCategories[category.key] ? 'fa fa-caret-down' : 'fa fa-caret-right'" aria-hidden="true"/><span t-esc="category.name"/></button></th>
+                                                <t t-foreach="reportPeriods" t-as="period" t-key="period.key">
+                                                    <td class="is-number" t-att-data-label="period.display_label || period.label"><span t-att-class="amountClass(amountFor(category, period.key))" t-esc="amountFor(category, period.key).amount"/></td>
+                                                    <td class="is-number is-share" t-att-data-label="shareDataLabel(period)"><span t-esc="shareDisplay(category, period.key)"/></td>
+                                                </t>
+                                            </tr>
+                                            <t t-if="state.expandedCategories[category.key]">
+                                                <tr t-foreach="category.lines || []" t-as="line" t-key="line.key" class="o_baseer_pl_category_line" t-att-data-line-key="line.key">
+                                                    <th scope="row" t-att-data-label="labels.account"><t t-if="line.code"><span class="o_baseer_pl_line_code" t-esc="line.code"/> </t><span t-esc="line.name"/></th>
+                                                    <t t-foreach="reportPeriods" t-as="period" t-key="period.key">
+                                                        <td class="is-number" t-att-data-label="period.display_label || period.label"><span t-att-class="amountClass(amountFor(line, period.key))" t-esc="amountFor(line, period.key).amount"/></td>
+                                                        <td class="is-number is-share" t-att-data-label="shareDataLabel(period)"><span t-esc="shareDisplay(line, period.key)"/></td>
+                                                    </t>
+                                                </tr>
+                                            </t>
+                                        </t>
+                                        <tr t-if="!state.pages[row.section || row.key].categories.length"><td t-att-colspan="rowColspan()" class="o_baseer_pl_status" t-esc="labels.noAccounts"/></tr>
                                     </t>
-                                    <tr t-if="!state.pages[row.section || row.key].accounts.length"><td t-att-colspan="rowColspan()" class="o_baseer_pl_status" t-esc="labels.noAccounts"/></tr>
-                                    <tr t-if="state.pages[row.section || row.key].total_count > state.pages[row.section || row.key].page_size" class="o_baseer_pl_pager"><td t-att-colspan="rowColspan()"><button type="button" t-att-disabled="state.pages[row.section || row.key].page &lt;= 1" t-on-click="() => this.loadAccounts(row.section || row.key, state.pages[row.section || row.key].page - 1)" t-esc="labels.previous"/><span><t t-esc="labels.page"/> <t t-esc="state.pages[row.section || row.key].page"/></span><button type="button" t-att-disabled="state.pages[row.section || row.key].page * state.pages[row.section || row.key].page_size >= state.pages[row.section || row.key].total_count" t-on-click="() => this.loadAccounts(row.section || row.key, state.pages[row.section || row.key].page + 1)" t-esc="labels.next"/></td></tr>
+                                    <t t-else="">
+                                        <t t-foreach="state.pages[row.section || row.key].accounts" t-as="account" t-key="account.id">
+                                            <tr class="o_baseer_pl_account">
+                                                <th scope="row" t-att-data-label="labels.account"><button type="button" class="o_baseer_amount_link" t-on-click="() => this.openAccount(account, primaryPeriod.key)"><span t-esc="account.code"/> <span t-esc="account.name"/></button></th>
+                                                <t t-foreach="reportPeriods" t-as="period" t-key="period.key">
+                                                    <td class="is-number" t-att-data-label="period.display_label || period.label"><button type="button" class="o_baseer_pl_account_amount" t-att-aria-label="labels.source + ' ' + (period.display_label || period.label) + ' ' + account.code + ' ' + account.name" t-on-click="() => this.openAccount(account, period.key)"><span t-att-class="amountClass(amountFor(account, period.key))" t-esc="amountFor(account, period.key).amount"/></button></td>
+                                                    <td class="is-number is-share" t-att-data-label="shareDataLabel(period)"><span t-esc="shareDisplay(account, period.key)"/></td>
+                                                </t>
+                                            </tr>
+                                            <tr t-foreach="account.channels || []" t-as="channel" t-key="channel.key" class="o_baseer_pl_channel">
+                                                <th scope="row" t-att-data-label="labels.account"><button type="button" class="o_baseer_amount_link" t-on-click="() => this.drill.open({kind: 'channel', account_id: account.id, channel_key: channel.key, period_key: primaryPeriod.key})" t-esc="channel.name"/></th>
+                                                <t t-foreach="reportPeriods" t-as="period" t-key="period.key">
+                                                    <td class="is-number" t-att-data-label="period.display_label || period.label"><button type="button" t-on-click="() => this.drill.open({kind: 'channel', account_id: account.id, channel_key: channel.key, period_key: period.key})" t-att-class="'o_baseer_amount_link ' + amountClass(amountFor(channel, period.key))" t-esc="amountFor(channel, period.key).amount"/></td>
+                                                    <td class="is-number is-share" t-att-data-label="shareDataLabel(period)"><span t-esc="shareDisplay(channel, period.key)"/></td>
+                                                </t>
+                                            </tr>
+                                        </t>
+                                        <tr t-if="!state.pages[row.section || row.key].accounts.length"><td t-att-colspan="rowColspan()" class="o_baseer_pl_status" t-esc="labels.noAccounts"/></tr>
+                                        <tr t-if="state.pages[row.section || row.key].total_count > state.pages[row.section || row.key].page_size" class="o_baseer_pl_pager"><td t-att-colspan="rowColspan()"><button type="button" t-att-disabled="state.pages[row.section || row.key].page &lt;= 1" t-on-click="() => this.loadAccounts(row.section || row.key, state.pages[row.section || row.key].page - 1)" t-esc="labels.previous"/><span><t t-esc="labels.page"/> <t t-esc="state.pages[row.section || row.key].page"/></span><button type="button" t-att-disabled="state.pages[row.section || row.key].page * state.pages[row.section || row.key].page_size >= state.pages[row.section || row.key].total_count" t-on-click="() => this.loadAccounts(row.section || row.key, state.pages[row.section || row.key].page + 1)" t-esc="labels.next"/></td></tr>
+                                    </t>
                                 </t>
                             </t>
                         </tbody>

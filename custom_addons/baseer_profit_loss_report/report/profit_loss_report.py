@@ -6,7 +6,7 @@ from odoo.exceptions import AccessError, ValidationError
 
 LABELS = {
     'income': ('الإيرادات', 'Income'),
-    'cost_of_sales': ('تكلفة المبيعات', 'Cost of Sales'),
+    'cost_of_sales': ('تكلفة المواد', 'Cost of Sales'),
     'gross_profit': ('إجمالي الربح', 'Gross Profit'),
     'expense': ('المصروفات', 'Expense'),
     'net_operating_income': ('صافي الربح التشغيلي', 'Net Operating Income'),
@@ -19,6 +19,11 @@ LABELS = {
 
 class _ProfitLossPdfValues:
     _pdf_landscape = False
+
+    @staticmethod
+    def _share_display(entity, period_key):
+        share = (entity.get('shares') or {}).get(period_key) or {}
+        return share.get('display', '') if share.get('available') else ''
 
     def _get_report_values(self, docids, data=None):
         if docids or not isinstance(data, dict) or not isinstance(data.get('filters'), dict):
@@ -56,6 +61,7 @@ class _ProfitLossPdfValues:
             'periods': periods,
             'rows': report['rows'],
             'revenue_accounts': revenue_accounts,
+            'share_display': self._share_display,
             'labels': labels,
             'journal_names': ', '.join(journals.mapped('display_name')),
             'arabic': arabic,

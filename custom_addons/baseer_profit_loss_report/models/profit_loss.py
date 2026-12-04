@@ -49,7 +49,7 @@ class BaseerProfitLossReport(models.AbstractModel):
         return Decimal(str(value or 0))
 
     @classmethod
-    def _format_money(cls, value, currency):
+    def _round_currency(cls, value, currency):
         increment = cls._decimal(currency.rounding)
         if increment <= 0:
             raise ValidationError(_('The company currency has an invalid rounding increment.'))
@@ -60,6 +60,11 @@ class BaseerProfitLossReport(models.AbstractModel):
                        * increment)
         if not rounded:
             rounded = abs(rounded)
+        return rounded
+
+    @classmethod
+    def _format_money(cls, value, currency):
+        rounded = cls._round_currency(value, currency)
         return f'{rounded:,.{int(currency.decimal_places)}f}'
 
     @api.model
@@ -88,7 +93,7 @@ class BaseerProfitLossReport(models.AbstractModel):
     def _tax_inclusive(self, filters):
         if not isinstance(filters, dict) or type(filters.get('tax_inclusive', True)) is not bool:
             raise ValidationError(_('Select a valid tax display option.'))
-        return filters.get('tax_inclusive', True)
+        return True
 
     @api.model
     def get_context(self, company_id=None):
@@ -696,27 +701,41 @@ class BaseerProfitLossReport(models.AbstractModel):
                 for period in periods
             }
 
+        def shares(total_key):
+            return {
+                period['key']: self._dashboard_percentage(
+                    totals[period['key']][total_key],
+                    totals[period['key']]['income'],
+                )
+                for period in periods
+            }
+
         return [
             {'key': 'income', 'kind': 'section', 'level': 0, 'label': _('Income'),
-             'section': 'income', 'expandable': True, 'amounts': amounts('income')},
+             'section': 'income', 'expandable': True, 'amounts': amounts('income'),
+             'shares': shares('income')},
             {'key': 'cost_of_sales', 'kind': 'detail', 'level': 0, 'label': _('Cost of Sales'),
              'section': 'expense_direct_cost', 'expandable': True,
-             'amounts': amounts('cost_of_sales')},
+             'amounts': amounts('cost_of_sales'), 'shares': shares('cost_of_sales')},
             {'key': 'gross_profit', 'kind': 'result', 'level': 0, 'label': _('Gross Profit'),
-             'amounts': amounts('gross_profit')},
+             'amounts': amounts('gross_profit'), 'shares': shares('gross_profit')},
             {'key': 'expense', 'kind': 'section', 'level': 0, 'label': _('Expense'),
-             'section': 'expense', 'expandable': True, 'amounts': amounts('expense')},
+             'section': 'expense', 'expandable': True, 'amounts': amounts('expense'),
+             'shares': shares('expense')},
             {'key': 'net_operating_income', 'kind': 'result', 'level': 0,
-             'label': _('Net Operating Income'), 'amounts': amounts('net_operating_income')},
+             'label': _('Net Operating Income'), 'amounts': amounts('net_operating_income'),
+             'shares': shares('net_operating_income')},
             {'key': 'other_income', 'kind': 'detail', 'level': 0, 'label': _('Other Income'),
-             'section': 'income_other', 'expandable': True, 'amounts': amounts('other_income')},
+             'section': 'income_other', 'expandable': True, 'amounts': amounts('other_income'),
+             'shares': shares('other_income')},
             {'key': 'other_expense', 'kind': 'detail', 'level': 0, 'label': _('Other Expense'),
              'section': 'expense_other', 'expandable': True,
-             'amounts': amounts('other_expense')},
+             'amounts': amounts('other_expense'), 'shares': shares('other_expense')},
             {'key': 'net_other_income', 'kind': 'result', 'level': 0,
-             'label': _('Net Other Income'), 'amounts': amounts('net_other_income')},
+             'label': _('Net Other Income'), 'amounts': amounts('net_other_income'),
+             'shares': shares('net_other_income')},
             {'key': 'net_income', 'kind': 'result', 'level': 0, 'label': _('Net Income'),
-             'amounts': amounts('net_income')},
+             'amounts': amounts('net_income'), 'shares': shares('net_income')},
         ], totals
 
     @api.model
@@ -731,17 +750,25 @@ class BaseerProfitLossReport(models.AbstractModel):
         # zero or negative (for example a full sales reversal).  Do not turn a
         # return period into an artificial signed percentage.
         if denominator <= 0:
-            return {'available': False, 'display': '', 'negative': False}
+            return {'available': False, 'display': '', 'negative': False, 'ratio': ''}
         with localcontext() as context:
             context.prec = max(28, len(numerator.as_tuple().digits)
                                + len(denominator.as_tuple().digits) + 6)
+            ratio = (numerator / abs(denominator)).quantize(
+                Decimal('0.0001'), rounding=ROUND_HALF_UP,
+            )
             value = (numerator * Decimal('100') / abs(denominator)).quantize(
                 Decimal('0.01'), rounding=ROUND_HALF_UP,
             )
+        if not ratio:
+            ratio = abs(ratio)
+        if not value:
+            value = abs(value)
         return {
             'available': True,
             'display': f'{value:,.2f}%',
             'negative': value < 0,
+            'ratio': f'{ratio:.4f}',
         }
 
     @api.model
@@ -785,8 +812,363 @@ class BaseerProfitLossReport(models.AbstractModel):
             'tone': 'positive' if difference > 0 else ('negative' if difference < 0 else 'neutral'),
         }
 
+    @staticmethod
+    def _parse_analytic_key(raw_key):
+        ids = []
+        for part in str(raw_key).split(','):
+            token = part.strip()
+            if token.isdigit():
+                value = int(token)
+                if value > 0:
+                    ids.append(value)
+        return ids
+
+    def _no_analytic_label(self):
+        return ('بدون حساب تحليلي' if (self.env.lang or '').startswith('ar')
+                else 'No analytic account')
+
     @api.model
-    def _dashboard_payload(self, grouped_by_period, totals, periods, currency, journal_ids):
+    def _period_revenue_totals(self, periods):
+        """Aggregate only the income section per period as the share denominator."""
+        income_domain = Domain('account_id.account_type', '=', 'income')
+        totals = {}
+        for period in periods:
+            verified = self._verified_groups(period['domain'] & income_domain)
+            totals[period['key']] = sum(
+                (entry['credit'] - entry['debit'] for entry in verified.values()),
+                Decimal('0'),
+            )
+        return totals
+
+    @api.model
+    def _expense_analytic_breakdown(self, company, periods, grouped_by_period,
+                                    revenue_totals, adjustments_by_period=None, strict=True):
+        """Break operating expenses down dynamically by analytic plan and account.
+
+        Reads expense AMLs in bounded id-ordered batches with ``_verify_links``,
+        prefetches analytic accounts and plan hierarchy in bulk, and allocates
+        every line with Decimal arithmetic so the sum of categories matches the
+        expense section total exactly.
+        """
+        currency = company.currency_id
+        expense_types = list(SECTION_GROUPS['expense'])
+        expense_type_domain = Domain('account_id.account_type', 'in', expense_types)
+        AML = self.env['account.move.line'].with_context(active_test=False)
+        period_keys = [period['key'] for period in periods]
+        lines_by_period = {}
+        referenced_analytic_ids = set()
+
+        for period in periods:
+            period_key = period['key']
+            expense_domain = period['domain'] & expense_type_domain
+            if adjustments_by_period is not None:
+                adj_source = adjustments_by_period.get(period_key) or {}
+            elif self.env.context.get('_baseer_pl_inclusive'):
+                adj_source = self._inclusive_adjustments(expense_domain)
+            else:
+                adj_source = {}
+            adj_by_id = {line.id: delta for line, delta in adj_source.items()}
+            period_lines = []
+            last_id = 0
+            while True:
+                lines = AML.search(
+                    expense_domain & Domain('id', '>', last_id),
+                    order='id', limit=self.SECURITY_BATCH,
+                )
+                if not lines:
+                    break
+                self._verify_links(lines)
+                for line in lines:
+                    account = line.account_id
+                    amount = (self._decimal(line.debit) - self._decimal(line.credit)
+                              + adj_by_id.get(line.id, Decimal('0')))
+                    dist = line.analytic_distribution if isinstance(line.analytic_distribution, dict) else None
+                    if dist:
+                        for raw_key in dist:
+                            referenced_analytic_ids.update(self._parse_analytic_key(raw_key))
+                    period_lines.append((
+                        account.id, account.code or '', account.name or '', amount, dist,
+                    ))
+                last_id = lines[-1].id
+                if len(lines) < self.SECURITY_BATCH:
+                    break
+            lines_by_period[period_key] = period_lines
+
+        analytic_by_id = {}
+        plan_by_id = {}
+        plan_depth = {}
+        if referenced_analytic_ids:
+            AnalyticAccount = self.env['account.analytic.account'].with_context(active_test=False)
+            analytics = AnalyticAccount.browse(sorted(referenced_analytic_ids)).exists()
+            if analytics:
+                analytics.check_access('read')
+                analytic_by_id = {record.id: record for record in analytics}
+                seen_plans = analytics.mapped('plan_id')
+                frontier = seen_plans
+                while frontier:
+                    frontier.check_access('read')
+                    parents = frontier.mapped('parent_id') - seen_plans
+                    seen_plans |= parents
+                    frontier = parents
+                plan_by_id = {plan.id: plan for plan in seen_plans}
+                plan_parent = {plan.id: plan.parent_id.id for plan in seen_plans}
+                for plan_id in plan_parent:
+                    depth = 0
+                    curr = plan_parent[plan_id]
+                    visited = {plan_id}
+                    while curr and curr not in visited:
+                        visited.add(curr)
+                        depth += 1
+                        curr = plan_parent.get(curr)
+                    plan_depth[plan_id] = depth
+
+        no_analytic_label = self._no_analytic_label()
+        cat_data = {}
+        period_cat_totals = {}
+
+        def add_allocation(period_key, cat_key, cat_name, line_key, line_code, line_name, amount):
+            cat = cat_data.get(cat_key)
+            if cat is None:
+                cat = {
+                    'name': cat_name,
+                    'raw': {pk: Decimal('0') for pk in period_keys},
+                    'lines': {},
+                }
+                cat_data[cat_key] = cat
+            cat['raw'][period_key] += amount
+            detail = cat['lines'].get(line_key)
+            if detail is None:
+                detail = {
+                    'code': line_code,
+                    'name': line_name,
+                    'raw': {pk: Decimal('0') for pk in period_keys},
+                }
+                cat['lines'][line_key] = detail
+            detail['raw'][period_key] += amount
+
+        for period in periods:
+            period_key = period['key']
+            allocated_total = Decimal('0')
+            for gl_id, gl_code, gl_name, line_amount, dist in lines_by_period[period_key]:
+                none_target = ('none', no_analytic_label, f'account:{gl_id}', gl_code, gl_name)
+                if not dist:
+                    allocations = [(none_target, Decimal('100'))]
+                    denom = Decimal('100')
+                else:
+                    merged = {}
+                    for raw_key in sorted(dist, key=str):
+                        pct = self._decimal(dist[raw_key])
+                        if pct <= 0:
+                            continue
+                        candidates = [
+                            analytic_by_id[aid]
+                            for aid in self._parse_analytic_key(raw_key)
+                            if aid in analytic_by_id and analytic_by_id[aid].plan_id
+                        ]
+                        if candidates:
+                            winner = min(
+                                candidates,
+                                key=lambda item: (
+                                    -plan_depth.get(item.plan_id.id, 0),
+                                    item.plan_id.id,
+                                    item.id,
+                                ),
+                            )
+                            plan = plan_by_id[winner.plan_id.id]
+                            target = (
+                                f'plan:{plan.id}', plan.name or '',
+                                f'analytic:{winner.id}', '', winner.name or '',
+                            )
+                        else:
+                            target = none_target
+                        merged[target] = merged.get(target, Decimal('0')) + pct
+                    total_pct = sum(merged.values(), Decimal('0'))
+                    if total_pct <= 0:
+                        allocations = [(none_target, Decimal('100'))]
+                        denom = Decimal('100')
+                    else:
+                        if total_pct < Decimal('100'):
+                            remainder_pct = Decimal('100') - total_pct
+                            merged[none_target] = merged.get(none_target, Decimal('0')) + remainder_pct
+                            denom = Decimal('100')
+                        else:
+                            denom = total_pct
+                        allocations = sorted(
+                            merged.items(),
+                            key=lambda item: (item[0][0] == 'none', item[0][0], item[0][2]),
+                        )
+                line_so_far = Decimal('0')
+                last_index = len(allocations) - 1
+                for index, (target, pct) in enumerate(allocations):
+                    if index == last_index:
+                        part = line_amount - line_so_far
+                    else:
+                        part = self._round_currency(line_amount * pct / denom, currency)
+                        line_so_far += part
+                    add_allocation(period_key, *target, part)
+                    allocated_total += part
+            expected_expense = sum(
+                (row['raw'] for key in SECTION_GROUPS['expense']
+                 for row in grouped_by_period[period_key][key]),
+                Decimal('0'),
+            )
+            if strict and allocated_total != expected_expense:
+                raise AccessError(_('The report source changed while reading. Retry.'))
+            period_cat_totals[period_key] = allocated_total
+
+        categories = []
+        for cat_key, cat in sorted(
+            cat_data.items(),
+            key=lambda item: (
+                item[0] == 'none',
+                -abs(item[1]['raw'].get('current', Decimal('0'))),
+                item[1]['name'],
+                item[0],
+            ),
+        ):
+            if all(cat['raw'][pk] == Decimal('0') for pk in period_keys):
+                continue
+            detail_lines = []
+            for line_key, detail in sorted(
+                cat['lines'].items(),
+                key=lambda item: (
+                    -abs(item[1]['raw'].get('current', Decimal('0'))),
+                    item[1]['code'],
+                    item[1]['name'],
+                    item[0],
+                ),
+            ):
+                if all(detail['raw'][pk] == Decimal('0') for pk in period_keys):
+                    continue
+                detail_lines.append({
+                    'key': line_key,
+                    'code': detail['code'],
+                    'name': detail['name'],
+                    'amounts': {pk: self._period_amount(detail['raw'][pk], currency)
+                                for pk in period_keys},
+                    'shares': {pk: self._dashboard_percentage(detail['raw'][pk], revenue_totals[pk])
+                               for pk in period_keys},
+                })
+            categories.append({
+                'key': cat_key,
+                'name': cat['name'],
+                'amounts': {pk: self._period_amount(cat['raw'][pk], currency)
+                            for pk in period_keys},
+                'shares': {pk: self._dashboard_percentage(cat['raw'][pk], revenue_totals[pk])
+                           for pk in period_keys},
+                'line_count': len(detail_lines),
+                'lines': detail_lines,
+            })
+
+        current_cats = [
+            (cat_key, cat['name'], cat['raw'].get('current', Decimal('0')))
+            for cat_key, cat in cat_data.items()
+            if cat['raw'].get('current', Decimal('0')) != Decimal('0')
+        ]
+        current_cats.sort(key=lambda item: (item[0] == 'none', -item[2], item[1], item[0]))
+        max_cat = max((abs(item[2]) for item in current_cats), default=Decimal('0')) or Decimal('1')
+        current_revenue = revenue_totals.get('current', Decimal('0'))
+        current_breakdown = [
+            {
+                'key': cat_key,
+                'name': cat_name,
+                'amount': self._period_amount(raw, currency),
+                'share': self._dashboard_percentage(raw, current_revenue),
+                'visual_width': int((abs(raw) * Decimal('100') / max_cat).quantize(
+                    Decimal('1'), rounding=ROUND_HALF_UP,
+                )),
+            }
+            for cat_key, cat_name, raw in current_cats
+        ]
+        return categories, current_breakdown, period_cat_totals
+
+    @api.model
+    def _reconciliation_payload(self, company, journal_ids, periods, grouped_by_period,
+                                totals, adjustments_by_period, expense_cat_totals):
+        """Independently reconcile report totals against all posted P&L lines."""
+        currency = company.currency_id
+        Account = self.env['account.account'].with_context(active_test=False)
+        pnl_accounts = Account.search([
+            ('company_ids', 'in', company.id),
+            ('account_type', 'in', list(SECTION_KEYS)),
+        ])
+        AML = self.env['account.move.line'].with_context(active_test=False)
+        recon_periods = []
+        for period in periods:
+            period_key = period['key']
+            if pnl_accounts:
+                recon_domain = (
+                    Domain('company_id', '=', company.id)
+                    & Domain('parent_state', '=', 'posted')
+                    & Domain('date', '>=', fields.Date.to_date(period['date_from']))
+                    & Domain('date', '<=', fields.Date.to_date(period['date_to']))
+                    & Domain('account_id', 'in', pnl_accounts.ids)
+                )
+                if journal_ids:
+                    recon_domain &= Domain('journal_id', 'in', journal_ids)
+                agg = AML._read_group(recon_domain, [], ['debit:sum', 'credit:sum'])
+                ledger_debit = self._decimal(agg[0][0]) if agg else Decimal('0')
+                ledger_credit = self._decimal(agg[0][1]) if agg else Decimal('0')
+                ledger_net = ledger_credit - ledger_debit
+                ledger_line_count = AML.search_count(recon_domain)
+                # Informational only: draft lines are outside the posted-only
+                # dashboard filter, so surface them instead of leaving them silent.
+                unposted_domain = (
+                    Domain('company_id', '=', company.id)
+                    & Domain('parent_state', '=', 'draft')
+                    & Domain('date', '>=', fields.Date.to_date(period['date_from']))
+                    & Domain('date', '<=', fields.Date.to_date(period['date_to']))
+                    & Domain('account_id', 'in', pnl_accounts.ids)
+                )
+                if journal_ids:
+                    unposted_domain &= Domain('journal_id', 'in', journal_ids)
+                unposted_line_count = AML.search_count(unposted_domain)
+            else:
+                ledger_net = Decimal('0')
+                ledger_line_count = 0
+                unposted_line_count = 0
+            adjustments = (adjustments_by_period or {}).get(period_key) or {}
+            tax_adjustment_net = sum(
+                (-delta if line.account_id.account_type in EXPENSE_KEYS else delta
+                 for line, delta in adjustments.items()),
+                Decimal('0'),
+            )
+            report_net = totals[period_key]['net_income']
+            difference = report_net - (ledger_net + tax_adjustment_net)
+            report_line_count = sum(
+                row.get('count', 0)
+                for section in SECTION_KEYS
+                for row in grouped_by_period[period_key][section]
+            )
+            expense_breakdown_ok = (
+                expense_cat_totals.get(period_key, Decimal('0')) == totals[period_key]['expense']
+            )
+            period_ok = (
+                difference == Decimal('0')
+                and ledger_line_count == report_line_count
+                and expense_breakdown_ok
+            )
+            recon_periods.append({
+                'key': period_key,
+                'label': period.get('display_label') or period.get('label') or period_key,
+                'ledger_net': self._format_money(ledger_net, currency),
+                'tax_adjustment_net': self._format_money(tax_adjustment_net, currency),
+                'report_net': self._format_money(report_net, currency),
+                'difference': self._format_money(difference, currency),
+                'ledger_line_count': ledger_line_count,
+                'report_line_count': report_line_count,
+                'unposted_line_count': unposted_line_count,
+                'expense_breakdown_ok': expense_breakdown_ok,
+                'ok': period_ok,
+            })
+        return {
+            'ok': all(item['ok'] for item in recon_periods),
+            'periods': recon_periods,
+        }
+
+    @api.model
+    def _dashboard_payload(self, grouped_by_period, totals, periods, currency, journal_ids,
+                           expense_breakdown=None):
         """Build a visual P&L projection from the already verified ledger groups.
 
         This is intentionally a projection of ``_report_rows`` inputs, never a
@@ -801,16 +1183,20 @@ class BaseerProfitLossReport(models.AbstractModel):
         card_keys = (
             'income', 'cost_of_sales', 'gross_profit', 'expense', 'net_income',
         )
+        share_card_keys = frozenset(('cost_of_sales', 'expense', 'gross_profit', 'net_income'))
         cards = []
         for key in card_keys:
-            cards.append({
+            card = {
                 'key': key,
                 'value': self._period_amount(current[key], currency),
                 'change': self._dashboard_change(
                     current[key], comparison[key] if comparison else None,
                     higher_is_favorable=key not in ('cost_of_sales', 'expense'),
                 ),
-            })
+            }
+            if key in share_card_keys:
+                card['share'] = self._dashboard_percentage(current[key], current['income'])
+            cards.append(card)
         cards.insert(3, {
             'key': 'gross_margin',
             'value': self._dashboard_percentage(current['gross_profit'], current['income']),
@@ -834,6 +1220,7 @@ class BaseerProfitLossReport(models.AbstractModel):
             waterfall.append({
                 'key': key,
                 'amount': self._period_amount(value, currency),
+                'share': self._dashboard_percentage(value, current['income']),
                 'visual_width': width,
                 'tone': 'positive' if value > 0 else ('negative' if value < 0 else 'neutral'),
             })
@@ -864,19 +1251,33 @@ class BaseerProfitLossReport(models.AbstractModel):
         return {
             'cards': cards,
             'waterfall': waterfall,
+            'expense_breakdown': list(expense_breakdown or []),
             'revenue_accounts': revenue_accounts,
             'notes': notes,
         }
 
     @api.model
-    def get_report(self, filters):
-        self = self.with_context(_baseer_pl_inclusive=self._tax_inclusive(filters))
-        company, journal_ids, periods, period_control, comparison_control = self._scope(filters)
-        grouped_by_period = {
-            period['key']: self._section_rows(period['domain']) for period in periods
-        }
+    def _build_report_payload(self, company, journal_ids, periods, period_control, comparison_control):
+        """Build the shared VAT-inclusive P&L payload for both report and dashboard."""
+        grouped_by_period = {}
+        adjustments_by_period = {}
+        for period in periods:
+            adjustments = {}
+            grouped_by_period[period['key']] = self._section_rows(
+                period['domain'], adjustments_out=adjustments,
+            )
+            adjustments_by_period[period['key']] = adjustments
         currency = company.currency_id
         rows, totals = self._report_rows(grouped_by_period, periods, currency)
+        revenue_totals = {period['key']: totals[period['key']]['income'] for period in periods}
+        _categories, expense_breakdown, expense_cat_totals = self._expense_analytic_breakdown(
+            company, periods, grouped_by_period, revenue_totals,
+            adjustments_by_period=adjustments_by_period, strict=False,
+        )
+        reconciliation = self._reconciliation_payload(
+            company, journal_ids, periods, grouped_by_period, totals,
+            adjustments_by_period, expense_cat_totals,
+        )
         # Preserve the old current-column envelope for callers that have not
         # yet moved to rows/periods.  New work must consume the keyed rows.
         grouped = grouped_by_period['current']
@@ -914,10 +1315,20 @@ class BaseerProfitLossReport(models.AbstractModel):
                              'negative': gross < 0},
             'net_profit': {'amount': self._format_money(net, currency),
                            'negative': net < 0},
+            'reconciliation': reconciliation,
             'dashboard': self._dashboard_payload(
                 grouped_by_period, totals, periods, currency, journal_ids,
+                expense_breakdown=expense_breakdown,
             ),
         }
+
+    @api.model
+    def get_report(self, filters):
+        self = self.with_context(_baseer_pl_inclusive=self._tax_inclusive(filters))
+        company, journal_ids, periods, period_control, comparison_control = self._scope(filters)
+        return self._build_report_payload(
+            company, journal_ids, periods, period_control, comparison_control,
+        )
 
     @api.model
     def action_print(self, filters):
@@ -945,22 +1356,52 @@ class BaseerProfitLossReport(models.AbstractModel):
                                 list(SECTION_GROUPS.get(section, (section,))))
         tax_evidence = ({} if self.env.context.get('_baseer_pl_inclusive')
                         and section in ('income', 'income_other') else None)
+        adjustments_by_period = {} if section == 'expense' else None
         grouped_by_period = {}
         for period in periods:
             domain = period['domain'] & section_domain
-            if tax_evidence is None:
-                grouped_by_period[period['key']] = self._section_rows(domain)
-            else:
+            if tax_evidence is not None:
                 evidence = tax_evidence.setdefault(period['key'], {})
                 grouped_by_period[period['key']] = self._section_rows(
                     domain, tax_evidence_out=evidence,
                 )
-        return self._account_section(company, periods, grouped_by_period, section,
-                                     page=page, tax_evidence=tax_evidence)
+            elif adjustments_by_period is not None:
+                adjustments = {}
+                grouped_by_period[period['key']] = self._section_rows(
+                    domain, adjustments_out=adjustments,
+                )
+                adjustments_by_period[period['key']] = adjustments
+            else:
+                grouped_by_period[period['key']] = self._section_rows(domain)
+        if section == 'income':
+            revenue_totals = {
+                period['key']: sum(
+                    (row['raw'] for row in grouped_by_period[period['key']]['income']),
+                    Decimal('0'),
+                )
+                for period in periods
+            }
+        else:
+            revenue_totals = self._period_revenue_totals(periods)
+        return self._account_section(
+            company, periods, grouped_by_period, section,
+            page=page, tax_evidence=tax_evidence,
+            revenue_totals=revenue_totals,
+            adjustments_by_period=adjustments_by_period,
+        )
 
     def _account_section(self, company, periods, grouped_by_period, section, page=None,
-                         channel_periods=None, tax_evidence=None):
+                         channel_periods=None, tax_evidence=None, revenue_totals=None,
+                         adjustments_by_period=None, expense_categories=None):
         """Project already verified request-local groups; None selects the full section."""
+        if revenue_totals is None:
+            revenue_totals = {
+                period['key']: sum(
+                    (row['raw'] for row in grouped_by_period[period['key']]['income']),
+                    Decimal('0'),
+                )
+                for period in periods
+            }
         section_keys = SECTION_GROUPS.get(section, (section,))
         by_account = {}
         for period in periods:
@@ -988,11 +1429,13 @@ class BaseerProfitLossReport(models.AbstractModel):
         for row in selected:
             account = row['account']
             amounts = {}
+            shares = {}
             counts = {}
             for period in periods:
                 source = row['rows'].get(period['key'])
                 raw = source['raw'] if source else Decimal('0')
                 amounts[period['key']] = self._period_amount(raw, currency)
+                shares[period['key']] = self._dashboard_percentage(raw, revenue_totals[period['key']])
                 counts[period['key']] = source['count'] if source else 0
             current_raw = row['rows'].get('current', {}).get('raw', Decimal('0'))
             accounts.append({
@@ -1001,22 +1444,34 @@ class BaseerProfitLossReport(models.AbstractModel):
                 'amount': self._format_money(current_raw, currency),
                 'negative': current_raw < 0,
                 'move_line_count': counts['current'],
-                'amounts': amounts, 'move_line_counts': counts,
+                'amounts': amounts, 'shares': shares, 'move_line_counts': counts,
                 'channels': self._channel_period_payload(
-                    account.id, periods, channel_periods, currency),
+                    account.id, periods, channel_periods, currency,
+                    revenue_totals=revenue_totals),
             })
         total_amounts = {}
+        total_shares = {}
         for period in periods:
             raw = sum((row['raw'] for key in section_keys
                        for row in grouped_by_period[period['key']][key]), Decimal('0'))
             total_amounts[period['key']] = self._period_amount(raw, currency)
-        return {
+            total_shares[period['key']] = self._dashboard_percentage(raw, revenue_totals[period['key']])
+        payload = {
             'section': section, 'page': page, 'page_size': self.PAGE_SIZE,
             'total_count': len(ordered),
             'total_amount': total_amounts['current']['amount'],
             'total_amounts': total_amounts,
+            'total_shares': total_shares,
             'accounts': accounts,
         }
+        if section == 'expense':
+            if expense_categories is None:
+                expense_categories, _breakdown, _cat_totals = self._expense_analytic_breakdown(
+                    company, periods, grouped_by_period, revenue_totals,
+                    adjustments_by_period=adjustments_by_period, strict=True,
+                )
+            payload['categories'] = expense_categories
+        return payload
 
     def _order_channels(self, order, amount, company, _payment_ids=None):
         """Use original payment method IDs, not channel names or inference."""
@@ -1831,15 +2286,28 @@ class BaseerProfitLossReport(models.AbstractModel):
                 candidates.setdefault(account.id, set()).add(method.id)
         return {account_id: methods.browse(next(iter(ids))) for account_id, ids in candidates.items() if len(ids) == 1}
 
-    def _channel_period_payload(self, account_id, periods, channel_periods, currency):
+    def _channel_period_payload(self, account_id, periods, channel_periods, currency,
+                                revenue_totals=None):
         keys = {}
         for period in periods:
             keys.update(channel_periods.get(period['key'], {}).get(account_id, {}))
-        return [{'key': key, 'name': (name or self._unallocated_channel_label()),
-                 'amounts': {period['key']: self._period_amount(
-                     channel_periods.get(period['key'], {}).get(account_id, {}).get(
-                         key, ('', Decimal('0')))[1], currency) for period in periods}}
-                for key, (name, _value) in sorted(keys.items())]
+        result = []
+        for key, (name, _value) in sorted(keys.items()):
+            amounts = {}
+            shares = {}
+            for period in periods:
+                raw = channel_periods.get(period['key'], {}).get(account_id, {}).get(
+                    key, ('', Decimal('0')))[1]
+                amounts[period['key']] = self._period_amount(raw, currency)
+                denom = revenue_totals.get(period['key'], Decimal('0')) if revenue_totals is not None else Decimal('0')
+                shares[period['key']] = self._dashboard_percentage(raw, denom)
+            result.append({
+                'key': key,
+                'name': name or self._unallocated_channel_label(),
+                'amounts': amounts,
+                'shares': shares,
+            })
+        return result
 
     def _unallocated_channel_label(self):
         return ('غير موزع حسب طريقة الدفع' if (self.env.lang or '').startswith('ar')

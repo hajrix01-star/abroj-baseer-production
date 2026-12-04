@@ -23,7 +23,7 @@ const periods = [
     { key: "previous_1", role: "comparison", label: "2026-09-01 — 2026-09-30", display_label: "Sep 2026", date_from: "2026-09-01", date_to: "2026-09-30" },
 ];
 
-function mockReportRequests(calls) {
+function mockReportRequests(calls, overrides = {}) {
     const handlers = {};
     const onRequest = (method, handler) => { handlers[method] = handler; };
     onRequest("get_context", () => ({
@@ -32,6 +32,36 @@ function mockReportRequests(calls) {
     }));
     onRequest("get_report", ({ args }) => {
         calls.push(["get_report", args]);
+        const defaultDashboard = {
+            cards: [
+                { key: "income", value: { amount: "1,150.00", negative: false }, change: { available: true, display: "27.78%", direction: "up" } },
+                { key: "cost_of_sales", value: { amount: "0.00", negative: false }, share: { available: true, display: "0.00%", ratio: "0.0000" }, change: { available: false, display: "", direction: "flat" } },
+                { key: "gross_profit", value: { amount: "1,150.00", negative: false }, share: { available: true, display: "100.00%", ratio: "1.0000" }, change: { available: true, display: "27.78%", direction: "up" } },
+                { key: "gross_margin", value: { available: true, display: "100.00%", negative: false }, change: { available: false, display: "", direction: "flat" } },
+                { key: "expense", value: { amount: "1,200.00", negative: false }, share: { available: true, display: "104.35%", ratio: "1.0435" }, change: { available: true, display: "60.00%", direction: "down" } },
+                { key: "net_income", value: { amount: "-50.00", negative: true }, share: { available: true, display: "-4.35%", ratio: "-0.0435" }, change: { available: true, display: "-133.33%", direction: "down" } },
+            ],
+            waterfall: [
+                { key: "income", amount: { amount: "1,150.00", negative: false }, share: { available: true, display: "100.00%", ratio: "1.0000" }, visual_width: 96, tone: "positive" },
+                { key: "cost_of_sales", amount: { amount: "0.00", negative: false }, share: { available: true, display: "0.00%", ratio: "0.0000" }, visual_width: 0, tone: "neutral" },
+                { key: "expense", amount: { amount: "-1,200.00", negative: true }, share: { available: true, display: "-104.35%", ratio: "-1.0435" }, visual_width: 100, tone: "negative" },
+                { key: "net_other_income", amount: { amount: "0.00", negative: false }, share: { available: true, display: "0.00%", ratio: "0.0000" }, visual_width: 0, tone: "neutral" },
+                { key: "net_income", amount: { amount: "-50.00", negative: true }, share: { available: true, display: "-4.35%", ratio: "-0.0435" }, visual_width: 4, tone: "negative" },
+            ],
+            expense_breakdown: [
+                { key: "plan:1", name: "Rent", amount: { amount: "800.00", negative: false }, share: { available: true, display: "69.57%", ratio: "0.6957" }, visual_width: 100 },
+                { key: "none", name: "No analytic account", amount: { amount: "400.00", negative: false }, share: { available: true, display: "34.78%", ratio: "0.3478" }, visual_width: 50 },
+            ],
+            revenue_accounts: [{ id: 7, code: "400000", name: "Sales", amount: { amount: "1,150.00", negative: false }, share: { available: true, display: "100.00%", ratio: "1.0000" } }],
+            notes: ["posted_only", "comparison_available"],
+        };
+        const defaultReconciliation = {
+            ok: true,
+            periods: [
+                { key: "current", label: "Oct 2026", ledger_net: "-50.00", tax_adjustment_net: "0.00", report_net: "-50.00", difference: "0.00", ledger_line_count: 14, report_line_count: 14, expense_breakdown_ok: true, ok: true },
+                { key: "previous_1", label: "Sep 2026", ledger_net: "150.00", tax_adjustment_net: "0.00", report_net: "150.00", difference: "0.00", ledger_line_count: 9, report_line_count: 9, expense_breakdown_ok: true, ok: true },
+            ],
+        };
         return {
             company: { name: "Baseer", currency_code: "SAR" }, periods,
             period_controls: { kind: "month", anchor_date: "2026-10-15", direction: 0, options: [
@@ -39,47 +69,83 @@ function mockReportRequests(calls) {
                 { kind: "fiscal_year", display_label: "2026" }, { kind: "custom", display_label: "Custom Dates" },
             ] },
             is_partial_journals: false,
-            dashboard: {
-                cards: [
-                    { key: "income", value: { amount: "1,150.00", negative: false }, change: { available: true, display: "27.78%", direction: "up" } },
-                    { key: "cost_of_sales", value: { amount: "0.00", negative: false }, change: { available: false, display: "", direction: "flat" } },
-                    { key: "gross_profit", value: { amount: "1,150.00", negative: false }, change: { available: true, display: "27.78%", direction: "up" } },
-                    { key: "gross_margin", value: { available: true, display: "100.00%", negative: false }, change: { available: false, display: "", direction: "flat" } },
-                    { key: "expense", value: { amount: "1,200.00", negative: false }, change: { available: true, display: "60.00%", direction: "down" } },
-                    { key: "net_income", value: { amount: "-50.00", negative: true }, change: { available: true, display: "-133.33%", direction: "down" } },
-                ],
-                waterfall: [
-                    { key: "income", amount: { amount: "1,150.00", negative: false }, visual_width: 96, tone: "positive" },
-                    { key: "cost_of_sales", amount: { amount: "0.00", negative: false }, visual_width: 0, tone: "neutral" },
-                    { key: "expense", amount: { amount: "-1,200.00", negative: true }, visual_width: 100, tone: "negative" },
-                    { key: "net_other_income", amount: { amount: "0.00", negative: false }, visual_width: 0, tone: "neutral" },
-                    { key: "net_income", amount: { amount: "-50.00", negative: true }, visual_width: 4, tone: "negative" },
-                ],
-                revenue_accounts: [{ id: 7, code: "400000", name: "Sales", amount: { amount: "1,150.00", negative: false }, share: { available: true, display: "100.00%" } }],
-                notes: ["posted_only", "comparison_available"],
-            },
+            reconciliation: overrides.reconciliation !== undefined ? overrides.reconciliation : defaultReconciliation,
+            dashboard: overrides.dashboard ? { ...defaultDashboard, ...overrides.dashboard } : defaultDashboard,
             rows: [
                 { key: "income", kind: "section", section: "income", label: "Income", expandable: true,
-                    amounts: { current: { amount: "1,150.00", negative: false }, previous_1: { amount: "900.00", negative: false } } },
+                    amounts: { current: { amount: "1,150.00", negative: false }, previous_1: { amount: "900.00", negative: false } },
+                    shares: { current: { available: true, display: "100.00%", ratio: "1.0000" }, previous_1: { available: true, display: "100.00%", ratio: "1.0000" } } },
                 { key: "total_income", kind: "subtotal", label: "Total Income",
-                    amounts: { current: { amount: "1,150.00", negative: false }, previous_1: { amount: "900.00", negative: false } } },
+                    amounts: { current: { amount: "1,150.00", negative: false }, previous_1: { amount: "900.00", negative: false } },
+                    shares: { current: { available: true, display: "100.00%", ratio: "1.0000" }, previous_1: { available: true, display: "100.00%", ratio: "1.0000" } } },
                 { key: "expense_direct_cost", kind: "subtotal", label: "Cost of Sales",
-                    amounts: { current: { amount: "0.00", negative: false }, previous_1: { amount: "0.00", negative: false } } },
+                    amounts: { current: { amount: "0.00", negative: false }, previous_1: { amount: "0.00", negative: false } },
+                    shares: { current: { available: true, display: "0.00%", ratio: "0.0000" }, previous_1: { available: true, display: "0.00%", ratio: "0.0000" } } },
                 { key: "gross_profit", kind: "subtotal", label: "Gross Profit",
-                    amounts: { current: { amount: "1,150.00", negative: false }, previous_1: { amount: "900.00", negative: false } } },
+                    amounts: { current: { amount: "1,150.00", negative: false }, previous_1: { amount: "900.00", negative: false } },
+                    shares: { current: { available: true, display: "100.00%", ratio: "1.0000" }, previous_1: { available: true, display: "100.00%", ratio: "1.0000" } } },
                 { key: "expense", kind: "section", section: "expense", label: "Expense", expandable: true,
-                    amounts: { current: { amount: "-1,200.00", negative: true }, previous_1: { amount: "-750.00", negative: true } } },
+                    amounts: { current: { amount: "-1,200.00", negative: true }, previous_1: { amount: "-750.00", negative: true } },
+                    shares: { current: { available: true, display: "-104.35%", ratio: "-1.0435" }, previous_1: { available: true, display: "-83.33%", ratio: "-0.8333" } } },
                 { key: "total_expense", kind: "subtotal", label: "Total Expense",
-                    amounts: { current: { amount: "-1,200.00", negative: true }, previous_1: { amount: "-750.00", negative: true } } },
+                    amounts: { current: { amount: "-1,200.00", negative: true }, previous_1: { amount: "-750.00", negative: true } },
+                    shares: { current: { available: true, display: "-104.35%", ratio: "-1.0435" }, previous_1: { available: true, display: "-83.33%", ratio: "-0.8333" } } },
                 { key: "net_profit", kind: "result", label: "Net Income",
-                    amounts: { current: { amount: "-50.00", negative: true }, previous_1: { amount: "150.00", negative: false } } },
+                    amounts: { current: { amount: "-50.00", negative: true }, previous_1: { amount: "150.00", negative: false } },
+                    shares: { current: { available: true, display: "-4.35%", ratio: "-0.0435" }, previous_1: { available: true, display: "16.67%", ratio: "0.1667" } } },
             ],
         };
     });
     onRequest("get_accounts", ({ args }) => {
         calls.push(["get_accounts", args]);
-        return { accounts: [{ id: 7, code: "400000", name: "Sales", move_line_counts: { current: 1, previous_1: 0 },
-            amounts: { current: { amount: "1,150.00", negative: false }, previous_1: { amount: "0.00", negative: false } } }], page: 1, page_size: 100, total_count: 1 };
+        const section = args[1];
+        if (section === "expense") {
+            return {
+                accounts: [],
+                total_shares: { current: { available: true, display: "-104.35%", ratio: "-1.0435" }, previous_1: { available: true, display: "-83.33%", ratio: "-0.8333" } },
+                categories: [
+                    {
+                        key: "plan:1", name: "Rent", line_count: 1,
+                        amounts: { current: { amount: "-800.00", negative: true }, previous_1: { amount: "-500.00", negative: true } },
+                        shares: { current: { available: true, display: "-69.57%", ratio: "-0.6957" }, previous_1: { available: true, display: "-55.56%", ratio: "-0.5556" } },
+                        lines: [
+                            {
+                                key: "analytic:10", code: "", name: "Main Branch Rent",
+                                amounts: { current: { amount: "-800.00", negative: true }, previous_1: { amount: "-500.00", negative: true } },
+                                shares: { current: { available: true, display: "-69.57%", ratio: "-0.6957" }, previous_1: { available: true, display: "-55.56%", ratio: "-0.5556" } },
+                            },
+                        ],
+                    },
+                    {
+                        key: "none", name: "No analytic account", line_count: 1,
+                        amounts: { current: { amount: "-400.00", negative: true }, previous_1: { amount: "-250.00", negative: true } },
+                        shares: { current: { available: true, display: "-34.78%", ratio: "-0.3478" }, previous_1: { available: true, display: "-27.78%", ratio: "-0.2778" } },
+                        lines: [
+                            {
+                                key: "account:55", code: "600100", name: "Office Supplies",
+                                amounts: { current: { amount: "-400.00", negative: true }, previous_1: { amount: "-250.00", negative: true } },
+                                shares: { current: { available: true, display: "-34.78%", ratio: "-0.3478" }, previous_1: { available: true, display: "-27.78%", ratio: "-0.2778" } },
+                            },
+                        ],
+                    },
+                ],
+                page: 1, page_size: 100, total_count: 0,
+            };
+        }
+        return {
+            accounts: [{
+                id: 7, code: "400000", name: "Sales", move_line_counts: { current: 1, previous_1: 0 },
+                amounts: { current: { amount: "1,150.00", negative: false }, previous_1: { amount: "0.00", negative: false } },
+                shares: { current: { available: true, display: "100.00%", ratio: "1.0000" }, previous_1: { available: true, display: "0.00%", ratio: "0.0000" } },
+                channels: [{
+                    key: "pos_cash", name: "Cash",
+                    amounts: { current: { amount: "1,150.00", negative: false }, previous_1: { amount: "0.00", negative: false } },
+                    shares: { current: { available: true, display: "100.00%", ratio: "1.0000" }, previous_1: { available: true, display: "0.00%", ratio: "0.0000" } },
+                }],
+            }],
+            total_shares: { current: { available: true, display: "100.00%", ratio: "1.0000" }, previous_1: { available: true, display: "100.00%", ratio: "1.0000" } },
+            page: 1, page_size: 100, total_count: 1,
+        };
     });
     onRequest("get_account_action", ({ args }) => {
         calls.push(["get_account_action", args]);
@@ -91,7 +157,7 @@ function mockReportRequests(calls) {
     } };
 }
 
-async function mountReport(calls) {
+async function mountReport(calls, overrides = {}) {
     patchWithCleanup(user, { activeCompany: { id: 1 } });
     const response = await withFetch(globals.fetch, () => fetch("/baseer_profit_loss_report/static/src/profit_loss.xml"));
     expect(response.ok).toBe(true);
@@ -99,7 +165,7 @@ async function mountReport(calls) {
     expect(shared.ok).toBe(true);
     const templates = "<templates>" + [await response.text(), await shared.text()].map((text) =>
         text.replace(/<\?xml[^>]*>/, "").replace(/<templates[^>]*>/, "").replace("</templates>", "")).join("") + "</templates>";
-    mockService("orm", mockReportRequests(calls));
+    mockService("orm", mockReportRequests(calls, overrides));
     mockService("notification", { add() {} });
     const dialogs = [];
     mockService("dialog", { add: (_component, props) => dialogs.push(props) });
@@ -141,30 +207,104 @@ test("profit and loss remains a real accounting-only report component", () => {
     expect(descriptor.groups).toEqual(["account.group_account_readonly", "account.group_account_user", "account.group_account_manager"]);
 });
 
-test("the applied tax basis and management note follow the displayed report", async () => {
+test("report is always tax-inclusive with no toggle button and shows VAT note in English", async () => {
     patchWithCleanup(user, { lang: "en_US" });
-    await mountReport([]);
-    expect(document.querySelector(".o_baseer_report_title").textContent.includes("Tax inclusive")).toBe(true);
-    expect(document.querySelector("[data-testid='tax-management-note']").textContent.includes("not accounting net profit")).toBe(true);
-    const taxToggle = document.querySelector(".o_baseer_pl_tax_toggle");
-    expect(taxToggle).toBe(document.querySelector("[data-testid='financial-filters']").lastElementChild);
-    expect(taxToggle.textContent.trim()).toBe("Tax inclusive");
-    expect(taxToggle.getAttribute("aria-pressed")).toBe("true");
-    await click(".o_baseer_pl_tax_toggle");
-    await waitUntil(() => document.querySelector(".o_baseer_report_title")?.textContent.includes("Tax exclusive"));
-    expect(taxToggle.textContent.trim()).toBe("Tax exclusive");
-    expect(taxToggle.getAttribute("aria-pressed")).toBe("false");
+    const calls = [];
+    await mountReport(calls);
+    expect(document.querySelector(".o_baseer_pl_tax_toggle")).toBe(null);
     expect(document.querySelector("[data-testid='tax-management-note']")).toBe(null);
+    expect(document.querySelector("[data-testid='tax-inclusive-note']").textContent.trim()).toBe("Figures include VAT");
+    expect(calls[0][0]).toBe("get_report");
+    expect(calls[0][1][0].tax_inclusive).toBe(true);
+    expect(BaseerProfitLossReport.prototype.toggleTaxBasis).toBe(undefined);
 });
 
-test("the applied tax basis is described in Arabic", async () => {
+test("report shows Arabic VAT note and renamed cost of materials label", async () => {
     patchWithCleanup(user, { lang: "ar_001" });
     await mountReport([]);
-    expect(document.querySelector(".o_baseer_report_title").textContent.includes("شامل الضريبة")).toBe(true);
-    expect(document.querySelector("[data-testid='tax-management-note']").textContent.includes("ليس صافي الربح المحاسبي")).toBe(true);
-    await click(".o_baseer_pl_tax_toggle");
-    await waitUntil(() => document.querySelector(".o_baseer_report_title")?.textContent.includes("غير شامل الضريبة"));
-    expect(document.querySelector("[data-testid='tax-management-note']")).toBe(null);
+    expect(document.querySelector(".o_baseer_pl_tax_toggle")).toBe(null);
+    expect(document.querySelector("[data-testid='tax-inclusive-note']").textContent.trim()).toBe("الأرقام شاملة الضريبة");
+    expect(document.querySelector("[data-testid='financial-kpi-cost_of_sales'] .o_baseer_financial_kpi_top").textContent.trim()).toBe("تكلفة المواد");
+    expect(document.body.textContent.includes("تكلفة المبيعات")).toBe(false);
+});
+
+test("KPI cards display percentage of revenue inside each applicable card and hide unavailable shares", async () => {
+    patchWithCleanup(user, { lang: "ar_001" });
+    await mountReport([]);
+    expect(document.querySelector("[data-testid='financial-kpi-income'] [data-testid='kpi-share']")).toBe(null);
+    expect(document.querySelector("[data-testid='financial-kpi-gross_margin'] [data-testid='kpi-share']")).toBe(null);
+    expect(document.querySelector("[data-testid='financial-kpi-cost_of_sales'] [data-testid='kpi-share']").textContent.trim()).toBe("0.00% من الإيرادات");
+    expect(document.querySelector("[data-testid='financial-kpi-gross_profit'] [data-testid='kpi-share']").textContent.trim()).toBe("100.00% من الإيرادات");
+    expect(document.querySelector("[data-testid='financial-kpi-expense'] [data-testid='kpi-share']").textContent.trim()).toBe("104.35% من الإيرادات");
+    expect(document.querySelector("[data-testid='financial-kpi-net_income'] [data-testid='kpi-share']").textContent.trim()).toBe("-4.35% من الإيرادات");
+});
+
+test("KPI cards hide share when share.available is false", async () => {
+    patchWithCleanup(user, { lang: "en_US" });
+    await mountReport([], {
+        dashboard: {
+            cards: [
+                { key: "income", value: { amount: "0.00", negative: false }, change: { available: false, display: "", direction: "flat" } },
+                { key: "cost_of_sales", value: { amount: "0.00", negative: false }, share: { available: false, display: "", ratio: "" }, change: { available: false, display: "", direction: "flat" } },
+                { key: "gross_profit", value: { amount: "0.00", negative: false }, share: { available: false, display: "", ratio: "" }, change: { available: false, display: "", direction: "flat" } },
+                { key: "gross_margin", value: { available: false, display: "", negative: false }, change: { available: false, display: "", direction: "flat" } },
+                { key: "expense", value: { amount: "100.00", negative: false }, share: { available: false, display: "", ratio: "" }, change: { available: false, display: "", direction: "flat" } },
+                { key: "net_income", value: { amount: "-100.00", negative: true }, share: { available: false, display: "", ratio: "" }, change: { available: false, display: "", direction: "flat" } },
+            ],
+        },
+    });
+    expect(document.querySelectorAll("[data-testid='kpi-share']").length).toBe(0);
+});
+
+test("expense section expands into collapsible analytic categories and waterfall renders expense breakdown", async () => {
+    patchWithCleanup(user, { lang: "en_US" });
+    const calls = [];
+    await mountReport(calls);
+    const breakdownRows = document.querySelectorAll("[data-testid='financial-expense-breakdown'] .o_baseer_financial_expense_breakdown_row");
+    expect(breakdownRows.length).toBe(2);
+    expect(breakdownRows[0].textContent.includes("Rent")).toBe(true);
+    expect(breakdownRows[0].textContent.includes("69.57%")).toBe(true);
+    await click('.o_baseer_pl_expense .o_baseer_pl_toggle');
+    await waitUntil(() => document.querySelectorAll(".o_baseer_pl_category").length === 2);
+    expect(document.querySelectorAll(".o_baseer_pl_category_line").length).toBe(0);
+    // Category amounts are plain text, not drill-down buttons.
+    expect(document.querySelectorAll(".o_baseer_pl_category td button").length).toBe(0);
+    expect(document.querySelector(".o_baseer_pl_category td.is-share").textContent.trim()).toBe("-69.57%");
+    await click('.o_baseer_pl_category[data-category-key="plan:1"] .o_baseer_pl_category_toggle');
+    await waitUntil(() => document.querySelectorAll(".o_baseer_pl_category_line").length === 1);
+    expect(document.querySelector('.o_baseer_pl_category_line[data-line-key="analytic:10"] th').textContent.trim()).toBe("Main Branch Rent");
+    expect(document.querySelectorAll(".o_baseer_pl_category_line td button").length).toBe(0);
+    await click('.o_baseer_pl_category[data-category-key="none"] .o_baseer_pl_category_toggle');
+    await waitUntil(() => document.querySelectorAll(".o_baseer_pl_category_line").length === 2);
+    const noneLineHeader = document.querySelector('.o_baseer_pl_category_line[data-line-key="account:55"] th').textContent.trim();
+    expect(noneLineHeader.includes("600100")).toBe(true);
+    expect(noneLineHeader.includes("Office Supplies")).toBe(true);
+});
+
+test("reconciliation banner warns on mismatch and shows muted status when reconciled", async () => {
+    patchWithCleanup(user, { lang: "ar_001" });
+    await mountReport([]);
+    expect(document.querySelector("[data-testid='reconciliation-warning']")).toBe(null);
+    expect(document.querySelector("[data-testid='reconciliation-ok']").textContent.trim()).toBe("تمت مطابقة الأرقام مع جميع قيود الفترة (14 قيد)");
+});
+
+test("reconciliation warning alert is shown when reconciliation.ok is false", async () => {
+    patchWithCleanup(user, { lang: "ar_001" });
+    await mountReport([], {
+        reconciliation: {
+            ok: false,
+            periods: [
+                { key: "current", label: "أكتوبر 2026", ledger_net: "-50.00", tax_adjustment_net: "0.00", report_net: "-45.00", difference: "5.00", ledger_line_count: 14, report_line_count: 13, expense_breakdown_ok: true, ok: false },
+                { key: "previous_1", label: "سبتمبر 2026", ledger_net: "150.00", tax_adjustment_net: "0.00", report_net: "150.00", difference: "0.00", ledger_line_count: 9, report_line_count: 9, expense_breakdown_ok: true, ok: true },
+            ],
+        },
+    });
+    expect(document.querySelector("[data-testid='reconciliation-ok']")).toBe(null);
+    const warning = document.querySelector("[data-testid='reconciliation-warning']");
+    expect(warning).not.toBe(null);
+    expect(warning.getAttribute("role")).toBe("alert");
+    expect(warning.classList.contains("alert-danger")).toBe(true);
+    expect(warning.textContent.includes("تنبيه: مجموع التقرير لا يطابق مجموع قيود الفترة — الفرق 5.00")).toBe(true);
 });
 
 test("profit and loss shared exports send only the applied report filters", async () => {
@@ -218,7 +358,7 @@ test("period navigation delegates calendar movement to the server", async () => 
     const calls = [];
     const instance = Object.create(BaseerProfitLossReport.prototype);
     Object.assign(instance, {
-        state: { filters: structuredClone(filters), loading: false, error: "", report: null, expanded: {}, pages: {}, accountLoading: {} },
+        state: { filters: structuredClone(filters), loading: false, error: "", report: null, expanded: {}, expandedCategories: {}, pages: {}, accountLoading: {} },
         requestToken: 0, appliedFilters: null, lang: "en", orm: { call: async (_model, method, args) => {
             calls.push([method, args]);
             return { company: { name: "Baseer", currency_code: "SAR" }, periods, rows: [], period_controls: { anchor_date: "2026-09-15" } };
@@ -309,21 +449,28 @@ test("account clicks route to details for the exact period without a direct sour
     expect(actions).toEqual([]);
 });
 
-test("mounted report displays comparison columns without inline journal entries", async () => {
+test("mounted report displays comparison columns, share cells, and no inline journal entries", async () => {
     patchWithCleanup(user, { lang: "en_US" });
     const calls = [];
     await mountReport(calls);
     expect(document.querySelector(".o_baseer_pl_report").getAttribute("dir")).toBe("ltr");
-    expect(document.querySelectorAll(".o_baseer_pl_table thead .is-number").length).toBe(4);
+    expect(document.querySelectorAll(".o_baseer_pl_table thead .is-number").length).toBe(6);
+    expect(document.querySelectorAll(".o_baseer_pl_table thead th.is-share").length).toBe(2);
+    expect(document.querySelector(".o_baseer_pl_table thead th.is-share").textContent.trim()).toBe("% of revenue");
     expect(document.querySelector(".o_baseer_pl_result .is-negative").textContent).toBe("-50.00");
+    expect(document.querySelector(".o_baseer_pl_result td.is-share").textContent.trim()).toBe("-4.35%");
     expect(document.querySelector(".o_baseer_pl_table td").getAttribute("data-label")).toBe("Oct 2026");
+    expect(document.querySelector(".o_baseer_pl_table td.is-share").getAttribute("data-label")).toBe("Oct 2026 — % of revenue");
     expect(document.querySelector('select[aria-label="Company"]')).toBe(null);
     expect(document.querySelector(".o_baseer_report_period").textContent.includes("Baseer")).toBe(true);
     expect(document.querySelector(".o_baseer_report_period").textContent.includes("Oct 2026")).toBe(true);
     await click('.o_baseer_pl_section button[aria-label="Income"]');
     await waitUntil(() => document.querySelector(".o_baseer_pl_account"));
     expect(calls.map(([method]) => method)).toEqual(["get_report", "get_accounts"]);
+    expect(document.querySelector(".o_baseer_pl_account td.is-share").textContent.trim()).toBe("100.00%");
+    expect(document.querySelector(".o_baseer_pl_channel td.is-share").textContent.trim()).toBe("100.00%");
     expect(document.querySelector(".o_baseer_pl_lines_row")).toBe(null);
+    expect(BaseerProfitLossReport.prototype.rowColspan.call({ reportPeriods: periods })).toBe(5);
 });
 
 test("PDF prints applied filters and rejects a late action after company change", async () => {
@@ -388,7 +535,7 @@ test("profit and loss A-to-B-to-A ignores stale contexts", async () => {
     Object.assign(report, {
         companyGeneration: 0, requestToken: 0, appliedFilters: null, lang: "en",
         state: { filters: structuredClone(filters), journals: [], report: null, error: "", loading: false,
-            expanded: {}, pages: {}, accountLoading: {} },
+            expanded: {}, expandedCategories: {}, pages: {}, accountLoading: {} },
         orm: { call: () => new Promise((resolve) => pending.push(resolve)) },
         apply: async () => { report.state.report = { company_id: report.state.filters.company_id }; },
     });
@@ -414,7 +561,7 @@ test("applied export scope never adopts an unfinished draft edited during report
     Object.assign(report, {
         companyGeneration: 0, requestToken: 0, appliedFilters: null, lang: "en",
         state: { filters: structuredClone(filters), journals: [], report: null, error: "", loading: false,
-            expanded: {}, pages: {}, accountLoading: {} },
+            expanded: {}, expandedCategories: {}, pages: {}, accountLoading: {} },
         orm: { call: () => new Promise((done) => { resolve = done; }) },
     });
     const pending = report.apply();
@@ -446,8 +593,9 @@ test("mounted Arabic report keeps backend values and exposes Arabic period filte
     patchWithCleanup(user, { lang: "ar_001" });
     await mountReport([]);
     expect(document.querySelector(".o_baseer_pl_report").getAttribute("dir")).toBe("rtl");
-    expect(document.querySelector(".o_baseer_report_title").textContent.includes("الأداء المالي — الربح والخسارة")).toBe(true);
-    expect(document.querySelector(".o_baseer_report_title").textContent.includes("شامل الضريبة")).toBe(true);
+    expect(document.querySelector(".o_baseer_report_title").textContent.trim()).toBe("الأداء المالي — الربح والخسارة");
+    expect(document.querySelector("[data-testid='tax-inclusive-note']").textContent.trim()).toBe("الأرقام شاملة الضريبة");
+    expect(document.querySelector(".o_baseer_pl_table thead th.is-share").textContent.trim()).toBe("% من الإيرادات");
     expect(document.querySelector('.o_baseer_pl_filter_chip[aria-label="المقارنة"]').textContent.includes("دون مقارنة") || document.querySelector('.o_baseer_pl_filter_chip[aria-label="المقارنة"]').textContent.includes("الفترة السابقة")).toBe(true);
     expect(document.querySelector(".o_baseer_pl_result .is-negative").textContent).toBe("-50.00");
 });

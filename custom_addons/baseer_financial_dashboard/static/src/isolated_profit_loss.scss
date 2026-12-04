@@ -131,14 +131,46 @@
         color: #614a22;
         font-size: 0.79rem;
     }
+    .o_baseer_pl_tax_note {
+        margin: 0.25rem 0 0;
+        color: var(--baseer-report-muted, #697386);
+        font-size: 0.78rem;
+        font-weight: 600;
+    }
+    .o_baseer_pl_reconciliation_warning {
+        margin: 0 0 0.8rem;
+        font-size: 0.8rem;
+        font-weight: 600;
+    }
+    .o_baseer_pl_reconciliation_ok {
+        margin: 0 0 0.8rem;
+        color: var(--baseer-report-muted, #697386);
+        font-size: 0.75rem;
+    }
     .o_baseer_pl_table_wrap { width: 100%; overflow: auto; }
     .o_baseer_pl_table { width: 100%; min-width: 34rem; border-collapse: collapse; table-layout: fixed; }
+    .o_baseer_pl_table .o_baseer_pl_col_account { width: 42%; }
+    .o_baseer_pl_table .o_baseer_pl_col_amount { width: auto; }
+    .o_baseer_pl_table .o_baseer_pl_col_share { width: 5.5rem; }
     .o_baseer_pl_table th,
     .o_baseer_pl_table td { padding: 0.5rem 0.65rem; border-bottom: 1px solid var(--baseer-report-line); vertical-align: middle; }
-    .o_baseer_pl_table th { width: 46%; text-align: start; font-weight: 400; }
-    .o_baseer_pl_table .is-number { width: auto; text-align: end; font-variant-numeric: tabular-nums; }
+    .o_baseer_pl_table th { text-align: start; font-weight: 400; }
+    .o_baseer_pl_table .is-number { text-align: end; font-variant-numeric: tabular-nums; }
+    .o_baseer_pl_table td.is-share {
+        color: var(--baseer-report-muted, #697386);
+        font-size: 0.86em;
+        font-weight: 400;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+    .o_baseer_pl_table td.is-share > span {
+        display: inline-block;
+        direction: ltr;
+        unicode-bidi: isolate;
+    }
     .o_baseer_pl_table thead th { color: var(--baseer-report-muted); font-size: 0.77rem; font-weight: 600; vertical-align: bottom; }
     .o_baseer_pl_table thead .is-number small { display: block; color: var(--baseer-report-muted); font-weight: 400; }
+    .o_baseer_pl_table thead th.is-share small { white-space: nowrap; }
     .o_baseer_pl_section { background: #d8dcdf; font-weight: 700; }
     .o_baseer_pl_section > th,
     .o_baseer_pl_section > td,
@@ -178,6 +210,9 @@
     .o_baseer_pl_source:focus-visible { outline: 2px solid var(--baseer-report-accent); outline-offset: 3px; }
     .o_baseer_pl_account th { padding-inline-start: 2rem; overflow-wrap: anywhere; }
     .o_baseer_pl_channel th { padding-inline-start: 3rem; overflow-wrap: anywhere; font-weight: 400; }
+    .o_baseer_pl_category th { padding-inline-start: 1.5rem; font-weight: 600; overflow-wrap: anywhere; }
+    .o_baseer_pl_category_line th { padding-inline-start: 2.75rem; font-weight: 400; overflow-wrap: anywhere; }
+    .o_baseer_pl_line_code { color: var(--baseer-report-muted, #697386); font-variant-numeric: tabular-nums; margin-inline-end: 0.25rem; }
     .o_baseer_pl_account_amount {
         width: 100%;
         padding: 0;
@@ -221,6 +256,8 @@
         .o_baseer_pl_net_income th { border-bottom: 0; }
         .o_baseer_pl_account th { padding-inline-start: 1.15rem; }
         .o_baseer_pl_channel th { padding-inline-start: 1.8rem; }
+        .o_baseer_pl_category th { padding-inline-start: 1rem; }
+        .o_baseer_pl_category_line th { padding-inline-start: 1.8rem; }
     }
 }
 
@@ -311,6 +348,8 @@
     .o_baseer_financial_kpi_top .fa { color: var(--financial-purple); font-size: 0.9rem; }
     .o_baseer_financial_kpi_value { display: block; margin: 0.6rem 0 0.42rem; color: var(--financial-ink); font-size: clamp(1rem, 1.45vw, 1.35rem); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
     .o_baseer_financial_kpi.is-negative .o_baseer_financial_kpi_value { color: var(--financial-red); }
+    .o_baseer_financial_kpi_share { display: block; margin: 0 0 0.3rem; color: var(--financial-muted); font-size: 0.72rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .o_baseer_pl_share_num { display: inline-block; direction: ltr; unicode-bidi: isolate; }
     .o_baseer_financial_change { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--financial-muted); font-size: 0.69rem; font-variant-numeric: tabular-nums; }
     .o_baseer_financial_change.is-positive { color: var(--financial-green); }
     .o_baseer_financial_change.is-negative { color: var(--financial-red); }
@@ -333,6 +372,29 @@
     .o_baseer_financial_waterfall_bar.is-neutral { background: #abb5c4; }
     .o_baseer_financial_waterfall_row strong { color: var(--financial-ink); font-size: 0.79rem; font-variant-numeric: tabular-nums; text-align: end; }
     .o_baseer_financial_waterfall_row strong.is-negative { color: var(--financial-red); }
+    .o_baseer_financial_waterfall_value { display: grid; justify-items: end; gap: 0.08rem; }
+    .o_baseer_financial_waterfall_share { color: var(--financial-muted); font-size: 0.67rem; font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; white-space: nowrap; }
+    .o_baseer_financial_expense_breakdown {
+        display: grid;
+        gap: 0.42rem;
+        margin-top: -0.3rem;
+        padding: 0.45rem 0.6rem;
+        padding-inline-start: 1rem;
+        border-inline-start: 2px solid var(--financial-line);
+        background: #fafbfd;
+        border-radius: 0.35rem;
+    }
+    .o_baseer_financial_expense_breakdown_row {
+        display: grid;
+        grid-template-columns: minmax(6.5rem, 0.9fr) minmax(4rem, 1.4fr) minmax(5rem, auto);
+        gap: 0.5rem;
+        align-items: center;
+    }
+    .o_baseer_financial_expense_breakdown_label { min-width: 0; color: var(--financial-muted); font-size: 0.71rem; line-height: 1.3; white-space: normal; overflow-wrap: anywhere; }
+    .o_baseer_financial_expense_breakdown_track { display: block; height: 0.35rem; overflow: hidden; border-radius: 999px; background: #eef0f5; }
+    .o_baseer_financial_expense_breakdown_bar { display: block; width: var(--financial-bar-width); min-width: 0.18rem; height: 100%; border-radius: inherit; background: var(--financial-amber); opacity: 0.8; }
+    .o_baseer_financial_expense_breakdown_value { display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 0.35rem; color: var(--financial-ink); font-size: 0.72rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .o_baseer_financial_expense_breakdown_share { color: var(--financial-muted); font-size: 0.66rem; direction: ltr; unicode-bidi: isolate; }
     .o_baseer_financial_statement .o_baseer_pl_table { min-width: 0; font-size: 0.78rem; }
     .o_baseer_financial_statement .o_baseer_pl_table th,
     .o_baseer_financial_statement .o_baseer_pl_table td { padding: 0.43rem 0.6rem; }

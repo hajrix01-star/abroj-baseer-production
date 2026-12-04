@@ -41,9 +41,11 @@
             <div class="page bpl-pdf" t-att-dir="'rtl' if arabic else 'ltr'">
                 <style>
                     .bpl-pdf {font-family: DejaVu Sans, Arial, sans-serif; color: #25364b; font-size: 9px;}
-                    .bpl-pdf h1 {font-size: 16px; margin: 0 0 5px; font-weight: 700;}
+                    .bpl-pdf h1 {font-size: 16px; margin: 0 0 4px; font-weight: 700;}
+                    .bpl-pdf .tax-note {color: #365063; font-size: 9px; font-weight: 600; margin: 0 0 8px;}
                     .bpl-pdf .meta {color: #657487; line-height: 1.6; margin-bottom: 12px; border-bottom: 1px solid #d7dde2; padding-bottom: 9px;}
                     .bpl-pdf .notice {color: #566a75; background: #d9eef2; padding: 6px 8px; margin: 8px 0 12px;}
+                    .bpl-pdf .reconciliation-warning {color: #842029; background: #f8d7da; border: 1px solid #f5c2c7; padding: 6px 8px; margin: 0 0 10px; font-weight: 600;}
                     .bpl-pdf table {width: 100%; border-collapse: collapse; table-layout: fixed;}
                     .bpl-pdf thead {display: table-header-group;}
                     .bpl-pdf tr {page-break-inside: avoid;}
@@ -51,6 +53,7 @@
                     .bpl-pdf th {font-weight: 600;}
                     .bpl-pdf .period {font-size: 8px; color: #566a75; font-weight: 400;}
                     .bpl-pdf .numeric {direction: ltr; unicode-bidi: isolate; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums;}
+                    .bpl-pdf .share {direction: ltr; unicode-bidi: isolate; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; color: #657487; font-size: 8px;}
                     .bpl-pdf .section th, .bpl-pdf .section td, .bpl-pdf .net_income th, .bpl-pdf .net_income td {background: #d9dde0; font-weight: 700;}
                     .bpl-pdf .net_income th, .bpl-pdf .net_income td {border-top: 1px solid #b6bfc7;}
                     .bpl-pdf .result th, .bpl-pdf .result td {font-weight: 600;}
@@ -60,30 +63,63 @@
                     .bpl-pdf .channel th {padding-inline-start: 28px; font-weight: 400;}
                 </style>
                 <h1 t-esc="'الربح والخسارة' if arabic else 'Profit and Loss'"/>
+                <div class="tax-note" t-esc="'الأرقام شاملة الضريبة' if arabic else 'Figures include VAT'"/>
                 <div class="meta">
                     <div><span t-esc="report['company']['name']"/> · <span t-esc="report['company']['currency_code']"/></div>
                     <div><span t-esc="'أُنشئ في' if arabic else 'Generated at'"/>: <span dir="ltr" t-esc="generated_at.strftime('%Y-%m-%d %H:%M')"/></div>
                     <div><span t-esc="'الدفاتر المختارة — تقرير جزئي' if arabic else 'Selected journals — partial report'" t-if="report['is_partial_journals']"/><span t-else="" t-esc="'جميع الدفاتر' if arabic else 'All journals'"/><span t-if="report['is_partial_journals']">: <span t-esc="journal_names"/></span></div>
                 </div>
-                <div class="notice" t-esc="'قيود مرحلة حسب التاريخ المحاسبي؛ التقرير يعاد حسابه عند الطباعة وليس لقطة تاريخية مجمدة.' if arabic else 'Posted entries by accounting date; recalculated at print time, not a frozen historical snapshot.'"/>
+                <div t-if="report.get('reconciliation') and report['reconciliation'].get('ok') is False" class="reconciliation-warning">
+                    <t t-set="rec_mismatches" t-value="[p for p in report['reconciliation'].get('periods', []) if p.get('ok') is False] or report['reconciliation'].get('periods', [])"/>
+                    <t t-if="rec_mismatches">
+                        <div t-foreach="rec_mismatches" t-as="rec_period">
+                            <t t-if="arabic">تنبيه: مجموع التقرير لا يطابق مجموع قيود الفترة — الفرق <span dir="ltr" t-esc="rec_period.get('difference', '')"/></t>
+                            <t t-else="">Warning: report total does not match period ledger entries — difference <span dir="ltr" t-esc="rec_period.get('difference', '')"/></t>
+                            <t t-if="len(periods) > 1 and rec_period.get('label')"> (<span t-esc="rec_period.get('label')"/>)</t>
+                        </div>
+                    </t>
+                    <div t-else="" t-esc="'تنبيه: مجموع التقرير لا يطابق مجموع قيود الفترة' if arabic else 'Warning: report total does not match period ledger entries'"/>
+                </div>
                 <table>
-                    <thead><tr>
-                        <th t-att-style="'width: 42%;' if len(periods) == 1 else 'width: 30%;'" t-esc="'الحساب' if arabic else 'Account'"/>
-                        <th t-foreach="periods" t-as="period" t-att-style="'width: 58%;' if len(periods) == 1 else ''" class="numeric">
-                            <div t-esc="period.get('display_label') or period['label']"/>
-                            <div class="period"><span t-esc="period['date_from']"/> — <span t-esc="period['date_to']"/></div>
-                            <div class="period" t-esc="'الرصيد' if arabic else 'Balance'"/>
-                        </th>
-                    </tr></thead>
+                    <thead>
+                        <tr>
+                            <th rowspan="2" t-att-style="'width: 42%;' if len(periods) == 1 else 'width: 24%;'" t-esc="'الحساب' if arabic else 'Account'"/>
+                            <th t-foreach="periods" t-as="period" colspan="2" class="numeric">
+                                <div t-esc="period.get('display_label') or period['label']"/>
+                                <div class="period"><span t-esc="period['date_from']"/> — <span t-esc="period['date_to']"/></div>
+                            </th>
+                        </tr>
+                        <tr>
+                            <t t-foreach="periods" t-as="period">
+                                <th t-att-style="'width: 38%;' if len(periods) == 1 else ''" class="numeric"><span class="period" t-esc="'الرصيد' if arabic else 'Balance'"/></th>
+                                <th t-att-style="'width: 20%;' if len(periods) == 1 else 'width: 9%;'" class="share"><span class="period" t-esc="'% من الإيرادات' if arabic else '% of revenue'"/></th>
+                            </t>
+                        </tr>
+                    </thead>
                     <tbody>
                         <t t-foreach="rows" t-as="row">
                         <tr t-att-class="row['kind'] + ' ' + row['key']">
                             <th scope="row" t-esc="labels[row['key']]"/>
-                            <td t-foreach="periods" t-as="period" t-att-class="'numeric ' + ('negative' if row['amounts'][period['key']]['negative'] else ('zero' if not row['amounts'][period['key']]['amount'].replace(',', '').replace('.', '').replace('0', '') else ''))" t-esc="row['amounts'][period['key']]['amount']"/>
+                            <t t-foreach="periods" t-as="period">
+                                <td t-att-class="'numeric ' + ('negative' if row['amounts'][period['key']]['negative'] else ('zero' if not row['amounts'][period['key']]['amount'].replace(',', '').replace('.', '').replace('0', '') else ''))" t-esc="row['amounts'][period['key']]['amount']"/>
+                                <td class="share" t-esc="share_display(row, period['key'])"/>
+                            </t>
                         </tr>
                         <t t-foreach="revenue_accounts.get(row['key'], [])" t-as="account">
-                            <tr class="account"><th scope="row"><span t-esc="account['code']"/> <span t-esc="account['name']"/></th><td t-foreach="periods" t-as="period" t-att-class="'numeric ' + ('negative' if account['amounts'][period['key']]['negative'] else '')" t-esc="account['amounts'][period['key']]['amount']"/></tr>
-                            <tr t-foreach="account.get('channels', [])" t-as="channel" class="channel"><th scope="row" t-esc="channel['name']"/><td t-foreach="periods" t-as="period" t-att-class="'numeric ' + ('negative' if channel['amounts'].get(period['key'], {}).get('negative') else '')" t-esc="channel['amounts'].get(period['key'], {}).get('amount', '0.00')"/></tr>
+                            <tr class="account">
+                                <th scope="row"><span t-esc="account['code']"/> <span t-esc="account['name']"/></th>
+                                <t t-foreach="periods" t-as="period">
+                                    <td t-att-class="'numeric ' + ('negative' if account['amounts'][period['key']]['negative'] else '')" t-esc="account['amounts'][period['key']]['amount']"/>
+                                    <td class="share" t-esc="share_display(account, period['key'])"/>
+                                </t>
+                            </tr>
+                            <tr t-foreach="account.get('channels', [])" t-as="channel" class="channel">
+                                <th scope="row" t-esc="channel['name']"/>
+                                <t t-foreach="periods" t-as="period">
+                                    <td t-att-class="'numeric ' + ('negative' if channel['amounts'].get(period['key'], {}).get('negative') else '')" t-esc="channel['amounts'].get(period['key'], {}).get('amount', '0.00')"/>
+                                    <td class="share" t-esc="share_display(channel, period['key'])"/>
+                                </t>
+                            </tr>
                         </t>
                         </t>
                     </tbody>

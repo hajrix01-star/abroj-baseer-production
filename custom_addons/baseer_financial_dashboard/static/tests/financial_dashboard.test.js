@@ -1,7 +1,8 @@
 /** @odoo-module **/
 
-import { expect, test } from "@odoo/hoot";
+import { expect, globals, test, withFetch } from "@odoo/hoot";
 import { BaseerFinancialDashboard } from "@baseer_financial_dashboard/financial_dashboard";
+import { IsolatedFinancialProfitLoss } from "@baseer_financial_dashboard/isolated_profit_loss";
 import { SalesPaymentsDashboard, dashboardOperationsOrm } from "@baseer_financial_dashboard/financial_sales_payments";
 
 test("only dashboard operations calls use the isolated source", () => {
@@ -94,4 +95,56 @@ test("sales dashboard cards preserve the server-owned amounts without calculatio
     expect(dashboard.salesDashboard.cards.map((card) => card.value.amount)).toEqual(["100.00", "40.00", "60.00"]);
     dashboard.state.report.periods = [];
     expect(dashboard.salesDashboard).toBe(null);
+});
+
+function isolatedReport(language = "ar") {
+    const instance = Object.create(IsolatedFinancialProfitLoss.prototype);
+    instance.lang = language;
+    instance.state = { filters: { tax_inclusive: true, period: { kind: "month" }, comparison: { kind: "none" }, journal_ids: [] }, report: null };
+    return instance;
+}
+
+async function isolatedTemplate() {
+    const response = await withFetch(globals.fetch, () => fetch("/baseer_financial_dashboard/static/src/isolated_profit_loss.xml"));
+    expect(response.ok).toBe(true);
+    return await response.text();
+}
+
+test("isolated financial P&L is always VAT inclusive, has no toggle and says so", async () => {
+    const source = await isolatedTemplate();
+    expect(source.includes('data-testid="tax-inclusive-note"')).toBe(true);
+    expect(source.includes("toggleTaxBasis")).toBe(false);
+    expect(source.includes("o_baseer_pl_tax_toggle")).toBe(false);
+    expect(source.includes('data-testid="reconciliation-warning"')).toBe(true);
+    expect(source.includes('data-testid="reconciliation-ok"')).toBe(false);
+    expect(source.includes('data-testid="financial-notes"')).toBe(false);
+    expect(source.includes("o_baseer_report_notice")).toBe(false);
+    expect(/\bString\(|\bNumber\(/.test(source)).toBe(false);
+    const report = isolatedReport("ar");
+    expect(report.labels.taxInclusiveNote).toBe("الأرقام شاملة الضريبة");
+    expect(isolatedReport("en").labels.taxInclusiveNote).toBe("Figures include VAT");
+    expect("toggleTaxBasis" in report).toBe(false);
+});
+
+test("isolated financial P&L names materials cost and shows revenue shares", async () => {
+    const report = isolatedReport("ar");
+    expect(report.labels.cost_of_sales).toBe("تكلفة المواد");
+    expect(report.labels.expense_direct_cost).toBe("تكلفة المواد");
+    expect(isolatedReport("en").labels.cost_of_sales).toBe("Cost of sales");
+    const source = await isolatedTemplate();
+    expect(source.includes("card.share")).toBe(true);
+    expect(source.includes("o_baseer_pl_category")).toBe(true);
+    expect(source.includes("expense_breakdown")).toBe(true);
+    expect(source.includes("is-share")).toBe(true);
+    report.state.report = { periods: [{ key: "current", role: "primary" }, { key: "comparison", role: "comparison" }] };
+    expect(report.rowColspan()).toBe(5);
+});
+
+test("isolated financial P&L warning is empty when reconciled and names the difference on mismatch", () => {
+    const report = isolatedReport("ar");
+    report.state.report = { periods: [{ key: "current", role: "primary" }], reconciliation: { ok: true, periods: [] } };
+    expect(report.reconciliationWarningLines.length).toBe(0);
+    report.state.report.reconciliation = { ok: false, periods: [{ key: "current", label: "Oct 2026", difference: "5.00", ledger_line_count: 12, ok: false }] };
+    expect(report.reconciliationWarningLines[0].includes("5.00")).toBe(true);
+    expect(report.reconciliationWarningLines[0].startsWith("تنبيه: مجموع التقرير لا يطابق مجموع قيود الفترة")).toBe(true);
 });

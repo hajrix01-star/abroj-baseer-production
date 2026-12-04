@@ -53,7 +53,7 @@ class ProfitLossDrill(models.AbstractModel):
         return company, domain
 
     def _drill_rows(self, filters, selector):
-        self = self.with_context(_baseer_pl_inclusive=self._tax_inclusive(filters))
+        self = self.with_context(_baseer_pl_inclusive=self._tax_inclusive_display(filters))
         company, domain = self._drill_scope(filters, selector)
         currency = company.currency_id
         ar = (self.env.lang or '').startswith('ar')

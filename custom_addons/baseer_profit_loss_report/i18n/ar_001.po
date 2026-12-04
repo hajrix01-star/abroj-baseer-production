@@ -13,7 +13,7 @@ msgstr "الإيرادات"
 #. odoo-python
 #: code:addons/baseer_profit_loss_report/models/profit_loss.py:0
 msgid "Cost of Sales"
-msgstr "تكلفة المبيعات"
+msgstr "تكلفة المواد"
 
 #. module: baseer_profit_loss_report
 #. odoo-python

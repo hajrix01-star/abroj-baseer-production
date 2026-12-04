@@ -1,5 +1,7 @@
 """Bounded presentation of keyed P&L periods and all account sections."""
 
+from decimal import Decimal
+
 from odoo import _, models
 from odoo.exceptions import ValidationError
 from odoo.fields import Domain
@@ -12,15 +14,22 @@ class ProfitLossExport(models.AbstractModel):
     _inherit = 'baseer.profit.loss.report'
 
     def _get_export_document(self, filters):
-        self = self.with_context(_baseer_pl_inclusive=self._tax_inclusive(filters))
+        self = self.with_context(_baseer_pl_inclusive=self._tax_inclusive_display(filters))
         require_active_filters(self.env, filters, {
             'company_id', 'period', 'comparison', 'journal_ids', 'date_from', 'date_to',
             'period_mode', 'anchor_date', 'period_direction', 'comparison_mode', 'comparison_count',
             'comparison_order', 'comparison_date_from', 'comparison_date_to', 'tax_inclusive',
         })
-        company, _journals, periods, _period_control, _comparison_control = self._scope(filters)
-        grouped = {period['key']: self._section_rows(period['domain']) for period in periods}
-        report_rows, _totals = self._report_rows(grouped, periods, company.currency_id)
+        company, journal_ids, periods, _period_control, _comparison_control = self._scope(filters)
+        grouped = {}
+        adjustments_by_period = {}
+        for period in periods:
+            adjustments = {}
+            grouped[period['key']] = self._section_rows(
+                period['domain'], adjustments_out=adjustments,
+            )
+            adjustments_by_period[period['key']] = adjustments
+        report_rows, totals = self._report_rows(grouped, periods, company.currency_id)
         # All collections live only in this call. The normal verified collectors,
         # account ordering, native amounts and channel allocation remain authoritative.
         # Reject an excessive account projection before the optional POS work.
@@ -40,9 +49,21 @@ class ProfitLossExport(models.AbstractModel):
         rendered_ids = [account_id for ids in section_ids.values() for account_id in ids]
         if len(set(rendered_ids)) != len(rendered_ids):
             raise ValidationError(_('The export account sections overlap. Retry after correcting the report layout.'))
+        revenue_totals = {period['key']: totals[period['key']]['income'] for period in periods}
+        expense_categories, _expense_breakdown, expense_cat_totals = self._expense_analytic_breakdown(
+            company, periods, grouped, revenue_totals,
+            adjustments_by_period=adjustments_by_period, strict=True,
+        )
+        non_expense_account_count = sum(
+            len(ids) for sec, ids in section_ids.items() if sec != 'expense'
+        )
+        expense_row_count = sum(1 + len(cat['lines']) for cat in expense_categories)
+        base_row_count = len(report_rows) + non_expense_account_count + expense_row_count
+        if base_row_count > 5000:
+            raise ValidationError(_('The export is limited to 5,000 rows. Narrow the period or selected journals.'))
         income_ids = sorted(section_ids.get('income', set()) | section_ids.get('income_other', set()))
         channel_periods = {}
-        budget = {'keys': set(), 'limit': 5000 - len(report_rows) - len(rendered_ids)}
+        budget = {'keys': set(), 'limit': 5000 - base_row_count}
         for period in periods if income_ids else []:
             channels = self._revenue_channels(
                 company, period['domain'] & Domain('account_id', 'in', income_ids),
@@ -56,42 +77,83 @@ class ProfitLossExport(models.AbstractModel):
         period_labels = [('الفترة' if arabic else 'Period') + (f' {index}' if len(periods) > 1 else '')
                          for index in range(1, len(periods) + 1)]
         columns = [{'key': 'label', 'label': 'الحساب' if arabic else 'Account', 'type': 'text', 'width': 52}]
-        columns += [{'key': period['key'], 'label': label if len(periods) > 1 else ('المبلغ' if arabic else 'Amount'),
-                     'type': 'money', 'width': 24} for period, label in zip(periods, period_labels)]
+        for period, label in zip(periods, period_labels):
+            columns.append({
+                'key': period['key'],
+                'label': label if len(periods) > 1 else ('المبلغ' if arabic else 'Amount'),
+                'type': 'money',
+                'width': 22,
+            })
+            columns.append({
+                'key': f"{period['key']}_share",
+                'label': (f'{label} (%)' if len(periods) > 1
+                          else ('% من الإيرادات' if arabic else '% of revenue')),
+                'type': 'percent',
+                'width': 14,
+            })
         rows = []
 
-        def add_row(label, amounts, kind='detail', indent=0):
+        def share_cell(shares_dict, period_key):
+            share = (shares_dict or {}).get(period_key)
+            if not share or not share.get('available') or not share.get('ratio'):
+                return None
+            return Decimal(share['ratio'])
+
+        def add_row(label, amounts, shares=None, kind='detail', indent=0):
             if len(rows) >= 5000:
                 raise ValidationError(_('The export is limited to 5,000 rows. Narrow the period or selected journals.'))
-            rows.append({'kind': kind, 'indent': indent, 'cells': {'label': label,
-                         **{period['key']: source_money(amounts[period['key']]['amount']) for period in periods}}})
+            cells = {'label': label}
+            for period in periods:
+                pk = period['key']
+                cells[pk] = source_money(amounts[pk]['amount'])
+                cells[f'{pk}_share'] = share_cell(shares, pk)
+            rows.append({'kind': kind, 'indent': indent, 'cells': cells})
 
         for row in report_rows:
             label = LABELS.get(row['key'], (row['label'], row['label']))[0 if arabic else 1]
-            add_row(label, row['amounts'], 'total' if row['kind'] == 'result' else row['kind'])
+            add_row(label, row['amounts'], row.get('shares'),
+                    'total' if row['kind'] == 'result' else row['kind'])
             if not row.get('expandable'):
                 continue
-            detail = self._account_section(company, periods, grouped, row['section'],
-                                           channel_periods=channel_periods)
+            if row['section'] == 'expense':
+                for category in expense_categories:
+                    add_row(category['name'], category['amounts'], category.get('shares'), indent=1)
+                    for line in category['lines']:
+                        line_label = f"{line['code']} {line['name']}".strip()
+                        add_row(line_label, line['amounts'], line.get('shares'), indent=2)
+                continue
+            detail = self._account_section(
+                company, periods, grouped, row['section'],
+                channel_periods=channel_periods, revenue_totals=revenue_totals,
+            )
             if detail['total_count'] != len(detail['accounts']):
                 raise ValidationError(_('The complete report is not available. Retry.'))
             for account in detail['accounts']:
-                add_row(f"{account['code']} {account['name']}".strip(), account['amounts'], indent=1)
+                add_row(f"{account['code']} {account['name']}".strip(),
+                        account['amounts'], account.get('shares'), indent=1)
                 for channel in account.get('channels', []):
-                    add_row(channel['name'], channel['amounts'], indent=2)
-        journals = self.env['account.journal'].with_context(active_test=False).browse(filters.get('journal_ids', []))
+                    add_row(channel['name'], channel['amounts'], channel.get('shares'), indent=2)
+        journals = self.env['account.journal'].with_context(active_test=False).browse(journal_ids)
         journals.check_access('read')
-        metadata = [('الدفاتر' if arabic else 'Journals', ', '.join(journals.mapped('display_name')) if journals
-                     else ('جميع الدفاتر' if arabic else 'All journals'))]
+        basis = 'شامل الضريبة' if arabic else 'Tax inclusive'
+        metadata = [
+            ('أساس الضريبة' if arabic else 'Tax basis', basis),
+            ('الدفاتر' if arabic else 'Journals', ', '.join(journals.mapped('display_name')) if journals
+             else ('جميع الدفاتر' if arabic else 'All journals')),
+        ]
         metadata += [(label, f"{period['date_from']} — {period['date_to']}") for period, label in zip(periods, period_labels)]
-        inclusive = self._tax_inclusive(filters)
-        basis = (('شامل الضريبة' if inclusive else 'غير شامل الضريبة') if arabic
-                 else ('Tax inclusive' if inclusive else 'Tax exclusive'))
-        title = ('الربح والخسارة' if arabic else 'Profit and Loss') + ' — ' + basis
-        notes = ['قيود مرحلة فقط' if arabic else 'Posted entries only']
-        if inclusive:
-            title += ' (عرض إداري)' if arabic else ' (Management view)'
-            notes.append('عرض إداري شامل الضريبة؛ صافي الربح المعروض ليس صافي الربح المحاسبي.' if arabic else
-                         'Tax-inclusive management view; the net profit shown is not accounting net profit.')
-        metadata.insert(0, ('أساس الضريبة' if arabic else 'Tax basis', basis))
+        title = 'الربح والخسارة — شامل الضريبة' if arabic else 'Profit and Loss — Tax inclusive'
+        reconciliation = self._reconciliation_payload(
+            company, journal_ids, periods, grouped, totals,
+            adjustments_by_period, expense_cat_totals,
+        )
+        notes = ['الأرقام شاملة الضريبة' if arabic else 'Figures include VAT']
+        if not reconciliation['ok']:
+            mismatches = [item for item in reconciliation['periods'] if not item['ok']]
+            for item in mismatches or reconciliation['periods']:
+                notes.append(
+                    f"تنبيه: مجموع التقرير لا يطابق مجموع قيود الفترة ({item['label']}) — الفرق: {item['difference']}"
+                    if arabic else
+                    f"Warning: report total does not match period ledger entries ({item['label']}) — difference: {item['difference']}"
+                )
         return export_document(self.env, title, columns, rows, metadata=metadata, notes=notes)

@@ -26,8 +26,11 @@
                 <div><span t-esc="'أُنشئ في' if arabic else 'Generated at'"/>: <span dir="ltr" t-esc="generated_at.strftime('%Y-%m-%d %H:%M')"/></div>
                 <div><span t-if="is_partial_journals" t-esc="'الدفاتر المختارة، تقرير جزئي' if arabic else 'Selected journals, partial report'"/><span t-else="" t-esc="'جميع الدفاتر' if arabic else 'All journals'"/><span t-if="is_partial_journals">: <span t-esc="journal_names"/></span></div>
             </div>
+            <div class="notice" t-esc="snapshot['basis']"/>
         </xpath>
-        <xpath expr="//div[@class='notice']" position="replace"><div class="notice" t-esc="snapshot['basis']"/></xpath>
+        <!-- P&L-only additions (VAT note, reconciliation warning) do not apply to the owner matrix. -->
+        <xpath expr="//div[hasclass('tax-note')]" position="replace"/>
+        <xpath expr="//div[hasclass('reconciliation-warning')]" position="replace"/>
         <xpath expr="//div[@class='footer']" position="replace"/>
         <xpath expr="//div[@class='page bpl-pdf']" position="after">
             <div class="footer" style="font-family: DejaVu Sans, Arial, sans-serif; font-size: 8px; color: #657487; border-top: 1px solid #d9dfe4; padding-top: 4px;" t-att-dir="'rtl' if arabic else 'ltr'">

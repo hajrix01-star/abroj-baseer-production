@@ -1,15 +1,97 @@
 /** @odoo-module **/
 
-import { Component, onWillStart, onWillUnmount, useState } from "@odoo/owl";
+import { Component, onMounted, onWillDestroy, onWillStart, onWillUnmount, useState } from "@odoo/owl";
+import { Dialog } from "@web/core/dialog/dialog";
 import { registry } from "@web/core/registry";
 import { _t } from "@web/core/l10n/translation";
 import { userBus } from "@web/core/user";
-import { useBus, useService } from "@web/core/utils/hooks";
+import { useBus, useOwnedDialogs, useService } from "@web/core/utils/hooks";
+import { FormViewDialog } from "@web/views/view_dialogs/form_view_dialog";
 import { detectPreset, rangeForPreset } from "./date_range";
 
 const MODEL = "baseer.purchase.daily.report";
 const PAGE_SIZE = 50;
 const PRESETS = ["today", "yesterday", "this_month", "last_month"];
+
+class PurchaseCellDialog extends Component {
+    static template = "baseer_purchase_daily_report.CellDialog";
+    static components = { Dialog };
+    static props = {
+        close: Function,
+        selection: Object,
+        filters: Object,
+        openInvoiceDetail: Function,
+        errorMessage: Function,
+    };
+
+    setup() {
+        this.orm = useService("orm");
+        this.addDialog = useOwnedDialogs();
+        this.requestId = 0;
+        this.state = useState({ data: null, loading: true, error: "" });
+        this.offset = this.props.selection.offset;
+        onMounted(() => this.loadPage(this.offset));
+        onWillDestroy(() => { this.requestId++; });
+    }
+
+    get labels() {
+        return {
+            loading: _t("Loading purchases…"), retry: _t("Try again"),
+            empty: _t("No records contribute to this value."),
+            total: _t("Total"), entryDate: _t("Journal entry date"),
+            previous: _t("Previous"), next: _t("Next"), page: _t("Page"),
+            openInvoice: _t("Open invoice in Odoo"), openEntry: _t("Open journal entry"),
+            viewInvoice: _t("View details"),
+            draft: _t("Draft"), creditNote: _t("Supplier credit note"),
+        };
+    }
+
+    get title() {
+        const { label, day } = this.props.selection;
+        const { from, to } = this.props.filters;
+        return `${label} · ${day || (from === to ? from : `${from} – ${to}`)}`;
+    }
+
+    get pageNumber() { return Math.floor(this.offset / PAGE_SIZE) + 1; }
+
+    async loadPage(offset) {
+        const request = ++this.requestId;
+        const { from, to, payment, method } = this.props.filters;
+        const { column, day } = this.props.selection;
+        this.offset = offset;
+        this.state.loading = true;
+        this.state.error = "";
+        try {
+            const data = await this.orm.call(MODEL, "get_cell", [from, to, payment, method, column, day, offset]);
+            if (request === this.requestId) { this.state.data = data; }
+        } catch (error) {
+            if (request === this.requestId) { this.state.error = this.props.errorMessage(error); }
+        } finally {
+            if (request === this.requestId) { this.state.loading = false; }
+        }
+    }
+
+    retry() { return this.loadPage(this.offset); }
+    previousPage() { return this.loadPage(Math.max(0, this.offset - PAGE_SIZE)); }
+    nextPage() { return this.loadPage(this.offset + PAGE_SIZE); }
+
+    viewInvoice(id) {
+        this.props.close();
+        return this.props.openInvoiceDetail(id, this.offset);
+    }
+
+    openNative(id, title) {
+        this.addDialog(FormViewDialog, {
+            resModel: "account.move",
+            resId: id,
+            title,
+            readonly: true,
+            preventEdit: true,
+            preventCreate: true,
+            canExpand: false,
+        });
+    }
+}
 
 export class PurchaseDailyReport extends Component {
     static template = "baseer_purchase_daily_report.Report";
@@ -18,6 +100,7 @@ export class PurchaseDailyReport extends Component {
     setup() {
         this.orm = useService("orm");
         this.action = useService("action");
+        this.addDialog = useOwnedDialogs();
         const initial = rangeForPreset("this_month");
         this.requestId = 0;
         this.state = useState({
@@ -30,10 +113,6 @@ export class PurchaseDailyReport extends Component {
             payload: null,
             loading: true,
             error: "",
-            expanded: null,
-            dayData: null,
-            dayLoading: false,
-            dayError: "",
             invoice: null,
             invoiceLoading: false,
             invoiceError: "",
@@ -60,7 +139,7 @@ export class PurchaseDailyReport extends Component {
             dateNote: _t("Grouped by invoice date · Payment status is current"),
             total: _t("Total"), paidAmount: _t("Paid amount"), residual: _t("Outstanding"),
             paidUnavailable: _t("Unavailable"), paidPending: _t("Pending payment excluded"),
-            documents: _t("documents"), show: _t("Show transactions"), hide: _t("Hide transactions"),
+            documents: _t("documents"),
             invoice: _t("Supplier bill"), refund: _t("Supplier credit note"),
             vendor: _t("Supplier"), reference: _t("Reference"), date: _t("Invoice date"),
             enteredBy: _t("Entered by"), batchEntry: _t("Batch line creator"), invoiceEntry: _t("Invoice creator"),
@@ -169,8 +248,8 @@ export class PurchaseDailyReport extends Component {
         };
         this.state.loading = true;
         this.state.error = "";
-        this.state.expanded = null;
-        this.state.dayData = null;
+        this.closeCell?.();
+        this.returnToCell = null;
         this.state.invoice = null;
         this.state.invoiceLoading = false;
         this.state.invoiceError = "";
@@ -188,32 +267,21 @@ export class PurchaseDailyReport extends Component {
         }
     }
 
-    async toggleDay(day) {
-        if (this.state.expanded === day) {
-            this.requestId++;
-            this.state.expanded = null;
-            this.state.dayData = null;
-            this.state.dayLoading = false;
-            return;
-        }
-        this.state.expanded = day;
-        this.state.dayData = null;
-        await this.loadDay(0);
-    }
-
-    async loadDay(offset) {
-        const request = ++this.requestId;
-        const day = this.state.expanded;
-        this.state.dayLoading = true;
-        this.state.dayError = "";
-        try {
-            const result = await this.orm.call(MODEL, "get_day", [day, this.state.applied.payment, offset, this.state.applied.method]);
-            if (request === this.requestId) { this.state.dayData = result; }
-        } catch (error) {
-            if (request === this.requestId) { this.state.dayError = this.errorMessage(error); }
-        } finally {
-            if (request === this.requestId) { this.state.dayLoading = false; }
-        }
+    openCell(column, label, day = false, offset = 0) {
+        this.closeCell?.();
+        const selection = { column, label, day, offset };
+        const close = this.addDialog(PurchaseCellDialog, {
+            selection,
+            filters: { ...this.state.applied },
+            openInvoiceDetail: (id, previousOffset) => {
+                this.returnToCell = { ...selection, offset: previousOffset };
+                return this.openInvoice(id);
+            },
+            errorMessage: (error) => this.errorMessage(error),
+        }, { onClose: () => {
+            if (this.closeCell === close) { this.closeCell = null; }
+        } });
+        this.closeCell = close;
     }
 
     async openInvoice(id) {
@@ -236,6 +304,11 @@ export class PurchaseDailyReport extends Component {
         this.state.invoice = null;
         this.state.invoiceError = "";
         this.state.invoiceLoading = false;
+        if (this.returnToCell) {
+            const { column, label, day, offset } = this.returnToCell;
+            this.returnToCell = null;
+            this.openCell(column, label, day, offset);
+        }
     }
 
     async openCustody() {
@@ -246,11 +319,6 @@ export class PurchaseDailyReport extends Component {
 
     get purchaseColspan() {
         return 3 + (this.state.payload?.table?.columns.length || 0);
-    }
-
-    get billRowspan() {
-        const data = this.state.dayData;
-        return (data?.rows.length || 0) + (data && (data.offset || data.has_more) ? 1 : 0);
     }
 
     get splitParts() {
@@ -304,15 +372,31 @@ export class PurchaseDailyReport extends Component {
     }
 
     shortDate(value) { return (value || "").slice(5); }
-    shortNumber(value) { return (value || "").split("/").pop(); }
-
-    tableAmount(row, key) {
-        return (row.amounts && row.amounts[key]) || "";
+    get gridColumns() {
+        const table = this.state.payload.table;
+        const columns = [
+            { key: "count", label: this.labels.invoiceCount },
+            ...table.columns,
+            { key: "total", label: this.labels.purchaseTotal, cellClass: "bpr-strong" },
+        ];
+        if (table.show_custody) {
+            columns.push(
+                { key: "transfer", label: this.labels.custodyTransfer, cellClass: "bpr-g2" },
+                { key: "balance", label: this.labels.custodyBalanceCol },
+            );
+        }
+        return columns;
     }
 
-    previousPage() { return this.loadDay(Math.max(0, this.state.dayData.offset - PAGE_SIZE)); }
-    nextPage() { return this.loadDay(this.state.dayData.offset + PAGE_SIZE); }
-    get pageNumber() { return String(Math.floor((this.state.dayData?.offset || 0) / PAGE_SIZE) + 1); }
+    cellValue(row, key) {
+        return row[key] ?? row.amounts?.[key] ?? "";
+    }
+
+    footerValue(key) {
+        const table = this.state.payload.table;
+        return table[key === "transfer" ? "transfer_total" : key] ?? table.totals[key] ?? "";
+    }
+    cellLabel(label, value) { return _t("View %s details (%s)", label, String(value)); }
 }
 
 registry.category("actions").add("baseer_purchase_daily_report.action", PurchaseDailyReport);

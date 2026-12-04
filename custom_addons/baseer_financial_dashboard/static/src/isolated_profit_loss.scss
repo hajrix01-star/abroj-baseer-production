@@ -287,7 +287,7 @@
     color: var(--financial-ink);
 
     .o_baseer_pl_paper {
-        max-width: 1440px;
+        max-width: 100%;
         padding: clamp(1rem, 2vw, 1.7rem);
         border: 1px solid var(--financial-line);
         border-radius: 0.8rem;
@@ -362,6 +362,7 @@
     .o_baseer_financial_change.is-unavailable { color: #8b94a2; }
     .o_baseer_financial_grid { display: grid; gap: 0.9rem; margin-top: 0.9rem; }
     .o_baseer_financial_grid_analysis { grid-template-columns: minmax(24rem, 1.35fr) minmax(18rem, 0.96fr); }
+    .o_baseer_financial_grid_analysis.o_baseer_financial_grid_single { grid-template-columns: minmax(0, 1fr); }
     .o_baseer_financial_grid_detail { grid-template-columns: 1fr; }
     .o_baseer_financial_notes ul { display: grid; gap: 0.55rem; margin: 0; padding: 1rem; list-style: none; }
     .o_baseer_financial_notes li { display: flex; gap: 0.48rem; align-items: start; color: var(--financial-muted); font-size: 0.78rem; line-height: 1.45; }
@@ -404,7 +405,8 @@
     .o_baseer_financial_expense_breakdown_bar { display: block; width: var(--financial-bar-width); min-width: 0.18rem; height: 100%; border-radius: inherit; background: var(--financial-amber); opacity: 0.8; }
     .o_baseer_financial_expense_breakdown_value { display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 0.35rem; color: var(--financial-ink); font-size: 0.72rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .o_baseer_financial_expense_breakdown_share { color: var(--financial-muted); font-size: 0.66rem; direction: ltr; unicode-bidi: isolate; }
-    .o_baseer_financial_statement .o_baseer_pl_table { min-width: 0; font-size: 0.78rem; }
+    .o_baseer_financial_statement .o_baseer_pl_table_wrap { max-width: 100%; overflow-x: auto; }
+    .o_baseer_financial_statement .o_baseer_pl_table { min-width: 0; width: 100%; font-size: 0.78rem; }
     .o_baseer_financial_statement .o_baseer_pl_table th,
     .o_baseer_financial_statement .o_baseer_pl_table td { padding: 0.43rem 0.6rem; }
     .o_baseer_financial_statement .o_baseer_pl_table .o_baseer_pl_section { background: #f0f2f7; }
@@ -479,3 +481,16 @@
 }
 
 }
+
+
+    .o_baseer_financial_delivery_apps { min-width: 0; }
+    .o_baseer_financial_delivery_table { min-width: 0; width: 100%; }
+    .o_baseer_financial_delivery_table th,
+    .o_baseer_financial_delivery_table td { font-size: 0.8rem; }
+    .o_baseer_financial_delivery_total { background: #f0f2f7; font-weight: 700; }
+    .o_baseer_financial_delivery_total th,
+    .o_baseer_financial_delivery_total td { font-weight: 700; }
+    .o_baseer_financial_delivery_flags { margin: 0.7rem 1rem 1rem; padding: 0; list-style: none; color: #6b4e16; font-size: 0.75rem; }
+    .o_baseer_financial_delivery_flags li { margin: 0.2rem 0; }
+    .o_baseer_financial_delivery_flags .is-warning { color: #8a4b12; }
+    .o_baseer_financial_delivery_flags .is-info { color: var(--financial-muted); }

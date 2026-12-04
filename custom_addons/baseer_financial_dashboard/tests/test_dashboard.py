@@ -6,6 +6,12 @@ from odoo.exceptions import AccessError, ValidationError
 from odoo.tests.common import TransactionCase, tagged
 
 
+def without_delivery_apps(report):
+    dashboard = dict(report['dashboard'])
+    dashboard.pop('delivery_apps', None)
+    return {**report, 'dashboard': dashboard}
+
+
 @tagged('post_install', '-at_install')
 class TestFinancialDashboard(TransactionCase):
     def test_financial_dashboard_is_a_distinct_finance_dashboard(self):
@@ -341,8 +347,8 @@ class TestFinancialDashboard(TransactionCase):
         dash_false = self.env['baseer.financial.dashboard.report'].get_dashboard_report(
             {**filters, 'tax_inclusive': False},
         )
-        self.assertEqual(dash_report, pl_report)
-        self.assertEqual(dash_false, pl_report)
+        self.assertEqual(without_delivery_apps(dash_report), pl_report)
+        self.assertEqual(without_delivery_apps(dash_false), pl_report)
 
         rows = {row['key']: row for row in dash_report['rows']}
         self.assertEqual(rows['income']['amounts']['current']['amount'], '230.00')
@@ -457,7 +463,7 @@ class TestFinancialDashboard(TransactionCase):
         dash = self.env['baseer.financial.dashboard.report']
         oct_pl = pl.get_report(oct_filters)
         oct_dash = dash.get_dashboard_report(oct_filters)
-        self.assertEqual(oct_dash, oct_pl)
+        self.assertEqual(without_delivery_apps(oct_dash), oct_pl)
         self.assertEqual(oct_dash['recognition_basis'], 'payment')
         oct_keys = [row['key'] for row in oct_dash['rows']]
         net_idx = oct_keys.index('net_income')
@@ -469,7 +475,7 @@ class TestFinancialDashboard(TransactionCase):
 
         nov_pl = pl.get_report(nov_filters)
         nov_dash = dash.get_dashboard_report(nov_filters)
-        self.assertEqual(nov_dash, nov_pl)
+        self.assertEqual(without_delivery_apps(nov_dash), nov_pl)
         nov_rows = {row['key']: row for row in nov_dash['rows']}
         self.assertEqual(nov_rows['expense']['amounts']['current']['amount'], '115.00')
         self.assertEqual(nov_rows['unpaid_vendor_bills']['amounts']['current']['amount'], '0.00')

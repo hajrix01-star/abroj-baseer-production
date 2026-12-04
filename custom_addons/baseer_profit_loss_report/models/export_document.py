@@ -15,6 +15,7 @@ class ProfitLossExport(models.AbstractModel):
 
     def _get_export_document(self, filters):
         self = self.with_context(_baseer_pl_inclusive=self._tax_inclusive_display(filters))
+        self = self._with_payment_alloc_cache()
         require_active_filters(self.env, filters, {
             'company_id', 'period', 'comparison', 'journal_ids', 'date_from', 'date_to',
             'period_mode', 'anchor_date', 'period_direction', 'comparison_mode', 'comparison_count',
@@ -64,11 +65,18 @@ class ProfitLossExport(models.AbstractModel):
             company, periods, grouped, revenue_totals,
             adjustments_by_period=adjustments_by_period, strict=True,
         )
+        cost_categories, _cost_breakdown, cost_cat_totals = self._expense_analytic_breakdown(
+            company, periods, grouped, revenue_totals,
+            adjustments_by_period=adjustments_by_period, strict=True,
+            account_types=('expense_direct_cost',),
+        )
+        analytic_sections = {'expense', 'expense_direct_cost'}
         non_expense_account_count = sum(
-            len(ids) for sec, ids in section_ids.items() if sec != 'expense'
+            len(ids) for sec, ids in section_ids.items() if sec not in analytic_sections
         )
         expense_row_count = sum(1 + len(cat['lines']) for cat in expense_categories)
-        base_row_count = len(report_rows) + non_expense_account_count + expense_row_count
+        cost_row_count = sum(1 + len(cat['lines']) for cat in cost_categories)
+        base_row_count = len(report_rows) + non_expense_account_count + expense_row_count + cost_row_count
         if base_row_count > 5000:
             raise ValidationError(_('The export is limited to 5,000 rows. Narrow the period or selected journals.'))
         income_ids = sorted(section_ids.get('income', set()) | section_ids.get('income_other', set()))
@@ -141,6 +149,13 @@ class ProfitLossExport(models.AbstractModel):
                         line_label = f"{line['code']} {line['name']}".strip()
                         add_row(line_label, line['amounts'], line.get('shares'), indent=2)
                 continue
+            if row['section'] == 'expense_direct_cost':
+                for category in cost_categories:
+                    add_row(category['name'], category['amounts'], category.get('shares'), indent=1)
+                    for line in category['lines']:
+                        line_label = f"{line['code']} {line['name']}".strip()
+                        add_row(line_label, line['amounts'], line.get('shares'), indent=2)
+                continue
             detail = self._account_section(
                 company, periods, grouped, row['section'],
                 channel_periods=channel_periods, revenue_totals=revenue_totals,
@@ -171,6 +186,7 @@ class ProfitLossExport(models.AbstractModel):
         reconciliation = self._reconciliation_payload(
             company, journal_ids, periods, grouped, totals,
             adjustments_by_period, expense_cat_totals,
+            cost_of_sales_cat_totals=cost_cat_totals,
         )
         notes = ['الأرقام شاملة الضريبة' if arabic else 'Figures include VAT']
         if not reconciliation['ok']:

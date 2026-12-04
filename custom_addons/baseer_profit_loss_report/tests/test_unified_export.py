@@ -125,7 +125,7 @@ class TestUnifiedExport(TransactionCase):
                    'total' if row['kind'] == 'result' else row['kind'])
             if not row.get('expandable'):
                 continue
-            if row['section'] == 'expense':
+            if row['section'] in ('expense', 'expense_direct_cost'):
                 detail = report.get_accounts(filters, row['section'], 1)
                 for category in detail.get('categories', []):
                     append(category['name'], category['amounts'], category.get('shares'), indent=1)

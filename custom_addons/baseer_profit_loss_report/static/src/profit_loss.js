@@ -69,7 +69,7 @@ export class BaseerProfitLossReport extends Component {
 
     emptyFilters() { return { company_id: 0, tax_inclusive: true, recognition_basis: "payment", period: { kind: "month", anchor_date: "", direction: 0, date_from: "", date_to: "" }, comparison: { kind: "none", order: "descending", count: 1, date_from: "", date_to: "" }, journal_ids: [] }; }
     get labels() { return copy[this.lang]; }
-    get dashboard() { return this.state.report?.dashboard || { cards: [], waterfall: [], expense_breakdown: [], revenue_accounts: [], notes: [] }; }
+    get dashboard() { return this.state.report?.dashboard || { cards: [], waterfall: [], expense_breakdown: [], cost_of_sales_breakdown: [], revenue_accounts: [], notes: [] }; }
     get reconciliation() { return this.state.report?.reconciliation || null; }
     get reconciliationWarningLines() {
         const rec = this.reconciliation;
@@ -131,9 +131,13 @@ export class BaseerProfitLossReport extends Component {
         const page = this.state.pages[section];
         return Boolean(page && Array.isArray(page.categories));
     }
-    toggleCategory(categoryKey) {
+    categoryExpandKey(section, categoryKey) { return `${section}:${categoryKey}`; }
+    categoryDrillKind(section) { return section === "expense_direct_cost" ? "cost_of_sales_category" : "expense_category"; }
+    categoryLineDrillKind(section) { return section === "expense_direct_cost" ? "cost_of_sales_line" : "expense_line"; }
+    toggleCategory(section, categoryKey) {
         if (!categoryKey) { return; }
-        this.state.expandedCategories[categoryKey] = !this.state.expandedCategories[categoryKey];
+        const key = this.categoryExpandKey(section, categoryKey);
+        this.state.expandedCategories[key] = !this.state.expandedCategories[key];
     }
     dashboardLabel(key) { return this.labels[key] || key; }
     dashboardValue(card) { return card?.value?.available === false ? this.labels.unavailable : (card?.value?.display || card?.value?.amount || ZERO.amount); }

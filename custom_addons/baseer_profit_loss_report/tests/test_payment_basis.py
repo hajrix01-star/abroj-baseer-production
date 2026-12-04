@@ -1,6 +1,7 @@
 """Tests for default payment-basis P&L recognition, unpaid reference rows, and drill-down."""
 
 from decimal import Decimal
+from unittest.mock import patch
 
 from lxml import html as lxml_html
 
@@ -210,7 +211,7 @@ class TestPaymentBasisProfitLoss(TransactionCase):
         self._pay_move(bill, 115, '1998-11-12')
 
         oct_filters = self._filters('1998-10-01', '1998-10-31')
-        nov_filters = self._filters('1998-11-01', '1998-11-30')
+        nov_filters = self._filters('1998-11-01', '1998-11-30', recognition_basis='payment')
 
         oct_report = self.report.get_report(oct_filters)
         self.assertEqual(oct_report['recognition_basis'], 'payment')
@@ -465,3 +466,108 @@ class TestPaymentBasisProfitLoss(TransactionCase):
         self.assertEqual(len(nov_cat['rows']), 1)
         open_exp = self.drill.open_source('profit_loss', nov_filters, nov_cat['rows'][0]['source'])
         self.assertEqual((open_exp['res_model'], open_exp['res_id']), ('account.move', exp_bill.id))
+
+
+    def test_payroll_distribution_uses_accounting_date_and_is_not_a_vendor_bill(self):
+        payroll_journal = self.env['account.journal'].with_company(self.company).create({
+            'name': 'Payroll | الرواتب',
+            'code': 'BPY',
+            'type': 'general',
+            'company_id': self.company.id,
+        })
+        deduction = self.env['account.account'].with_company(self.company).create({
+            'code': '984996',
+            'name': 'PayBasis Salary Deductions',
+            'account_type': 'expense',
+            'company_ids': [Command.set(self.company.ids)],
+        })
+        # Unpaid payroll: expense 1,000, deduction credit 50, payable 950.
+        self.env['account.move'].with_company(self.company).create({
+            'date': '1998-11-30',
+            'journal_id': payroll_journal.id,
+            'move_type': 'entry',
+            'ref': 'BPAY test November payroll',
+            'line_ids': [
+                Command.create({
+                    'name': 'Salary',
+                    'account_id': self.accounts['expense'].id,
+                    'debit': 1000, 'credit': 0,
+                }),
+                Command.create({
+                    'name': 'Deduction',
+                    'account_id': deduction.id,
+                    'debit': 0, 'credit': 50,
+                }),
+                Command.create({
+                    'name': 'Salary payable',
+                    'account_id': self.payable.id,
+                    'debit': 0, 'credit': 950,
+                    'partner_id': self.partner.id,
+                }),
+            ],
+        }).action_post()
+
+        nov_filters = self._filters('1998-11-01', '1998-11-30', recognition_basis='payment')
+        with patch.object(type(self.report), '_payroll_journal_id', return_value=payroll_journal.id):
+            nov = self.report.get_report(nov_filters)
+            rows = self._row_map(nov)
+            self.assertEqual(nov['recognition_basis'], 'payment')
+            self.assertEqual(rows['expense']['amounts']['current']['amount'], '950.00')
+            self.assertTrue(nov['reconciliation']['ok'])
+            self.assertEqual(nov['reconciliation']['periods'][0]['difference'], '0.00')
+            self.assertEqual(rows['unpaid_vendor_bills']['amounts']['current']['amount'], '0.00')
+            vendor_drill = self.drill.get_drilldown(
+                'profit_loss', nov_filters,
+                {'kind': UNPAID_VENDOR_KEY, 'period_key': 'current'},
+            )
+            self.assertEqual(vendor_drill['value'], '0.00')
+            self.assertEqual(vendor_drill['rows'], [])
+
+            # Accrual is unchanged: same 950 on the distribution date.
+            accrual = self.report.get_report(self._filters(
+                '1998-11-01', '1998-11-30', recognition_basis='accrual',
+            ))
+            self.assertEqual(
+                self._row_map(accrual)['expense']['amounts']['current']['amount'], '950.00',
+            )
+
+            # Paying the payable in December must not count the salary again.
+            payable_line = self.env['account.move.line'].search([
+                ('account_id', '=', self.payable.id),
+                ('credit', '=', 950),
+                ('parent_state', '=', 'posted'),
+            ], limit=1)
+            method_line = (
+                self.bank_journal.outbound_payment_method_line_ids.filtered(
+                    lambda line: line.payment_method_id.code == 'manual',
+                )[:1] or self.bank_journal.outbound_payment_method_line_ids[:1]
+            )
+            if method_line:
+                method_line.payment_account_id = self.cash
+            payment = self.env['account.payment'].with_company(self.company).create({
+                'date': '1998-12-05',
+                'amount': 950,
+                'payment_type': 'outbound',
+                'partner_type': 'supplier',
+                'partner_id': self.partner.id,
+                'journal_id': self.bank_journal.id,
+                'company_id': self.company.id,
+                'currency_id': self.company.currency_id.id,
+                'payment_method_line_id': method_line.id,
+            })
+            payment.action_post()
+            pay_line = payment.move_id.line_ids.filtered(
+                lambda line: line.account_id.account_type == 'liability_payable',
+            )
+            (payable_line | pay_line).reconcile()
+
+            dec = self.report.get_report(self._filters(
+                '1998-12-01', '1998-12-31', recognition_basis='payment',
+            ))
+            self.assertEqual(self._row_map(dec)['expense']['amounts']['current']['amount'], '0.00')
+            self.assertTrue(dec['reconciliation']['ok'])
+            # November is unchanged after the later payment.
+            nov_again = self.report.get_report(nov_filters)
+            self.assertEqual(
+                self._row_map(nov_again)['expense']['amounts']['current']['amount'], '950.00',
+            )

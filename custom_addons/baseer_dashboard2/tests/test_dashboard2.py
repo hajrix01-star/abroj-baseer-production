@@ -286,7 +286,9 @@ class TestDashboard2(TransactionCase):
             self.assertTrue(all(action['context'][flag] is False for flag in ('create', 'edit', 'delete', 'duplicate')))
         with self.assertRaises(UserError):
             service.get_drilldown(dict(common, section='pnl', key='unknown', pnl_view='month'))
-        self.assertFalse(set(service._scope('all') if len(service._companies()) > 1 else service._scope(str(company.id))) & {54, 56})
+        self.assertFalse(set(service._scope(str(company.id))) & {54, 56})
+        with self.assertRaises(AccessError):
+            service._scope('all')
         for cid in (54, 56):
             with self.assertRaises(AccessError):
                 service.get_drilldown(dict(common, company_key=str(cid), section='overview', key='purchases'))
@@ -484,7 +486,14 @@ class TestDashboard2(TransactionCase):
         self.assertTrue(service.with_user(manager).save_target(str(company.id), 'food_pct', 29))
         targets = service._targets([company.id], {'ratios': {'food_pct': 111.2}})
         self.assertEqual(targets['food_pct']['status'], 'bad')
-        self.assertEqual(service.with_user(manager)._scope('all'), [company.id, other.id])
+        manager_a = service.with_user(manager).with_context(allowed_company_ids=[company.id])
+        self.assertEqual(manager_a._scope(str(company.id)), [company.id])
+        with self.assertRaises(AccessError):
+            manager_a._scope('all')
+        with self.assertRaises(AccessError):
+            manager_a._scope(str(other.id))
+        manager_b = service.with_user(manager).with_context(allowed_company_ids=[other.id])
+        self.assertEqual(manager_b._scope(str(other.id)), [other.id])
 
     def test_cash_custody_and_transfer(self):
         from datetime import date
@@ -906,7 +915,7 @@ class TestDashboard2(TransactionCase):
         settings_model._seed_documented_defaults(force=True, company_ids=[company.id])
         self.assertEqual(settings.pos_cutover_date, date(2026, 11, 1))
 
-    def test_all_companies_sum(self):
+    def test_active_company_isolation(self):
         from datetime import date
         company = self.env.company
         other = self.env['res.company'].create({'name': 'Dashboard second company'})
@@ -921,14 +930,17 @@ class TestDashboard2(TransactionCase):
                 (0, 0, {'name': 'Cash', 'account_id': cash.id, 'debit': amount, 'credit': 0}),
                 (0, 0, {'name': 'Sales', 'account_id': revenue.id, 'debit': 0, 'credit': amount})]})
             move.action_post()
-        service = self.env['baseer.dashboard2.service']
+        service_a = self.env['baseer.dashboard2.service'].with_context(allowed_company_ids=[company.id])
+        service_b = self.env['baseer.dashboard2.service'].with_context(allowed_company_ids=[other.id])
         first, last = date(2026, 10, 1), date(2026, 10, 31)
-        self.assertEqual(service._accounting(service._scope('all'), first, last)['sales_net'], 300)
-        self.assertEqual(service._accounting([company.id], first, last)['sales_net'] + service._accounting([other.id], first, last)['sales_net'], 300)
-        combined = service._accounting_gross(service._scope('all'), first, last)
-        parts = [service._accounting_gross([co.id], first, last) for co in (company, other)]
-        for key in ('sales_net', 'gross_profit', 'operating_profit', 'net_profit'):
-            self.assertEqual(combined[key], sum(part[key] for part in parts))
+        self.assertEqual(service_a._accounting(service_a._scope(str(company.id)), first, last)['sales_net'], 100)
+        self.assertEqual(service_b._accounting(service_b._scope(str(other.id)), first, last)['sales_net'], 200)
+        with self.assertRaises(AccessError):
+            service_a._scope('all')
+        with self.assertRaises(AccessError):
+            service_a._scope(str(other.id))
+        with self.assertRaises(AccessError):
+            service_b._scope(str(company.id))
 
 
 class TestDashboardThemeLiterals(TransactionCase):
@@ -1015,7 +1027,8 @@ class TestDashboardThemeLiterals(TransactionCase):
             self.assertTrue(service.get_section(section, params_zero)['salaries_warning'])
         self.assertIsNone(service._timeline([company.id], date(2026, 10, 31), 'monthly')['months'][6]['value'])
         overview = service.get_section('overview', params)
-        self.assertEqual(overview['companies_compare'][0]['name'], company.name)
+        self.assertNotIn('companies_compare', overview)
+        self.assertEqual(service.get_meta()['companies'][0]['name'], company.name)
         self.assertEqual(next(a for a in overview['current']['accounts'] if a['account_id'] == salary.id)['name'], 'رواتب')
 
     def test_static_colours_are_theme_variables(self):

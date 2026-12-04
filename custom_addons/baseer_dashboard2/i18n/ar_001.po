@@ -358,12 +358,12 @@ msgstr "الإهلاك"
 #. module: baseer_dashboard2
 #: model:ir.model.fields.selection,name:baseer_dashboard2.selection__baseer_dashboard2_category__code__food_cost
 msgid "food_cost"
-msgstr "تكلفة الأكل"
+msgstr "تكلفة المواد"
 
 #. module: baseer_dashboard2
 #: model:ir.model.fields.selection,name:baseer_dashboard2.selection__baseer_dashboard2_target__key__food_pct
 msgid "food_pct"
-msgstr "نسبة تكلفة الأكل"
+msgstr "نسبة تكلفة المواد"
 
 #. module: baseer_dashboard2
 #: model:ir.model.fields.selection,name:baseer_dashboard2.selection__baseer_dashboard2_channel__key__hunger
@@ -509,8 +509,8 @@ msgstr "المناسبات"
 
 #. module: baseer_dashboard2
 #: model:baseer.dashboard2.category,name:baseer_dashboard2.category_food_cost
-msgid "تكلفة الأكل"
-msgstr "تكلفة الأكل"
+msgid "تكلفة المواد"
+msgstr "تكلفة المواد"
 
 #. module: baseer_dashboard2
 #: model:baseer.dashboard2.channel,name:baseer_dashboard2.channel_jahez

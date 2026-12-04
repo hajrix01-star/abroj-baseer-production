@@ -59,10 +59,10 @@ PNL_GLOSSARY_BASIS = ('قائمة الربح والخسارة تتبع خيار 
 SOURCES = {
     'sales_net': 'المبيعات شاملة الضريبة = صافي المبيعات زائد ضريبة المخرجات ورسوم التبغ الفعلية من القيود المرحّلة. ' + PNL_GLOSSARY_BASIS,
     'expenses': 'المصاريف: المدين مطروحاً منه الدائن حسب التصنيف، مضافاً إليه ضريبة المدخلات الموزعة من القيد نفسه.',
-    'profit': 'الأرباح شاملة الضريبة: مجمل الربح = المبيعات الشاملة − تكلفة الأكل الشاملة؛ التشغيلي يطرح المصاريف الشاملة؛ الصافي يضيف الإيرادات الأخرى ويطرح الزكاة. يشمل الربح صافي الضريبة المستحقة ورسوم التبغ. ' + PNL_GLOSSARY_BASIS,
-    'ratios': 'النسب تقسم تكلفة الأكل والرواتب ومجموعهما وصافي الربح شامل الضريبة على المبيعات شاملة الضريبة.',
+    'profit': 'الأرباح شاملة الضريبة: مجمل الربح = المبيعات الشاملة − تكلفة المواد الشاملة؛ التشغيلي يطرح المصاريف الشاملة؛ الصافي يضيف الإيرادات الأخرى ويطرح الزكاة. يشمل الربح صافي الضريبة المستحقة ورسوم التبغ. ' + PNL_GLOSSARY_BASIS,
+    'ratios': 'النسب تقسم تكلفة المواد والرواتب ومجموعهما وصافي الربح شامل الضريبة على المبيعات شاملة الضريبة.',
     'breakeven': 'التعادل الشامل = التعادل قبل الضريبة × (المبيعات الشاملة ÷ صافي المبيعات) حسب الضرائب الفعلية للفترة؛ التكاليف الثابتة تشمل الرواتب والإيجار والخدمات والإهلاك.',
-    'purchases': 'المشتريات: رصيد حسابات مشتريات الطعام المحددة مع ضريبة المدخلات الموزعة من القيد نفسه، دون القيود الافتتاحية والإقفال.',
+    'purchases': 'المشتريات: رصيد حسابات مشتريات المواد المحددة مع ضريبة المدخلات الموزعة من القيد نفسه، دون القيود الافتتاحية والإقفال.',
     'gross_sales_by_channel': 'المبيعات شاملة الضريبة حسب اليوم والقناة من مدفوعات نقاط البيع أو الملخصات اليومية المرحّلة؛ لا يجمع المصدران لليوم نفسه.',
     'apps': 'التطبيقات: مجموع المبيعات الإجمالية للقنوات المصنفة تطبيقات.',
     'apps_unreceived': 'التطبيقات غير المستلمة: الأقل من مبيعات التطبيقات الإجمالية ورصيد حساباتها المعرّفة حتى نهاية الفترة (المدين ناقص الدائن).',
@@ -76,15 +76,15 @@ SOURCES = {
 
 # Category sources share the same posted-entry domain and debit/credit basis.
 for _key, _label in {
-    'food_cost': 'تكلفة الأكل', 'salaries': 'الرواتب', 'rent': 'الإيجار',
+    'food_cost': 'تكلفة المواد', 'salaries': 'الرواتب', 'rent': 'الإيجار',
     'utilities': 'الخدمات', 'marketing': 'التسويق', 'commissions': 'العمولات',
     'other_opex': 'المصاريف التشغيلية الأخرى', 'depreciation': 'الإهلاك',
     'non_operating': 'غير تشغيلي', 'zakat_tax': 'الزكاة والضريبة',
 }.items():
-    SOURCES[_key] = '%s: المدين ناقص الدائن؛ القيود المحاسبية المرحّلة للحسابات المصنفة ضمن الفئة في الفترة والشركات المحددة.' % _label
+    SOURCES[_key] = '%s: المدين ناقص الدائن؛ القيود المحاسبية المرحّلة للحسابات المصنفة ضمن الفئة في الفترة والشركة المحددة.' % _label
 SOURCES.update({
     'other_income': 'الإيرادات الأخرى: الدائن ناقص المدين؛ القيود المحاسبية المرحّلة على حسابات الإيرادات الأخرى.',
-    'gross_profit': 'مجمل الربح: المبيعات شاملة الضريبة ناقص تكلفة الأكل شاملة الضريبة؛ ' + PNL_GLOSSARY_BASIS,
+    'gross_profit': 'مجمل الربح: المبيعات شاملة الضريبة ناقص تكلفة المواد شاملة الضريبة؛ ' + PNL_GLOSSARY_BASIS,
     'operating_profit': 'الربح التشغيلي: مجمل الربح شامل الضريبة ناقص المصاريف التشغيلية وغير التشغيلية والإهلاك شامل الضريبة.',
     'net_profit': 'صافي الربح الشامل: الربح التشغيلي شامل الضريبة زائد الإيرادات الأخرى ناقص الزكاة؛ يشمل صافي الضريبة المستحقة ورسوم التبغ.',
     'tax_basis': 'الضرائب من بنود الضريبة المرحّلة؛ توزع ضريبة المدخلات على الأساس المطابق في القيد نفسه وتظهر الضريبة غير الموزعة كتحذير.',
@@ -104,55 +104,55 @@ class DashboardService(models.AbstractModel):
 
     def _companies(self):
         self._check_reader()
+        user_company_ids = set(self.env.user.sudo().company_ids.ids)
+        allowed_ctx = self.env.context.get('allowed_company_ids')
+        if isinstance(allowed_ctx, (list, tuple)) and allowed_ctx:
+            active_id = allowed_ctx[0]
+        else:
+            active_id = self.env.user.sudo().company_id.id
+        if isinstance(active_id, bool) or not isinstance(active_id, int):
+            return []
+        if active_id in FORBIDDEN_COMPANY_IDS or active_id not in user_company_ids:
+            return []
         # The private system-parameter accessor reads this fixed key without granting
         # users access to the rest of ir.config_parameter.
         raw = self.env['ir.config_parameter']._get_param('baseer_dashboard2.company_map') or '1:أرز,2:الشامي,3:الدوحة'
-        # Membership is independent of the navbar switcher (allowed_company_ids).
-        allowed = set(self.env.user.sudo().company_ids.ids) - FORBIDDEN_COMPANY_IDS
-        pairs = []
+        label = None
         for item in raw.split(','):
-            number, sep, label = item.partition(':')
-            if sep and number.strip().isdigit() and label.strip():
-                cid = int(number.strip())
-                if cid in allowed and cid not in [p[0] for p in pairs]:
-                    pairs.append((cid, label.strip()))
-        existing = self.env['res.company'].sudo().browse([p[0] for p in pairs]).exists()
-        settings = self.env['baseer.dashboard2.settings'].search([('company_id', 'in', existing.ids)])
-        configured = {setting.company_id.id: setting.display_name_override for setting in settings}
+            number, sep, item_label = item.partition(':')
+            if sep and number.strip().isdigit() and item_label.strip() and int(number.strip()) == active_id:
+                label = item_label.strip()
+                break
+        if not label:
+            return []
+        ctx = {'allowed_company_ids': [active_id]}
+        company = self.env['res.company'].with_context(**ctx).browse(active_id).exists()
+        if not company:
+            return []
+        settings = self.env['baseer.dashboard2.settings'].with_context(**ctx).search(
+            [('company_id', '=', active_id)], limit=1)
         defaults = {'أرز': 'أرز لاونج', 'الشامي': 'المعلم الشامي', 'الدوحة': 'دوحة المستهلك'}
-        return [(cid, label, configured.get(cid) or defaults.get(label, existing.browse(cid).name)) for cid, label in pairs if cid in existing.ids]
+        name = settings.display_name_override or defaults.get(label, company.name)
+        return [(active_id, label, name)]
 
-    def _scope(self, key):
+    def _scope(self, key=None):
         companies = self._companies()
-        ids = [c[0] for c in companies]
-        if key == 'all' and len(ids) >= 2:
-            return ids
-        if str(key).isdigit() and int(key) in ids:
-            return [int(key)]
-        raise AccessError(_('The selected company is not available.'))
-
-    def _activate_scope(self, ids):
-        """Use the dashboard-selected companies as the active companies for this call.
-
-        The company tab is independent of the navbar company switcher. A user can open
-        دوحة المستهلك while the switcher still has only أرز or الشامي checked. Record rules
-        on account.move then raise AccessError, and the UI shows only «Odoo Server Error».
-        The companies must already belong to the user (see ``_companies`` / ``_scope``).
-        """
-        allowed = [cid for cid in ids if cid in self.env.user.sudo().company_ids.ids]
-        if not allowed:
+        if not companies:
             raise AccessError(_('The selected company is not available.'))
-        return self.with_context(allowed_company_ids=allowed)
+        active_id = companies[0][0]
+        if key is not None:
+            if isinstance(key, bool) or not isinstance(key, (int, str)) or not str(key).isdigit() or int(key) != active_id:
+                raise AccessError(_('The selected company is not available.'))
+        return [active_id]
 
     @api.model
     def get_meta(self):
         companies = self._companies()
         ids = [c[0] for c in companies]
         options = [{'key': str(cid), 'id': cid, 'label': label, 'name': name} for cid, label, name in companies]
-        if len(ids) >= 2:
-            options.append({'key': 'all', 'label': 'المجموع'})
         months, last = [], False
         if ids:
+            self = self.with_context(allowed_company_ids=ids)
             lines = self.env['account.move.line'].with_context(allowed_company_ids=ids)
             domain = [('company_id', 'in', ids), ('parent_state', '=', 'posted')]
             rows = lines._read_group(domain, ['date:month'], ['date:max'], order='date:month DESC', limit=36)
@@ -167,7 +167,7 @@ class DashboardService(models.AbstractModel):
         default_period = {'mode': 'yesterday', 'date': yesterday_str, 'month': yesterday_str[:7], 'year': yesterday.year,
                           'date_from': yesterday_str, 'date_to': yesterday_str}
         return {'pnl_default_view': PNL_DEFAULT_VIEW, 'default_month': default_month, 'default_period': default_period,
-                'companies': options, 'default_company_key': str(self.env.company.id if self.env.company.id in ids else ids[0]) if ids else False,
+                'companies': options, 'default_company_key': str(ids[0]) if ids else False,
                 'months_available': months, 'years_available': sorted({int(m[:4]) for m in months}, reverse=True) or [today.year],
                 'today': today_str,
                 'last_data_date': fields.Date.to_string(last) if last else False,
@@ -313,7 +313,7 @@ class DashboardService(models.AbstractModel):
         if not self.env.user.has_group('account.group_account_manager'):
             raise AccessError(_('Only accounting managers can edit targets.'))
         ids = self._scope(company_key)
-        self = self._activate_scope(ids)
+        self = self.with_context(allowed_company_ids=ids)
         if key not in ('food_pct', 'salaries_pct', 'prime_pct', 'net_margin_pct'):
             raise UserError(_('Unknown target.'))
         try:
@@ -322,7 +322,7 @@ class DashboardService(models.AbstractModel):
                 raise ValueError()
         except (ValueError, TypeError):
             raise UserError(_('Invalid target value.'))
-        company_id = False if company_key == 'all' else ids[0]
+        company_id = ids[0]
         model = self.env['baseer.dashboard2.target'].with_context(allowed_company_ids=ids)
         target = model.search([('company_id', '=', company_id), ('key', '=', key)], limit=1)
         vals = {'value': value, 'operator': 'ge' if key == 'net_margin_pct' else 'le'}

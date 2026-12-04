@@ -2,7 +2,6 @@ from odoo import Command
 from odoo.exceptions import AccessError, UserError
 from odoo.tests import TransactionCase, tagged
 from odoo.tests.common import new_test_user
-from unittest.mock import patch
 from decimal import Decimal
 from datetime import date
 
@@ -143,15 +142,6 @@ class TestPnlVerifiedBasis(TransactionCase):
     def test_multiple_companies_and_restricted_reader(self):
         first = self.env.company
         second = self.env['res.company'].create({'name': 'D2 isolated company', 'currency_id': first.currency_id.id})
-        # IDs 1–3 are the deployment allowlist. PostgreSQL sequences do not roll
-        # back between test runs, so emulate that allowlist for later fixture IDs.
-        if second.id not in (2, 3):
-            def fixture_companies(service):
-                service._check_reader()
-                return [(c.id, c.name, c.name) for c in (first | second) if c.id in service.env.user.company_ids.ids]
-            allowlist = patch.object(type(self.env['baseer.dashboard2.service']), '_companies', fixture_companies)
-            allowlist.start()
-            self.addCleanup(allowlist.stop)
         self.env.user.company_ids = [Command.link(second.id)]
         self.env['ir.config_parameter'].sudo().set_param(
             'baseer_dashboard2.company_map', f'{first.id}:First,{second.id}:Second')
@@ -170,21 +160,42 @@ class TestPnlVerifiedBasis(TransactionCase):
             move.action_post()
         reader = new_test_user(self.env, login='d2_multi_reader', groups='account.group_account_readonly',
                                company_id=first.id, company_ids=[Command.set((first | second).ids)])
-        service = self.env['baseer.dashboard2.service'].with_user(reader)
-        params = {'company_key': 'all', 'period': {'mode': 'month', 'month': '2026-10'},
-                  'pnl_view': 'month', 'tax_inclusive': True}
-        row = next(row for row in service.get_section('pnl', params)['rows'] if row['key'] == 'revenue')
-        self.assertEqual(f"{row['total']:.2f}", '300.03')
-        descriptor = {**params, 'section': 'pnl', 'key': 'revenue', 'child': None, 'column': 0}
-        details = service.get_pnl_details(descriptor, {'kind': 'row'})
-        self.assertEqual(details['value'], '300.03')
-        self.assertEqual({r['drill']['company_id'] for r in details['rows']}, {first.id, second.id})
+        base_params = {'period': {'mode': 'month', 'month': '2026-10'}, 'pnl_view': 'month', 'tax_inclusive': True}
+
+        service_first = self.env['baseer.dashboard2.service'].with_user(reader).with_context(allowed_company_ids=[first.id])
+        row = next(r for r in service_first.get_section('pnl', {**base_params, 'company_key': str(first.id)})['rows'] if r['key'] == 'revenue')
+        self.assertEqual(f"{row['total']:.2f}", '100.01')
+        descriptor = {**base_params, 'company_key': str(first.id), 'section': 'pnl', 'key': 'revenue', 'child': None, 'column': 0}
+        details = service_first.get_pnl_details(descriptor, {'kind': 'row'})
+        self.assertEqual(details['value'], '100.01')
+        self.assertEqual({r['drill']['company_id'] for r in details['rows']}, {first.id})
+        for bad_key in ('all', str(second.id)):
+            with self.assertRaises(AccessError):
+                service_first.get_section('pnl', {**base_params, 'company_key': bad_key})
+            with self.assertRaises(AccessError):
+                service_first.get_pnl_details({**descriptor, 'company_key': bad_key}, {'kind': 'row'})
+
+        service_second = self.env['baseer.dashboard2.service'].with_user(reader).with_context(allowed_company_ids=[second.id])
+        row_b = next(r for r in service_second.get_section('pnl', {**base_params, 'company_key': str(second.id)})['rows'] if r['key'] == 'revenue')
+        self.assertEqual(f"{row_b['total']:.2f}", '200.02')
+        details_b = service_second.get_pnl_details({**descriptor, 'company_key': str(second.id)}, {'kind': 'row'})
+        self.assertEqual(details_b['value'], '200.02')
+        self.assertEqual({r['drill']['company_id'] for r in details_b['rows']}, {second.id})
+
         restricted = new_test_user(self.env, login='d2_one_company', groups='account.group_account_readonly',
                                    company_id=first.id, company_ids=[Command.set(first.ids)])
+        restricted_first = self.env['baseer.dashboard2.service'].with_user(restricted).with_context(allowed_company_ids=[first.id])
         with self.assertRaises(AccessError):
-            service.with_user(restricted).get_pnl_details(descriptor, {'kind': 'row'})
+            restricted_first.get_pnl_details({**descriptor, 'company_key': 'all'}, {'kind': 'row'})
         with self.assertRaises(AccessError):
-            service.with_user(restricted).get_pnl_details({**descriptor, 'company_key': str(second.id)}, {'kind': 'row'})
+            restricted_first.get_pnl_details({**descriptor, 'company_key': str(second.id)}, {'kind': 'row'})
+        restricted_second = self.env['baseer.dashboard2.service'].with_user(restricted).with_context(allowed_company_ids=[second.id])
+        self.assertEqual(
+            restricted_second.get_section('pnl', {**base_params, 'company_key': str(second.id)}),
+            {'available': False, 'reason': 'empty_company_scope'},
+        )
+        with self.assertRaises(AccessError):
+            restricted_second.get_pnl_details({**descriptor, 'company_key': str(second.id)}, {'kind': 'row'})
 
     def test_tax_basis_account_detail_and_source(self):
         company = self.env.company

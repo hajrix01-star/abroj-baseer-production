@@ -77,7 +77,10 @@ class DashboardTaxBasis(models.AbstractModel):
         totals = {'output_vat': 0.0, 'tobacco_fee': 0.0, 'unallocated_input_vat': 0.0}
         accounts = defaultdict(float)
         unallocated_lines = 0
-        scope = self.env.context.get('_bd2_tax_companies') or ids
+        ctx_companies = self.env.context.get('_bd2_tax_companies')
+        scope = [cid for cid in ctx_companies if cid in ids] if ctx_companies else list(ids)
+        if not scope:
+            scope = list(ids)
         # Entries are immutable tuples; reuse this private request-local snapshot
         # instead of deep-copying the entire window for every monthly bucket.
         cache = self.env.context.get('_bd2_request_cache')

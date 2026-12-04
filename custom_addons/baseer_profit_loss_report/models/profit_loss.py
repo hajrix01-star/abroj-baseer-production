@@ -788,6 +788,50 @@ class BaseerProfitLossReport(models.AbstractModel):
             ])
         return {row[0] for row in self.env.cr.fetchall() if row[0]}
 
+    def _derive_payment_allocations(self, full, extra_domain):
+        """Restrict one unfiltered allocation result to ``extra_domain``."""
+        AML = self.env['account.move.line'].with_context(active_test=False)
+        candidates = full['candidate_lines'].filtered_domain(extra_domain)
+        keep = set(candidates.ids)
+        move_ids = set(candidates.mapped('move_id').ids)
+        line_ratios = [(line, ratio) for line, ratio in full['line_ratios'] if line.id in keep]
+        return {
+            'lines': AML.browse([line.id for line, _ratio in line_ratios]),
+            'line_ratios': line_ratios,
+            'ratio_by_line_id': {line.id: ratio for line, ratio in line_ratios},
+            'ratio_by_move_id': {
+                move_id: ratio for move_id, ratio in full['ratio_by_move_id'].items()
+                if move_id in move_ids
+            },
+            'candidate_lines': candidates,
+        }
+
+    def _shared_payment_adjustments(self, company, start, end, journal_ids, alloc):
+        """Scaled VAT additions for ``alloc['lines']`` from one pass shared by the request.
+
+        Tax proof is per entry and per account, and report subsets are whole
+        accounts, so proving every contributing line once and slicing it gives
+        the same additions as proving each slice separately.
+        """
+        cache = self.env.context.get('_baseer_pl_payment_alloc')
+        full = self._collect_payment_allocations(company, start, end, journal_ids)
+        key = ('inclusive_adjustments', company.id, start, end, tuple(journal_ids or ()))
+        scaled_all = cache.get(key) if cache is not None else None
+        if scaled_all is None:
+            scaled_all = {}
+            if full['lines']:
+                raw = self._inclusive_adjustments(Domain('id', 'in', full['lines'].ids))
+                currency = company.currency_id
+                for line, delta in raw.items():
+                    num, den = full['ratio_by_line_id'].get(line.id, (Decimal('1'), Decimal('1')))
+                    scaled = self._scale_amount(delta, num, den, currency)
+                    if scaled:
+                        scaled_all[line] = scaled
+            if cache is not None:
+                cache[key] = scaled_all
+        keep = set(alloc['lines'].ids)
+        return {line: delta for line, delta in scaled_all.items() if line.id in keep}
+
     def _with_payment_alloc_cache(self):
         """Reuse payment allocations only within this request, not across the cursor."""
         if self.env.context.get('_baseer_pl_payment_alloc') is None:
@@ -795,9 +839,20 @@ class BaseerProfitLossReport(models.AbstractModel):
         return self
 
     @api.model
-    def _collect_payment_allocations(self, company, start, end, journal_ids, extra_domain=None):
-        """Return verified P&L lines and pro-rata (numerator, denominator) ratios for payment basis."""
+    def _collect_payment_allocations(self, company, start, end, journal_ids, extra_domain=None,
+                                     derive=False):
+        """Return verified P&L lines and pro-rata (numerator, denominator) ratios for payment basis.
+
+        ``derive=True`` (report screens only) answers an ``extra_domain`` from one
+        unfiltered pass shared by the whole request. Move recognition is decided
+        from all lines of the move, so filtering the contributing lines of that
+        pass gives exactly the same lines and ratios as a filtered search, without
+        repeating the settlement and classification work for every section.
+        """
         cache = self.env.context.get('_baseer_pl_payment_alloc')
+        if derive and extra_domain is not None and cache is not None:
+            full = self._collect_payment_allocations(company, start, end, journal_ids)
+            return self._derive_payment_allocations(full, extra_domain)
         cache_key = (
             company.id, start, end, tuple(journal_ids or ()),
             repr(extra_domain) if extra_domain is not None else None,
@@ -845,6 +900,7 @@ class BaseerProfitLossReport(models.AbstractModel):
                 'line_ratios': [],
                 'ratio_by_line_id': {},
                 'ratio_by_move_id': {},
+                'candidate_lines': AML.browse(),
             }
             if cache is not None:
                 cache[cache_key] = result
@@ -919,6 +975,7 @@ class BaseerProfitLossReport(models.AbstractModel):
             'line_ratios': line_ratios,
             'ratio_by_line_id': ratio_by_line_id,
             'ratio_by_move_id': ratio_by_move_id,
+            'candidate_lines': candidate_lines,
         }
         if cache is not None:
             cache[cache_key] = result
@@ -1112,6 +1169,7 @@ class BaseerProfitLossReport(models.AbstractModel):
             alloc = payment_scope.get('allocation') or self._collect_payment_allocations(
                 company, payment_scope['start'], payment_scope['end'],
                 payment_scope['journal_ids'], extra_domain=payment_scope.get('extra_domain'),
+                derive=True,
             )
             totals = {}
             for line, (num, den) in alloc['line_ratios']:
@@ -1653,17 +1711,15 @@ class BaseerProfitLossReport(models.AbstractModel):
                 alloc = self._collect_payment_allocations(
                     company, payment_scope['start'], payment_scope['end'],
                     payment_scope['journal_ids'], extra_domain=expense_type_domain,
+                    derive=True,
                 )
                 if adjustments_by_period is not None:
                     adj_source = adjustments_by_period.get(period_key) or {}
                 elif self.env.context.get('_baseer_pl_inclusive') and alloc['lines']:
-                    raw_adj = self._inclusive_adjustments(Domain('id', 'in', alloc['lines'].ids))
-                    adj_source = {}
-                    for line, delta in raw_adj.items():
-                        num, den = alloc['ratio_by_line_id'].get(line.id, (Decimal('1'), Decimal('1')))
-                        scaled = self._scale_amount(delta, num, den, currency)
-                        if scaled:
-                            adj_source[line] = scaled
+                    adj_source = self._shared_payment_adjustments(
+                        company, payment_scope['start'], payment_scope['end'],
+                        payment_scope['journal_ids'], alloc,
+                    )
                 else:
                     adj_source = {}
                 adj_by_id = {line.id: delta for line, delta in adj_source.items()}
@@ -2009,6 +2065,7 @@ class BaseerProfitLossReport(models.AbstractModel):
                     alloc = self._collect_payment_allocations(
                         company, start, end, journal_ids,
                         extra_domain=Domain('account_id', 'in', pnl_accounts.ids),
+                        derive=True,
                     )
                     ledger_debit = Decimal('0')
                     ledger_credit = Decimal('0')
@@ -2851,6 +2908,7 @@ class BaseerProfitLossReport(models.AbstractModel):
             alloc = self._collect_payment_allocations(
                 company, payment_scope['start'], payment_scope['end'],
                 payment_scope['journal_ids'], extra_domain=payment_scope.get('extra_domain'),
+                derive=True,
             )
             lines = alloc['lines']
             effective_domain = Domain('id', 'in', lines.ids) if lines else Domain.FALSE

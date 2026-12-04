@@ -234,11 +234,12 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
                         'message': _('Documented receivable code %s for %s is not on this company.',
                                      code, name_ar),
                     })
-            named_receivables = Account.search([
-                ('company_ids', 'in', company.id),
-                ('account_type', 'in', ('asset_receivable', 'asset_current', 'asset_cash')),
-                '|', ('name', 'ilike', name_ar), ('name', 'ilike', name_en),
-            ])
+            named_receivables = Account.search(Domain.AND([
+                Domain('company_ids', 'in', company.id),
+                Domain('account_type', 'in', ('asset_receivable', 'asset_current', 'asset_cash')),
+                Domain.OR([Domain('name', 'ilike', word) for word in keywords]
+                          + [Domain('name', 'ilike', name_ar), Domain('name', 'ilike', name_en)]),
+            ]))
             # Keep name matches only when the name clearly points at this app.
             named_receivables = named_receivables.filtered(
                 lambda account, kws=normalized: _matches(f'{account.code or ""} {account.name or ""}', kws)
@@ -326,16 +327,12 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
         amounts = {}
         if basis == 'payment':
             alloc = self._collect_payment_allocations(
-                company, start, end, journal_ids, extra_domain=extra,
+                company, start, end, journal_ids, extra_domain=extra, derive=True,
             )
-            if alloc['lines']:
-                raw_adj = self._inclusive_adjustments(Domain('id', 'in', alloc['lines'].ids)) if self.env.context.get('_baseer_pl_inclusive') else {}
-                currency = company.currency_id
-                for line, delta in raw_adj.items():
-                    num, den = alloc['ratio_by_line_id'].get(line.id, (Decimal('1'), Decimal('1')))
-                    scaled = self._scale_amount(delta, num, den, currency)
-                    if scaled:
-                        adjustments[line] = scaled
+            if alloc['lines'] and self.env.context.get('_baseer_pl_inclusive'):
+                adjustments = self._shared_payment_adjustments(
+                    company, start, end, journal_ids, alloc,
+                )
             for line, (num, den) in alloc['line_ratios']:
                 if line.account_id.account_type not in account_types:
                     continue
@@ -365,51 +362,47 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
         return moves
 
     def _delivery_app_sales(self, company, journal_ids, period, apps, contrib):
+        """VAT-inclusive sales funded by each app's receivable.
+
+        A POS closing entry carries every payment method on one entry (cash,
+        cards and several apps) against one income credit, so an app only owns
+        the share of the entry's income that its own receivable funded:
+        app net debit / net debit of all non-P&L, non-tax lines.
+        """
         amounts = self._inclusive_typed_amounts(company, journal_ids, period, INCOME_TYPES)
         if not amounts:
             return {}
         receivable_to_app = {}
         for app in apps:
             for account in app['receivables']:
-                receivable_to_app[account.id] = app['key']
+                if account.account_type != 'asset_cash':
+                    receivable_to_app[account.id] = app['key']
         totals = defaultdict(lambda: Decimal('0'))
-        moves = self._moves_for_lines(amounts)
-        for move in moves:
-            keys = []
+        currency = company.currency_id
+        pnl_types = set(INCOME_TYPES) | set(FEE_TYPES)
+        for move in self._moves_for_lines(amounts):
+            net_by_app = defaultdict(lambda: Decimal('0'))
+            funding = Decimal('0')
             for line in move.line_ids:
-                key = receivable_to_app.get(line.account_id.id)
-                if key and key not in keys:
-                    keys.append(key)
-            income_lines = [line for line in move.line_ids if line in amounts]
-            if not keys:
-                continue
-            if len(keys) > 1:
-                # Split income by the receivable debit weight on the same move.
-                weights = defaultdict(lambda: Decimal('0'))
-                for line in move.line_ids:
-                    key = receivable_to_app.get(line.account_id.id)
-                    if key:
-                        weights[key] += abs(self._decimal(line.debit) - self._decimal(line.credit))
-                weight_total = sum(weights.values(), Decimal('0'))
-                if weight_total <= 0:
+                if line.display_type in ('line_section', 'line_note') or line.tax_line_id:
                     continue
-                for line in income_lines:
-                    leftover = amounts[line]
-                    so_far = Decimal('0')
-                    items = list(weights.items())
-                    for index, (key, weight) in enumerate(items):
-                        part = leftover - so_far if index == len(items) - 1 else self._round_currency(
-                            amounts[line] * weight / weight_total, company.currency_id,
-                        )
-                        so_far += part
-                        if part:
-                            totals[key] += part
-                            contrib[key].append(line)
-            else:
-                key = keys[0]
-                for line in income_lines:
-                    totals[key] += amounts[line]
-                    contrib[key].append(line)
+                if line.account_id.account_type in pnl_types:
+                    continue
+                net = self._decimal(line.debit) - self._decimal(line.credit)
+                funding += net
+                key = receivable_to_app.get(line.account_id.id)
+                if key:
+                    net_by_app[key] += net
+            if not net_by_app or not funding:
+                continue
+            income_lines = [line for line in move.line_ids if line in amounts]
+            for line in income_lines:
+                left = amounts[line]
+                for key, net in net_by_app.items():
+                    part = self._round_currency(amounts[line] * net / funding, currency)
+                    if part:
+                        totals[key] += part
+                        contrib[key].append((line, part))
         return totals
 
     def _liquidity_account_ids(self, company):
@@ -459,7 +452,7 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
                 amount = self._decimal(line.debit) - self._decimal(line.credit)
                 if amount:
                     totals[key] += amount
-                    contrib[key].append(line)
+                    contrib[key].append((line, amount))
         return totals
 
     def _delivery_app_fees(self, company, journal_ids, period, apps, contrib):
@@ -490,7 +483,8 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
             if not keys:
                 blob = ' '.join(
                     (line.name or '') for line in move.line_ids
-                ) + ' ' + (move.ref or '') + ' ' + (move.narration or '')
+                ) + ' ' + (move.ref or '') + ' ' + (move.narration or '') + ' ' + (
+                    move.partner_id.name or '')
                 for app in apps:
                     if _matches(blob, app['keywords']):
                         keys.append(app['key'])
@@ -499,7 +493,7 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
                 key = keys[0]
                 for line in move_fees:
                     totals[key] += amounts[line]
-                    contrib[key].append(line)
+                    contrib[key].append((line, amounts[line]))
             elif len(keys) > 1:
                 # Split evenly only when more than one app is clearly on the move
                 # via receivables; otherwise leave unallocated rather than guess.
@@ -513,11 +507,13 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
                             value = leftover if index == len(keys) - 1 else part
                             leftover -= value
                             totals[key] += value
-                            contrib[key].append(line)
+                            contrib[key].append((line, value))
                 else:
                     unallocated += sum((amounts[line] for line in move_fees), Decimal('0'))
+                    contrib['_unallocated'].extend((line, amounts[line]) for line in move_fees)
             else:
                 unallocated += sum((amounts[line] for line in move_fees), Decimal('0'))
+                contrib['_unallocated'].extend((line, amounts[line]) for line in move_fees)
         return totals, unallocated
 
 
@@ -582,9 +578,8 @@ class ProfitLossDeliveryAppsDrill(models.AbstractModel):
             contrib = (self.env.context.get('_baseer_delivery_contrib') or {}).get(
                 dashboard._delivery_contrib_key(company, period), {},
             )
-            for app in analysis['apps']:
-                for line in contrib.get(metric, {}).get(app['key'], ()):
-                    lines.append(line)
+            for _key, items in contrib.get(metric, {}).items():
+                lines.extend(items)
         else:
             app = next((item for item in analysis['apps'] if item['key'] == selector['app_key']), None)
             if not app:
@@ -607,24 +602,11 @@ class ProfitLossDeliveryAppsDrill(models.AbstractModel):
             {'key': 'amount', 'label': metric_label, 'type': 'money'},
         ]
         rows = []
-        seen = set()
-        for line in lines:
-            move = line.move_id
-            if move.id in seen:
-                # Sum later — first collect by move
-                continue
-            seen.add(move.id)
         by_move = defaultdict(lambda: Decimal('0'))
         move_by_id = {}
-        for line in lines:
-            move = line.move_id
-            move_by_id[move.id] = move
-            if metric == 'received':
-                by_move[move.id] += self._decimal(line.debit) - self._decimal(line.credit)
-            elif metric == 'fees':
-                by_move[move.id] += self._decimal(line.debit) - self._decimal(line.credit)
-            else:
-                by_move[move.id] += -(self._decimal(line.debit) - self._decimal(line.credit))
+        for line, amount in lines:
+            move_by_id[line.move_id.id] = line.move_id
+            by_move[line.move_id.id] += amount
         # Prefer the already VAT-inclusive analysis total via formatted value;
         # row amounts use line math plus any tax already baked into contrib.
         fmt = lambda amount: self._format_money(amount, currency)

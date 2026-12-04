@@ -284,6 +284,36 @@ class TestPaymentBasisProfitLoss(TransactionCase):
             self.report.get_lines(nov_excl, self.accounts['expense'].id)['total_amount'], '50.00',
         )
 
+    def test_derived_allocations_match_filtered_search(self):
+        from datetime import date
+        from odoo.fields import Domain
+        expense_bill = self._bill(100, '1998-10-05', account=self.accounts['expense'])
+        self._pay_move(expense_bill, 57.50, '1998-11-10')
+        self._pay_move(expense_bill, 57.50, '1998-12-15')
+        self._bill(40, '1998-11-12', account=self.accounts['expense'])
+        company = self.env.company
+        engine = self.report.with_context(_baseer_pl_inclusive=True)._with_payment_alloc_cache()
+        start, end = date(1998, 11, 1), date(1998, 11, 30)
+        for extra in (
+            Domain('account_id', '=', self.accounts['expense'].id),
+            Domain('account_id.account_type', 'in', ['expense']),
+            Domain('account_id.account_type', 'in', ['income']),
+            Domain('id', '=', 0),
+        ):
+            direct = self.report._collect_payment_allocations(
+                company, start, end, [], extra_domain=extra,
+            )
+            derived = engine._collect_payment_allocations(
+                company, start, end, [], extra_domain=extra, derive=True,
+            )
+            self.assertEqual(direct['lines'].ids, derived['lines'].ids)
+            self.assertEqual(direct['ratio_by_line_id'], derived['ratio_by_line_id'])
+            self.assertEqual(direct['ratio_by_move_id'], derived['ratio_by_move_id'])
+            self.assertEqual(
+                [(line.id, ratio) for line, ratio in direct['line_ratios']],
+                [(line.id, ratio) for line, ratio in derived['line_ratios']],
+            )
+
     def test_unpaid_bill_customer_invoice_reference_rows_and_drills(self):
         bill = self._bill(200, '1998-10-08', account=self.accounts['expense'])  # 230.00
         refund = self._bill(20, '1998-10-12', move_type='in_refund', account=self.accounts['expense'])  # -23.00

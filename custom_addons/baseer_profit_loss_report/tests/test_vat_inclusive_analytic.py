@@ -4,7 +4,7 @@ from decimal import Decimal
 from unittest.mock import patch
 
 from odoo import Command
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, ValidationError
 from odoo.tests.common import TransactionCase, tagged
 
 from ..models.profit_loss import SECTION_KEYS
@@ -441,3 +441,226 @@ class TestVatInclusiveAnalytic(TransactionCase):
         with patch.object(type(self.report), '_section_rows', drop_income):
             warn_doc = ar_report._get_export_document(self.filters)
         self.assertTrue(any('تنبيه' in note for note in warn_doc['notes']))
+
+    def _mixed_rounding_bill(self, day, zero_tax, balance_delta=None, tax_delta=None):
+        currency = self.company.currency_id
+        bill = self.env['account.move'].with_company(self.company).create({
+            'move_type': 'in_invoice',
+            'partner_id': self.partner.id,
+            'journal_id': self.purchase_journal.id,
+            'invoice_date': day,
+            'date': day,
+            'invoice_line_ids': [
+                Command.create({
+                    'name': 'Tenderloin 15%',
+                    'quantity': 5.77,
+                    'price_unit': 68.086655,
+                    'account_id': self.accounts['expense_direct_cost'].id,
+                    'tax_ids': [Command.set(self.purchase_tax.ids)],
+                }),
+                Command.create({
+                    'name': 'Kitchen supply 15%',
+                    'quantity': 1,
+                    'price_unit': 574.08,
+                    'account_id': self.accounts['expense_direct_cost'].id,
+                    'tax_ids': [Command.set(self.purchase_tax.ids)],
+                }),
+                Command.create({
+                    'name': 'Gloves 0%',
+                    'quantity': 1,
+                    'price_unit': 50.00,
+                    'account_id': self.accounts['expense'].id,
+                    'tax_ids': [Command.set(zero_tax.ids)],
+                }),
+                Command.create({
+                    'name': 'Invoice rounding',
+                    'quantity': 1,
+                    'price_unit': 0.01,
+                    'account_id': self.accounts['expense'].id,
+                    'tax_ids': [Command.clear()],
+                }),
+            ],
+        })
+        if balance_delta is not None:
+            tenderloin = bill.invoice_line_ids.filtered(lambda l: l.name == 'Tenderloin 15%')
+            bases, _tax_lines = bill._get_rounded_base_and_tax_lines()
+            excluded = Decimal(str(currency.round(next(
+                base['tax_details']['total_excluded']
+                for base in bases if base['record'] == tenderloin
+            ))))
+            current_balance = abs(Decimal(str(currency.round(tenderloin.balance))))
+            if abs(excluded - current_balance) != abs(balance_delta):
+                adjusted = float(excluded + balance_delta)
+                bill.write({
+                    'line_ids': [Command.update(tenderloin.id, {
+                        'debit': adjusted,
+                        'amount_currency': adjusted,
+                    })],
+                })
+        bill.action_post()
+        if tax_delta is not None:
+            # Patch posted ledger amounts only. An ORM write would recompute
+            # invoice tax details and hide the residual the control needs.
+            tax_line = bill.line_ids.filtered(lambda l: l.tax_line_id == self.purchase_tax)
+            self.assertEqual(len(tax_line), 1)
+            payable = bill.line_ids.filtered(lambda l: l.account_id == self.payable)
+            self.assertEqual(len(payable), 1)
+            adjusted_tax = Decimal(str(currency.round(tax_line.balance))) + tax_delta
+            adjusted_payable = Decimal(str(currency.round(payable.credit))) + tax_delta
+            self.env.cr.execute(
+                'UPDATE account_move_line '
+                'SET debit = %s, balance = %s, amount_currency = %s '
+                'WHERE id = %s',
+                [adjusted_tax, adjusted_tax, adjusted_tax, tax_line.id],
+            )
+            self.env.cr.execute(
+                'UPDATE account_move_line '
+                'SET credit = %s, balance = %s, amount_currency = %s '
+                'WHERE id = %s',
+                [adjusted_payable, -adjusted_payable, -adjusted_payable, payable.id],
+            )
+            (tax_line | payable).invalidate_recordset()
+        return bill
+
+    def test_mixed_vat_bill_with_rounding_gap_and_untaxed_rounding_line(self):
+        currency = self.company.currency_id
+        rounding = Decimal(str(currency.rounding))
+        self.assertEqual(rounding, Decimal('0.01'))
+        zero_tax = self.env['account.tax'].with_company(self.company).create({
+            'name': 'VAT Analytic Purchase 0%',
+            'amount': 0,
+            'amount_type': 'percent',
+            'type_tax_use': 'purchase',
+            'company_id': self.company.id,
+        })
+        bill = self._mixed_rounding_bill('2047-06-15', zero_tax, balance_delta=-rounding)
+        self.assertEqual(bill.state, 'posted')
+
+        # Verify a real one-rounding-unit gap exists on the posted bill.
+        bases, _tax_lines = bill._get_rounded_base_and_tax_lines()
+        gaps = {
+            base['record'].name: abs(
+                abs(Decimal(str(currency.round(base['tax_details']['total_excluded']))))
+                - abs(Decimal(str(currency.round(base['record'].balance))))
+            )
+            for base in bases
+        }
+        self.assertEqual(gaps['Tenderloin 15%'], rounding)
+
+        june_filters = {**self.filters, 'date_from': '2047-06-01', 'date_to': '2047-06-30'}
+        report = self.report.get_report(june_filters)
+        rows = {row['key']: row for row in report['rows']}
+        # 392.85 + 574.08 + 145.04 VAT = 1,111.97; 50.00 (0%) + 0.01 (untaxed) = 50.01
+        self.assertEqual(rows['cost_of_sales']['amounts']['current']['amount'], '1,111.97')
+        self.assertEqual(rows['expense']['amounts']['current']['amount'], '50.01')
+        self.assertEqual(rows['net_income']['amounts']['current']['amount'], '-1,161.98')
+
+        recon = report['reconciliation']
+        self.assertTrue(recon['ok'])
+        for period in recon['periods']:
+            self.assertTrue(period['ok'])
+            self.assertTrue(period['expense_breakdown_ok'])
+            self.assertEqual(period['difference'], '0.00')
+
+        _company, _start, _end, _journals, domain = self.report._filters(june_filters)
+        adjustments = self.report._inclusive_adjustments(domain)
+        move_adjustments = {
+            line: delta for line, delta in adjustments.items() if line.move_id == bill
+        }
+        posted_tax = sum(
+            (Decimal(str(currency.round(line.balance)))
+             for line in bill.line_ids if line.tax_line_id),
+            Decimal('0'),
+        )
+        self.assertEqual(posted_tax, Decimal('145.04'))
+        self.assertEqual(sum(move_adjustments.values(), Decimal('0')), posted_tax)
+        self.assertFalse(any(
+            line.name in ('Gloves 0%', 'Invoice rounding') for line in move_adjustments
+        ))
+
+        # Internal tax_inclusive=False callers remain strictly tax-exclusive.
+        self.assertEqual(
+            self.report.get_accounts(
+                {**june_filters, 'tax_inclusive': False}, 'expense_direct_cost',
+            )['total_amount'],
+            '966.93',
+        )
+        self.assertEqual(
+            self.report.get_accounts(june_filters, 'expense_direct_cost')['total_amount'],
+            '1,111.97',
+        )
+        self.assertEqual(
+            self.report.get_lines(
+                {**june_filters, 'tax_inclusive': False}, self.accounts['expense_direct_cost'].id,
+            )['total_amount'],
+            '966.93',
+        )
+        self.assertEqual(
+            self.report.get_lines(
+                june_filters, self.accounts['expense_direct_cost'].id,
+            )['total_amount'],
+            '1,111.97',
+        )
+
+    def test_mixed_vat_bill_residual_allocation_and_over_tolerance_controls(self):
+        currency = self.company.currency_id
+        rounding = Decimal(str(currency.rounding))
+        zero_tax = self.env['account.tax'].with_company(self.company).create({
+            'name': 'VAT Analytic Purchase 0% Control',
+            'amount': 0,
+            'amount_type': 'percent',
+            'type_tax_use': 'purchase',
+            'company_id': self.company.id,
+        })
+
+        # Residual within per-move tolerance goes to the largest contributing taxed P&L line.
+        residual_bill = self._mixed_rounding_bill(
+            '2047-10-15', zero_tax, balance_delta=-rounding, tax_delta=rounding,
+        )
+        oct_filters = {**self.filters, 'date_from': '2047-10-01', 'date_to': '2047-10-31'}
+        oct_report = self.report.get_report(oct_filters)
+        self.assertTrue(oct_report['reconciliation']['ok'])
+        for period in oct_report['reconciliation']['periods']:
+            self.assertTrue(period['ok'])
+            self.assertEqual(period['difference'], '0.00')
+        _company, _start, _end, _journals, oct_domain = self.report._filters(oct_filters)
+        oct_adjustments = {
+            line.name: delta
+            for line, delta in self.report._inclusive_adjustments(oct_domain).items()
+            if line.move_id == residual_bill
+        }
+        posted_oct_tax = sum(
+            (Decimal(str(currency.round(line.balance)))
+             for line in residual_bill.line_ids if line.tax_line_id),
+            Decimal('0'),
+        )
+        self.assertEqual(posted_oct_tax, Decimal('145.05'))
+        self.assertEqual(sum(oct_adjustments.values(), Decimal('0')), posted_oct_tax)
+        self.assertEqual(oct_adjustments['Kitchen supply 15%'], Decimal('86.12'))
+        self.assertEqual(oct_adjustments['Tenderloin 15%'], Decimal('58.93'))
+        self.assertNotIn('Gloves 0%', oct_adjustments)
+        self.assertNotIn('Invoice rounding', oct_adjustments)
+
+        # Control 1: excluded-vs-balance gap larger than per-line tolerance still raises.
+        bad_base_bill = self._mixed_rounding_bill(
+            '2047-07-15', zero_tax, balance_delta=Decimal('-1.00'),
+        )
+        bases, _tax_lines = bad_base_bill._get_rounded_base_and_tax_lines()
+        tenderloin_base = next(b for b in bases if b['record'].name == 'Tenderloin 15%')
+        self.assertEqual(
+            abs(
+                abs(Decimal(str(currency.round(tenderloin_base['tax_details']['total_excluded']))))
+                - abs(Decimal(str(currency.round(tenderloin_base['record'].balance))))
+            ),
+            Decimal('1.00'),
+        )
+        july_filters = {**self.filters, 'date_from': '2047-07-01', 'date_to': '2047-07-31'}
+        with self.assertRaisesRegex(
+            ValidationError,
+            'The posted tax cannot be assigned to one profit and loss account. Select the tax-exclusive report.',
+        ):
+            self.report.get_report(july_filters)
+
+        # A posted tax-line only delta cannot be used as an over-tolerance
+        # control: Odoo recomputes invoice tax details to the posted tax total.
+        # The excluded-vs-balance control above already refuses a 1.00 gap.

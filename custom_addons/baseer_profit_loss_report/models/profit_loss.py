@@ -587,56 +587,110 @@ class BaseerProfitLossReport(models.AbstractModel):
         currency = move.company_id.currency_id
         if move.currency_id != currency:
             raise ValidationError(error)
+        rounding = self._decimal(currency.rounding)
+        if rounding <= 0:
+            raise ValidationError(_('The company currency has an invalid rounding increment.'))
+        line_tolerance = rounding * Decimal('2')
+        move_tolerance = rounding * Decimal('5')
         bases, _tax_lines = move._get_rounded_base_and_tax_lines()
         self.env['account.tax']._add_accounting_data_in_base_lines_tax_details(bases, move.company_id)
         source_lines = move.line_ids.filtered(lambda line: line.display_type == 'product')
+        rounding_entries = entries.filtered(
+            lambda line: line.display_type == 'rounding' and not line.tax_ids,
+        )
+        product_entries = entries - rounding_entries
         by_id = {base['record'].id: base for base in bases
                  if base['record']._name == 'account.move.line' and base['record'].move_id == move
                  and base['record'].display_type == 'product'}
-        if len(by_id) != len(bases) or set(by_id) != set(source_lines.ids) or set(entries.ids) != set(source_lines.ids):
+        if (len(by_id) != len(bases)
+                or set(by_id) != set(source_lines.ids)
+                or set(product_entries.ids) != set(source_lines.ids)):
             raise ValidationError(error)
 
         def money(value):
             return self._decimal(currency.round(float(value or 0)))
 
         expected, actual, allocated, observed_taxes = {}, {}, {}, set()
+        valid_tax_keys, key_lines = set(), {}
+        base_diff_total = Decimal('0')
         for line in source_lines:
             details = by_id[line.id].get('tax_details') or {}
             if 'total_excluded' not in details or 'taxes_data' not in details:
                 raise ValidationError(error)
-            if abs(money(details['total_excluded'])) != abs(money(line.balance)):
+            base_diff = abs(abs(money(details['total_excluded'])) - abs(money(line.balance)))
+            if base_diff > line_tolerance:
+                raise ValidationError(error)
+            base_diff_total += base_diff
+            if base_diff_total > move_tolerance:
                 raise ValidationError(error)
             for item in details['taxes_data']:
                 tax = item.get('tax')
-                if not tax or tax.amount < 0 or not line.balance:
+                if not tax or tax.amount < 0:
                     raise ValidationError(error)
                 tax.check_access('read')
                 observed_taxes.add(tax.id)
                 amount = money(item.get('tax_amount'))
+                if amount and not line.balance:
+                    raise ValidationError(error)
                 reps = item.get('tax_reps_data') or []
                 if sum((money(rep.get('tax_amount')) for rep in reps), Decimal('0')) != amount:
                     raise ValidationError(error)
                 for rep in reps:
                     repartition, account = rep.get('tax_rep'), rep.get('account')
-                    if not money(rep.get('tax_amount')):
+                    rep_amount = money(rep.get('tax_amount'))
+                    if tax.amount > 0 and repartition and account:
+                        repartition.check_access('read')
+                        account.check_access('read')
+                        valid_tax_keys.add((tax.id, repartition.id, account.id))
+                    if not rep_amount:
                         continue
-                    if not repartition or not account:
+                    if not repartition or not account or tax.amount == 0:
                         raise ValidationError(error)
                     repartition.check_access('read')
                     account.check_access('read')
-                    value = abs(money(rep.get('tax_amount'))).copy_sign(self._decimal(line.balance))
+                    value = abs(rep_amount).copy_sign(self._decimal(line.balance))
                     key = (tax.id, repartition.id, account.id)
                     expected[key] = expected.get(key, Decimal('0')) + value
                     sign = Decimal('1') if line.account_id.account_type in EXPENSE_KEYS else Decimal('-1')
                     allocated[line] = allocated.get(line, Decimal('0')) + sign * value
+                    key_lines.setdefault(key, set()).add(line)
         for line in taxes:
             key = (line.tax_line_id.id, line.tax_repartition_line_id.id, line.account_id.id)
             actual[key] = actual.get(key, Decimal('0')) + money(line.balance)
         if observed_taxes != set(entries.mapped('tax_ids').ids):
             raise ValidationError(error)
-        if {k: v for k, v in expected.items() if v} != {k: v for k, v in actual.items() if v}:
-            raise ValidationError(error)
-        return allocated
+        expected_nz = {k: v for k, v in expected.items() if v}
+        actual_nz = {k: v for k, v in actual.items() if v}
+        if expected_nz != actual_nz:
+            all_keys = sorted(set(expected_nz) | set(actual_nz))
+            if any(key not in valid_tax_keys for key in all_keys):
+                raise ValidationError(error)
+            key_diffs = {}
+            tax_diff_total = Decimal('0')
+            for key in all_keys:
+                diff = actual_nz.get(key, Decimal('0')) - expected_nz.get(key, Decimal('0'))
+                if diff:
+                    tax_diff_total += abs(diff)
+                    if tax_diff_total > move_tolerance:
+                        raise ValidationError(error)
+                    key_diffs[key] = diff
+
+            def pick_largest(candidates):
+                return max(candidates, key=lambda item: (abs(money(item.balance)), -item.id))
+
+            allocated_lines = [line for line in source_lines if allocated.get(line)]
+            for key, diff in key_diffs.items():
+                contributors = [
+                    line for line in source_lines
+                    if line in key_lines.get(key, ()) and allocated.get(line)
+                ]
+                candidates = contributors or allocated_lines or list(entries)
+                if not candidates:
+                    raise ValidationError(error)
+                target = pick_largest(candidates)
+                sign = Decimal('1') if target.account_id.account_type in EXPENSE_KEYS else Decimal('-1')
+                allocated[target] = allocated.get(target, Decimal('0')) + sign * diff
+        return {line: amount for line, amount in allocated.items() if amount}
 
     @api.model
     def _verify_links(self, lines):

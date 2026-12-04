@@ -1,5 +1,4 @@
 from .month_names import english_months, month_label
-from .service import request_memo, food_ratio
 import calendar
 from collections import defaultdict
 from datetime import date, timedelta
@@ -10,7 +9,7 @@ from odoo import _ as translate
 from odoo.osv import expression
 from odoo.exceptions import UserError
 
-from .service import SOURCES, food_ratio, PNL_DEFAULT_VIEW
+from .service import SOURCES, food_ratio, PNL_DEFAULT_VIEW, request_memo
 
 
 def month_bounds(day, offset=0):
@@ -94,7 +93,7 @@ class DashboardSections(models.AbstractModel):
     def get_cash_drill_availability(self, params):
         self._check_reader()
         ids = self._scope((params or {}).get('company_key'))
-        self = self._activate_scope(ids)
+        self = self.with_context(allowed_company_ids=ids)
         _start, end = self._period((params or {}).get('period') or {})
         candidates = self._cash_drill_candidates(ids, end)
         return {field: {month: list(keys) for month, keys in months.items()} for field, months in candidates.items()}
@@ -154,7 +153,7 @@ class DashboardSections(models.AbstractModel):
         if not isinstance(descriptor, dict):
             raise UserError(_('Unknown dashboard figure.'))
         ids = self._scope(descriptor.get('company_key'))
-        self = self._activate_scope(ids)
+        self = self.with_context(allowed_company_ids=ids)
         start, end = self._period(descriptor.get('period') or {})
         section, key = descriptor.get('section'), descriptor.get('key')
         context = {'allowed_company_ids': ids, 'create': False, 'edit': False,
@@ -471,22 +470,10 @@ class DashboardSections(models.AbstractModel):
         return {'available': True, 'mode': mode, 'months': months, 'years': years,
                 'stats': {'end_date': str(cutoff) if cutoff else None, 'previous_end_date': str(previous_end) if previous_end else None, 'ytd': ytd, 'previous_ytd': pytd, 'growth_pct': change(ytd, pytd), 'best_month': max(eligible, key=lambda x: x['value']) if eligible else None}}
 
-    def _compare(self, companies, start, end):
-        result = []
-        for cid, label, name in companies:
-            data = self._accounting_gross([cid], start, end)
-            posted = self._posted_months([cid])
-            covered = any(start.strftime('%Y-%m') <= month <= end.strftime('%Y-%m') for month in posted)
-            prior_months = sorted((m for m in posted if m < start.strftime('%Y-%m')), reverse=True)[:3]
-            prior_salaries = [self._accounting([cid], *month_bounds(date.fromisoformat(m + '-01')))['categories'].get('salaries', 0) for m in prior_months] if len(prior_months) == 3 else []
-            result.append({'key': str(cid), 'label': label, 'name': name, 'sales_net': data['sales_net'], 'targets': self._targets([cid], data),
-                           'salaries_warning': covered and low_salaries(data['categories'].get('salaries', 0), prior_salaries), **data['ratios']})
-        return result
-
     def _targets(self, ids, current):
         targets = {}
         model = self.env['baseer.dashboard2.target'].with_context(allowed_company_ids=ids)
-        company_id = ids[0] if len(ids) == 1 else False
+        company_id = ids[0]
         rows = model.search([('company_id', 'in', [False, company_id])], order='id')
         by_key = {}
         for row in rows:
@@ -531,7 +518,7 @@ class DashboardSections(models.AbstractModel):
                                  'prime_pct': totals['food_cost'] + totals['salaries'], 'net_margin_pct': net}.items()}}
         return result
 
-    def _accounting_sections(self, ids, section, start, end, previous_start, previous_end, companies, params):
+    def _accounting_sections(self, ids, section, start, end, previous_start, previous_end, params):
         tax_inclusive = self._pnl_tax_inclusive(params) if section == 'pnl' else None
         accounting = (lambda company_ids, first, last: self._accounting_pnl_verified(company_ids, first, last, tax_inclusive)) if section == 'pnl' else self._accounting_gross
         current = accounting(ids, start, end)
@@ -572,8 +559,6 @@ class DashboardSections(models.AbstractModel):
         before_previous_months = sorted((m for m in posted_months if m < previous_start.strftime('%Y-%m')), reverse=True)[:3]
         before_previous_salaries = [self._accounting(ids, *month_bounds(date.fromisoformat(m + '-01')))['categories'].get('salaries', 0) for m in before_previous_months] if section != 'pnl' else []
         result['previous_salaries_warning'] = low_salaries(previous['categories'].get('salaries', 0), before_previous_salaries)
-        if section in ('overview', 'ratios'):
-            result['companies_compare'] = self._compare(companies, start, end)
         expense_keys = ('food_cost', 'salaries', 'rent', 'utilities', 'marketing', 'commissions', 'other_opex', 'depreciation', 'non_operating', 'zakat_tax')
         if section == 'overview':
             def value(data, key):
@@ -653,7 +638,7 @@ class DashboardSections(models.AbstractModel):
             result['sales']['customers_change_pct'] = change(sales['customers']['value'], prior_sales['customers']['value'])
             result['sales']['trend'] = sales_trend
             result['timeline'] = self._timeline(ids, end, params.get('timeline_mode', 'monthly'))
-            result.update(self._overview_layout(ids, start, end, params['period']['mode'], current, previous, result, days, covered, first_data, last_data, companies))
+            result.update(self._overview_layout(ids, start, end, params['period']['mode'], current, previous, result, days, covered, first_data, last_data))
         if section in ('overview', 'ratios'):
             if section == 'ratios':
                 sales, days, _, _ = self._sales_summary(ids, start, end)
@@ -1040,7 +1025,7 @@ class DashboardSections(models.AbstractModel):
             return snapshot['sales']
         return snapshot['sales'] or default
 
-    def _overview_layout(self, ids, start, end, mode, current, previous, result, days, covered, first_data, last_data, companies):
+    def _overview_layout(self, ids, start, end, mode, current, previous, result, days, covered, first_data, last_data):
         today = fields.Date.context_today(self)
         year_start, year_end = self._comparison_bounds(start, end, mode, 'previous_year')
         year_ok = self._window_covered(ids, year_start, year_end)
@@ -1227,7 +1212,7 @@ class DashboardSections(models.AbstractModel):
         if not companies:
             return {'available': False, 'reason': 'empty_company_scope'}
         ids = self._scope(params.get('company_key'))
-        self = self._activate_scope(ids)
+        self = self.with_context(allowed_company_ids=ids)
         period = params.get('period') or {}
         start, end = self._period(period)
         mode = period.get('mode') or 'today'
@@ -1236,9 +1221,9 @@ class DashboardSections(models.AbstractModel):
         year_start, year_end = self._comparison_bounds(start, end, mode, 'previous_year')
         if section in ('overview', 'revenue', 'expenses', 'ratios'):
             self = self.with_context(_bd2_tax_window=(min(start, previous_start, year_start, date(max(1, end.year - 5), 1, 1)), end),
-                                     _bd2_tax_companies=[cid for cid, _, _ in companies])
+                                     _bd2_tax_companies=ids)
         if section in ('overview', 'expenses', 'ratios', 'pnl'):
-            return self._accounting_sections(ids, section, start, end, previous_start, previous_end, companies, params)
+            return self._accounting_sections(ids, section, start, end, previous_start, previous_end, params)
         if section == 'revenue':
             return self._revenue(ids, start, end, previous_start, previous_end, params)
         if section == 'inout':

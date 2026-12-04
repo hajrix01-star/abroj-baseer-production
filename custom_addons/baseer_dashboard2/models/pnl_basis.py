@@ -39,11 +39,11 @@ class DashboardPnlBasis(models.AbstractModel):
         if type(tax_inclusive) is not bool or not ids or len(set(ids)) != len(ids):
             raise UserError(_('Select a valid tax display option.'))
         available = {item[0] for item in self._companies()}
-        if not set(ids) <= available:
+        if len(ids) != 1 or ids[0] not in available:
             raise AccessError(_('The selected company is not available.'))
         if end < start or (end - start).days >= 366:
             raise UserError(_('Select a period of no more than 366 days.'))
-        companies = self.env['res.company'].browse(ids).exists()
+        companies = self.env['res.company'].with_context(allowed_company_ids=ids).browse(ids).exists()
         companies.check_access('read')
         if len(companies) != len(ids) or len(companies.mapped('currency_id')) != 1:
             raise UserError(_('Select companies using the same currency.'))
@@ -135,7 +135,7 @@ class DashboardPnlBasis(models.AbstractModel):
             raise UserError(_('Unknown dashboard figure.'))
         self._check_reader()
         ids = self._scope(descriptor.get('company_key'))
-        self = self._activate_scope(ids)
+        self = self.with_context(allowed_company_ids=ids)
         tax = self._pnl_tax_inclusive(descriptor)
         start, end = self._period(descriptor.get('period') or {})
         first, last = self._pnl_bounds(start, end, descriptor)
@@ -177,10 +177,12 @@ class DashboardPnlBasis(models.AbstractModel):
 
     def _pnl_details_account_rows(self, descriptor, company_id, account_id):
         ids, first, last, tax, factors, selected = self._pnl_detail_scope(descriptor)
-        account_row = next((row for row in selected if row['company_id'] == company_id and row['account_id'] == account_id), None)
-        if not account_row or company_id not in ids:
+        if company_id != ids[0]:
             raise AccessError(_('The account is not available in this report.'))
-        company = self.env['res.company'].browse(company_id)
+        account_row = next((row for row in selected if row['company_id'] == company_id and row['account_id'] == account_id), None)
+        if not account_row:
+            raise AccessError(_('The account is not available in this report.'))
+        company = self.env['res.company'].with_context(allowed_company_ids=ids).browse(company_id)
         engine = self.env['baseer.profit.loss.report'].with_company(company).with_context(allowed_company_ids=[company_id])
         filters = {'company_id': company_id, 'date_from': str(first), 'date_to': str(last),
                    'journal_ids': [], 'tax_inclusive': tax}
@@ -218,8 +220,8 @@ class DashboardPnlBasis(models.AbstractModel):
             return drill_result(title, value, basis, columns, rows, page)
         exact_selector(selector, {'kind'})
         ids, _first, _last, _tax, factors, selected = self._pnl_detail_scope(descriptor)
-        currency = self.env['res.company'].browse(ids[0]).currency_id
-        engine = self.env['baseer.profit.loss.report']
+        currency = self.env['res.company'].with_context(allowed_company_ids=ids).browse(ids[0]).currency_id
+        engine = self.env['baseer.profit.loss.report'].with_context(allowed_company_ids=ids)
         total = sum((Decimal(str(item['amount'])) * factors[item['category']] for item in selected), Decimal('0'))
         ar = (self.env.lang or '').startswith('ar')
         columns = [{'key': 'label', 'label': 'الحساب' if ar else 'Account'},

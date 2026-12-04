@@ -1,6 +1,7 @@
 import { after, expect, getFixture, globals, test, withFetch, click, press } from '@odoo/hoot';
 import { animationFrame } from '@odoo/hoot-mock';
 import { App, Component, useState, xml } from '@odoo/owl';
+import { userBus } from '@web/core/user';
 import { DashboardTooltip, dashboardTooltip } from '../src/js/tooltip';
 import { monthLabel, plainCsvText, periodRange, hourLabel, hasDisplayValues, multiplePoints, formatNumber, formatTable, formatPnlAmount, hasPnlValues, formatTablePct, formatPercent, formatPoints, ratioDifference, formatTargetPercent, chartX, miniX, timelineYear, customerCutoverLabel, pnlTaxLabel, Dashboard2, DashboardPnlDetails, InfoPopup, LineChart, niceStep, KpiCard, Sparkline, Badge, Gauge } from '../src/js/main';
 
@@ -387,7 +388,7 @@ test('mini labels round amounts and retain one decimal for percentages', () => {
 
 test('food progress follows its target and clamps to the track', async () => {
     const response = await withFetch(globals.fetch, () => fetch('/baseer_dashboard2/static/src/xml/main.xml'));
-    const app = new App(KpiCard, { templates: await response.text(), props: { title: 'الأكل', foodProgress: 150 }, test: true });
+    const app = new App(KpiCard, { templates: await response.text(), props: { title: 'المواد', foodProgress: 150 }, test: true });
     after(() => app.destroy());
     await app.mount(getFixture());
     expect(getFixture().querySelector('.food-progress i').style.width).toBe('75%');
@@ -588,14 +589,15 @@ test('customer chart aligns every month with its plotted point and formats order
     expect(getFixture().querySelector('path[stroke="var(--bd2-c1)"]').getAttribute('d')).toInclude(`M${miniX(1, 6)},`);
 });
 
-test('partial overview marks ratios and neutralizes company comparisons', async () => {
+test('partial overview marks ratios without company comparisons', async () => {
     const response = await withFetch(globals.fetch, () => fetch('/baseer_dashboard2/static/src/xml/main.xml'));
     const source = await response.text();
     const doc = new DOMParser().parseFromString(source, 'text/xml');
+    expect(doc.querySelector('[t-name="baseer_dashboard2.Compare"]')).toBe(null);
     const overview = doc.querySelector('[t-name="baseer_dashboard2.Overview"]');
     const mini = overview.querySelector('.mini-grid');
     const bridge = overview.querySelector('[t-foreach="state.data.bridge"]').parentElement;
-    const templates = source.replace('</templates>', `<t t-name="test.PartialOverview"><t t-set="partialMonth" t-value="state.period.mode === 'month' and trend.at(-1)?.partial"/>${new XMLSerializer().serializeToString(mini)}${new XMLSerializer().serializeToString(bridge)}<t t-call="baseer_dashboard2.Compare"/></t><t t-name="test.Track"><div/></t></templates>`);
+    const templates = source.replace('</templates>', `<t t-name="test.PartialOverview"><t t-set="partialMonth" t-value="state.period.mode === 'month' and trend.at(-1)?.partial"/>${new XMLSerializer().serializeToString(mini)}${new XMLSerializer().serializeToString(bridge)}</t><t t-name="test.Track"><div/></t></templates>`);
     class Track extends Component { static template = 'test.Track'; static props = { value: {optional: true}, max: {optional: true}, date: {optional: true}, customers: {optional: true}, occasion: {optional: true} }; }
     let partial = true;
     class PartialOverview extends Component {
@@ -604,13 +606,11 @@ test('partial overview marks ratios and neutralizes company comparisons', async 
             purchases: { available: true, value: 10, pct: 1.6, trend: [] },
             sales: { apps: 20, apps_pct: 2, customers: { available: true, value: 100, avg_ticket: 80, cutover_date: '2026-11-19' }, trend: [] },
             bridge: [{ key: 'commissions', amount: -1, pct: -1 }, { key: 'other_opex', amount: -11, pct: -11 }, { key: 'operating_profit', amount: 96, pct: 96 }, { key: 'net_profit', amount: 95, pct: 95.5 }],
-            companies_compare: ['1', '2'].map(key => ({ key, name: key, sales_net: 100, food_pct: 1.6, salaries_pct: 0.4, net_margin_pct: -5, targets: { food_pct: { status: 'ok' }, salaries_pct: { status: 'bad' } } }))
         } };
         current = { tax: {} };
         trend = [{ partial }]; monthName = (v, short, year, isPartial) => monthLabel(v, { short, year, partial: isPartial }); fmt = formatNumber; pct = formatPercent; tableFmt = formatTable; pnlFmt = formatPnlAmount; tablePct = formatTablePct; customerCutoverLabel = customerCutoverLabel;
         periodTitle = (isPartial) => monthLabel('2026-11', { year: true, partial: isPartial });
         chgClass() { return 'none'; } chgText() { return 'لا بيانات'; }
-        compareSalaryNote() { return ''; }
         iconPath() { return ''; } name(v) { return v; } bridgeStyle() { return ''; } bridgeDrillKey = Dashboard2.prototype.bridgeDrillKey; miniDrillable = Dashboard2.prototype.miniDrillable; miniDrill = Dashboard2.prototype.miniDrill;
     }
     const app = new App(PartialOverview, { templates, test: true });
@@ -624,16 +624,12 @@ test('partial overview marks ratios and neutralizes company comparisons', async 
     expect([...fixture.querySelectorAll('.bridge-row')].every(row => !row.textContent.includes('(جزئي)'))).toBe(true);
     expect([...fixture.querySelectorAll('.bridge-row')].map(row => row.textContent).some(text => text.includes('other_opex'))).toBe(true);
     expect([...fixture.querySelectorAll('.bridge-row')].map(row => row.querySelector('b').textContent)).toEqual(['commissions', 'other_opex', 'operating_profit', 'net_profit']);
-    expect(fixture.querySelectorAll('.compare-pill.neutral').length).toBe(6);
-    expect([...fixture.querySelectorAll('.compare-pill')].every(el => el.title === 'الشهر لم يكتمل')).toBe(true);
     expect(fixture.textContent.match(/November 2026 \(جزئي\)/g).length).toBeGreaterThanOrEqual(2);
     app.destroy();
     partial = false;
     const completed = new App(PartialOverview, { templates, test: true });
     after(() => completed.destroy());
     await completed.mount(fixture);
-    expect(fixture.querySelectorAll('.compare-pill.neutral').length).toBe(0);
-    expect(fixture.querySelectorAll('.compare-pill.bad').length).toBe(4);
     expect(fixture.querySelector('.bridge-row span').textContent.includes('(جزئي)')).toBe(false);
     expect(fixture.querySelectorAll('.mini')[1].textContent.includes('(جزئي)')).toBe(false);
 });
@@ -740,9 +736,11 @@ test('review layouts show period totals and separate KPI details', async () => {
     const heat = doc.querySelector('.hours-table');
     expect(heat.textContent).toInclude('المتوسط');
     expect(heat.closest('.card').querySelector('[t-esc="periodRange(state.data.hours.period)"]')).not.toBe(null);
-    const compare = doc.querySelector('[t-name="baseer_dashboard2.Compare"]');
-    expect(compare.innerHTML).toInclude("co.net_margin_pct &lt; 0 ? 'bad'");
-    expect(compare.innerHTML).toInclude('co.targets?.food_pct?.status');
+    expect(doc.querySelector('[t-name="baseer_dashboard2.Compare"]')).toBe(null);
+    expect(doc.querySelector('.company-strip')).toBe(null);
+    expect(doc.documentElement.textContent.includes('تكلفة الأكل')).toBe(false);
+    expect(doc.querySelector('[t-name="baseer_dashboard2.Expenses"]').outerHTML).toInclude('تكلفة المواد');
+    expect(doc.querySelector('[t-name="baseer_dashboard2.Ratios"]').outerHTML).toInclude('تكلفة المواد');
     const kpi = doc.querySelector('[t-name="baseer_dashboard2.KpiCard"]');
     expect(kpi.querySelector('.kpi-subtitle')).not.toBe(null);
     expect(kpi.querySelector('.kpi-share').previousElementSibling.textContent).toInclude('عن الشهر السابق');
@@ -837,7 +835,11 @@ test('peak hours subtitle uses the actual partial data range', async () => {
 test('mobile navigation opens and closes on page selection and Escape', async () => {
     const response = await withFetch(globals.fetch, () => fetch('/baseer_dashboard2/static/src/xml/main.xml'));
     class Dashboard extends Dashboard2 {
-        async init() { this.state.meta = { companies: [{ key: "all", label: "المجموع" }] }; }
+        async init() {
+            this.state.meta = { companies: [{ key: "1", label: "أرز", name: "أرز لاونج" }] };
+            this.state.company = "1";
+            this.state.loading = false;
+        }
         async load() {}
     }
     const app = new App(Dashboard, { templates: await response.text(), env: { services: { orm: {}, action: {}, dialog: {} } }, test: true });
@@ -845,7 +847,8 @@ test('mobile navigation opens and closes on page selection and Escape', async ()
     await app.mount(getFixture());
     const root = getFixture().querySelector('.o_bd2');
     expect(root.querySelector('.tax-basis-badge').textContent).toBe('شامل الضريبة');
-    expect(root.querySelector('.company-label-fallback').textContent).toBe('المجموع');
+    expect(root.querySelector('.company-strip')).toBe(null);
+    expect(root.querySelector('.company-chip').textContent).toBe('أرز لاونج');
     root.querySelector('.bd2-menu-toggle').click();
     await animationFrame();
     expect(root.classList.contains('bd2-nav-open')).toBe(true);
@@ -899,7 +902,7 @@ test('P&L period selector controls columns and hides a single-column sparkline',
 
 test('P&L section request includes view and custom dates', async () => {
     let args;
-    const context = { state: { company: '2', page: 'pnl', view: 'pnl', tax_inclusive: false, pnl_view: 'range', pnl_range: {date_from:'2026-08-15', date_to:'2026-10-20'}, period: {mode:'month', month:'2026-10'}, timeline:'monthly' }, orm: { async call(...values) { args = values; return {}; } } };
+    const context = { loadToken: 0, periodMonth: () => '2026-10', state: { company: '2', page: 'pnl', view: 'pnl', tax_inclusive: false, pnl_view: 'range', pnl_range: {date_from:'2026-08-15', date_to:'2026-10-20'}, period: {mode:'month', month:'2026-10'}, timeline:'monthly' }, orm: { async call(...values) { args = values; return {}; } } };
     await Dashboard2.prototype.load.call(context);
     expect(args[2][1].pnl_view).toBe('range');
     expect(args[2][1].pnl_range.date_from).toBe('2026-08-15');
@@ -1142,4 +1145,117 @@ test('inclusive revenue drills through accounting and adjustments are not drilla
     const overview = doc.querySelector('[t-name="baseer_dashboard2.Overview"]');
     const percentage = overview.querySelector('[t-foreach="state.data.bridge"] span.muted bdi');
     expect(percentage.hasAttribute('t-on-click')).toBe(false);
+});
+
+test('active company chip renders without company strip and reloads on ACTIVE_COMPANIES_CHANGED', async () => {
+    const response = await withFetch(globals.fetch, () => fetch('/baseer_dashboard2/static/src/xml/main.xml'));
+    localStorage.removeItem('baseer_dashboard2.company');
+    localStorage.setItem('baseer_dashboard2.page', JSON.stringify('glossary'));
+    after(() => localStorage.removeItem('baseer_dashboard2.page'));
+    const metas = [
+        {
+            companies: [{ key: '1', id: 1, label: 'أرز', name: 'أرز لاونج' }],
+            default_company_key: '1',
+            today: '2026-10-15',
+            default_period: { mode: 'yesterday', date: '2026-10-14', month: '2026-10', year: 2026, date_from: '2026-10-14', date_to: '2026-10-14' },
+            months_available: ['2026-10'],
+            years_available: [2026],
+            pnl_default_view: 'month',
+            flags: { empty_scope: false },
+        },
+        {
+            companies: [{ key: '2', id: 2, label: 'الشامي', name: 'المعلم الشامي' }],
+            default_company_key: '2',
+            today: '2026-10-15',
+            default_period: { mode: 'yesterday', date: '2026-10-14', month: '2026-10', year: 2026, date_from: '2026-10-14', date_to: '2026-10-14' },
+            months_available: ['2026-10'],
+            years_available: [2026],
+            pnl_default_view: 'month',
+            flags: { empty_scope: false },
+        },
+    ];
+    let metaIndex = 0;
+    const calls = [];
+    const orm = {
+        async call(_model, method, args) {
+            calls.push([method, args]);
+            if (method === 'get_meta') return metas[Math.min(metaIndex++, metas.length - 1)];
+            return { sources: { food_cost: 'تكلفة المواد' } };
+        },
+    };
+    const app = new App(Dashboard2, {
+        templates: await response.text(),
+        env: { services: { orm, action: {}, dialog: {} } },
+        test: true,
+    });
+    after(() => app.destroy());
+    await app.mount(getFixture());
+    await animationFrame();
+    const root = getFixture().querySelector('.o_bd2');
+    expect(root.querySelector('.company-strip')).toBe(null);
+    expect(root.querySelector('.company-chip').textContent).toBe('أرز لاونج');
+    expect(localStorage.getItem('baseer_dashboard2.company')).toBe(null);
+
+    userBus.trigger('ACTIVE_COMPANIES_CHANGED');
+    await Promise.resolve();
+    await Promise.resolve();
+    await animationFrame();
+    expect(calls.filter(([m]) => m === 'get_meta').length).toBe(2);
+    expect(calls.filter(([m]) => m === 'get_section').at(-1)[1][1].company_key).toBe('2');
+    expect(root.querySelector('.company-chip').textContent).toBe('المعلم الشامي');
+});
+
+test('stale tab AccessError reloads meta and retries for the active company', async () => {
+    const calls = [];
+    let failedOnce = false;
+    const context = {
+        loadToken: 0,
+        closePnlDetails() {},
+        resetPnlRange() {},
+        normalizePeriod: Dashboard2.prototype.normalizePeriod,
+        yesterdayDate: Dashboard2.prototype.yesterdayDate,
+        periodMonth: Dashboard2.prototype.periodMonth,
+        init: Dashboard2.prototype.init,
+        load: Dashboard2.prototype.load,
+        state: {
+            meta: { today: '2026-10-15' },
+            data: null,
+            loading: false,
+            error: '',
+            page: 'overview',
+            company: '1',
+            period: { mode: 'month', month: '2026-10', year: 2026, date: '2026-10-31', date_from: '2026-10-01', date_to: '2026-10-31' },
+            timeline: 'monthly',
+            view: 'pnl',
+            pnl_view: 'month',
+            pnl_range: null,
+            tax_inclusive: true,
+            cashDrills: {},
+        },
+        orm: {
+            async call(_model, method, args) {
+                calls.push([method, args]);
+                if (method === 'get_section' && !failedOnce) {
+                    failedOnce = true;
+                    throw { data: { name: 'odoo.exceptions.AccessError', message: 'The selected company is not available.' } };
+                }
+                if (method === 'get_meta') {
+                    return {
+                        companies: [{ key: '2', id: 2, label: 'الشامي', name: 'المعلم الشامي' }],
+                        default_company_key: '2',
+                        today: '2026-10-15',
+                        pnl_default_view: 'month',
+                        flags: { empty_scope: false },
+                    };
+                }
+                return { available: true };
+            },
+        },
+    };
+    await context.load();
+    expect(calls.map(([m]) => m)).toEqual(['get_section', 'get_meta', 'get_section']);
+    expect(context.state.company).toBe('2');
+    expect(calls[2][1][1].company_key).toBe('2');
+    expect(context.state.error).toBe('');
+    expect(context.state.data).toEqual({ available: true });
 });

@@ -121,7 +121,7 @@ const weekdays = [
 const labels = {
   sales_net: "المبيعات",
   revenue: "الإيرادات",
-  food_cost: "تكلفة الأكل",
+  food_cost: "تكلفة المواد",
   salaries: "الرواتب",
   expenses_total: "المصاريف",
   net_profit: "صافي الربح",
@@ -138,7 +138,7 @@ const labels = {
   zakat_tax: "الزكاة والضريبة",
   other_income: "الإيرادات الأخرى",
   other_expense: "المصروفات الأخرى",
-  food_pct: "نسبة تكلفة الأكل",
+  food_pct: "نسبة تكلفة المواد",
   salaries_pct: "نسبة الرواتب",
   prime_pct: "التكلفة الأساسية",
   net_margin_pct: "صافي هامش الربح",
@@ -151,7 +151,7 @@ const pages = [
   ["overview", "نظرة عامة", "ملخص الأداء المالي للفترة المحددة", "▦"],
   ["revenue", "الإيرادات", "المبيعات حسب طريقة الدفع وعمولات التطبيقات", "⌁"],
   ["expenses", "المصاريف", "توزيع المصاريف وتطورها شهرياً", "▤"],
-  ["ratios", "النسب", "مؤشرات الأداء الرئيسية للمطعم ونقطة التعادل", "٪"],
+  ["ratios", "النسب", "مؤشرات الأداء الرئيسية ونقطة التعادل", "٪"],
   ["pnl", "الربح والخسارة", "قائمة الدخل بالشكل المحاسبي", "▦"],
   ["heatmap", "التقويم الحراري", "المبيعات والعملاء حسب اليوم", "▣"],
   ["glossary", "المصطلحات", "شرح مختصر لكل رقم ونسبة في التقرير", "▤"],
@@ -167,6 +167,9 @@ const getStored = (key, fallback) => {
 };
 
 const rpcErrorMessage = (error) => (error && (error.data?.message || error.message)) || (error ? String(error) : "");
+const isAccessError = (error) =>
+  error?.data?.name === "odoo.exceptions.AccessError" ||
+  error?.exceptionName === "odoo.exceptions.AccessError";
 
 export const niceStep = (range, count = 4) => {
   const raw = Math.max(range, 1e-12) / count;
@@ -503,7 +506,7 @@ export class Dashboard2 extends Component {
       loading: true,
       error: "",
       page: getStored("page", "overview"),
-      company: getStored("company", null),
+      company: null,
       mode: getStored("mode", "light"),
       period: getStored("period", null),
       timeline: getStored("timeline", "monthly"),
@@ -518,22 +521,32 @@ export class Dashboard2 extends Component {
       cashDrills: {},
       navOpen: false,
     });
+    useBus(userBus, "ACTIVE_COMPANIES_CHANGED", () => this.onActiveCompanyChanged());
     useExternalListener(window, "keydown", (event) => { if (event.key === "Escape") { this.state.navOpen = false; this.state.periodMenu = false; } });
     useExternalListener(window, "pointerdown", (event) => { if (!event.target.closest?.(".bd2-period")) this.state.periodMenu = false; });
     onWillUnmount(() => { this.loadToken++; this.closePnlDetails(); dashboardTooltip.destroy(); });
     this.loadToken = 0;
     onWillStart(() => this.init());
   }
-  async init() {
+  onActiveCompanyChanged() {
+    dashboardTooltip.close();
+    this.init();
+  }
+  async init(retried = false) {
+    const token = ++this.loadToken;
+    this.closePnlDetails();
+    this.state.loading = true;
+    this.state.error = "";
+    this.state.cashDrills = {};
     try {
       const m = await this.orm.call(
         "baseer.dashboard2.service",
         "get_meta",
         [],
       );
+      if (token !== this.loadToken) return;
       this.state.meta = m;
-      if (!m.companies.some((c) => c.key === this.state.company))
-        this.state.company = m.default_company_key;
+      this.state.company = m.default_company_key || null;
       if (!this.state.period || !["today", "yesterday", "month", "year", "date", "range"].includes(this.state.period.mode)) {
         this.state.period = this.normalizePeriod(m.default_period || { mode: "yesterday" }, m);
       } else {
@@ -542,10 +555,12 @@ export class Dashboard2 extends Component {
       // Only an explicit user selection is stored, so an untouched installation follows the server default.
       this.state.pnl_view = getStored("pnl_view", null) || m.pnl_default_view || "month";
       this.resetPnlRange();
-      await this.load();
+      await this.load(retried);
     } catch (e) {
-      this.state.error = rpcErrorMessage(e);
-      this.state.loading = false;
+      if (token === this.loadToken) {
+        this.state.error = rpcErrorMessage(e);
+        this.state.loading = false;
+      }
     }
   }
   persist(key) {
@@ -580,10 +595,18 @@ export class Dashboard2 extends Component {
   async drill(event, section, key, extra = {}) {
     event.stopPropagation();
     if (event.type === "keydown" && event.key !== "Enter") return;
-    const action = await this.orm.call("baseer.dashboard2.service", "get_drilldown", [{
-      section, key, company_key: this.state.company, period: this.state.period, ...extra,
-    }]);
-    await this.env.services.action.doAction(action);
+    try {
+      const action = await this.orm.call("baseer.dashboard2.service", "get_drilldown", [{
+        section, key, company_key: this.state.company, period: this.state.period, ...extra,
+      }]);
+      await this.env.services.action.doAction(action);
+    } catch (e) {
+      if (isAccessError(e)) {
+        await this.init(true);
+        return;
+      }
+      throw e;
+    }
   }
   monthPeriod(month) {
     const [year, number] = month.split('-').map(Number);
@@ -604,7 +627,7 @@ export class Dashboard2 extends Component {
     const month = this.state.data.purchases.trend[index].month;
     return this.drill(event, 'overview', ['purchases', 'apps', 'customers'][item], {period: this.monthPeriod(month)});
   }
-  async load() {
+  async load(retried = false) {
     const token = ++this.loadToken;
     const company = this.state.company;
     const period = { ...this.state.period };
@@ -635,6 +658,10 @@ export class Dashboard2 extends Component {
         loadCashDrills = this.state.page === "pnl" && this.state.view === "inout";
       }
     } catch (e) {
+      if (token === this.loadToken && !retried && isAccessError(e)) {
+        await this.init(true);
+        return;
+      }
       if (token === this.loadToken) this.state.error = rpcErrorMessage(e);
     } finally {
       if (token === this.loadToken) this.state.loading = false;
@@ -651,11 +678,12 @@ export class Dashboard2 extends Component {
     }
   }
   async choose(key, value) {
+    if (key === "company") return;
     if (key !== "mode") this.closePnlDetails();
     this.state[key] = value;
     if (key === "pnl_view") { this.persist(key); if (value === "range") this.resetPnlRange(); }
     if (key === "page") this.state.navOpen = false;
-    if (["page", "company", "mode", "timeline", "period", "comparison"].includes(key))
+    if (["page", "mode", "timeline", "period", "comparison"].includes(key))
       this.persist(key);
     if (key !== "mode") await this.load();
   }
@@ -820,10 +848,10 @@ export class Dashboard2 extends Component {
     return Math.max(1, Math.min(5, Math.ceil((day.gross / max) * 5)));
   }
   get companyName() {
-    return (
-      this.state.meta?.companies.find((c) => c.key === this.state.company)
-        ?.label || "—"
-    );
+    const company =
+      this.state.meta?.companies?.find((c) => c.key === this.state.company) ||
+      this.state.meta?.companies?.[0];
+    return company?.name || company?.label || "—";
   }
   get expenses() {
     return this.state.data?.ranked || [];
@@ -853,12 +881,20 @@ export class Dashboard2 extends Component {
   async saveTarget(key, event) {
     const v = event.target.value;
     if (v !== "" && Number(v) >= 0 && Number(v) <= 100) {
-      await this.orm.call("baseer.dashboard2.service", "save_target", [
-        this.state.company,
-        key,
-        Number(v),
-      ]);
-      await this.load();
+      try {
+        await this.orm.call("baseer.dashboard2.service", "save_target", [
+          this.state.company,
+          key,
+          Number(v),
+        ]);
+        await this.load();
+      } catch (e) {
+        if (isAccessError(e)) {
+          await this.init(true);
+          return;
+        }
+        throw e;
+      }
     }
   }
   toggleRow(key) {
@@ -1061,13 +1097,6 @@ export class Dashboard2 extends Component {
       return [current, previous];
     }
     return [current];
-  }
-  compareSalaryNote() {
-    const rows = this.state.data?.companies_compare || [];
-    const flagged = rows.filter((row) => row.salaries_warning && row.key !== this.state.company);
-    if (!flagged.length) return "";
-    const names = flagged.map((row) => row.label || row.name).join(" و");
-    return `رواتب ${names} أيضاً غير مكتملة، لذلك صافي الهامش عندهم أعلى من الحقيقي`;
   }
   async addEvent() {
     await this.action.doAction(

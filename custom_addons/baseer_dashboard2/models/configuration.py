@@ -101,7 +101,7 @@ class DashboardSettings(models.Model):
     summary_pos_config_ids = fields.Many2many('pos.config', 'bd2_summary_pos_rel', 'settings_id', 'config_id', check_company=True)
     liquidity_account_ids = fields.Many2many('account.account', 'bd2_liquidity_account_rel', 'settings_id', 'account_id', check_company=True)
     app_commission_account_ids = fields.Many2many('account.account', 'bd2_app_commission_account_rel', 'settings_id', 'account_id', string='حسابات عمولات التطبيقات', check_company=True, help='إذا تُركت فارغة يُستخدم الحساب 400011.')
-    food_purchase_account_ids = fields.Many2many('account.account', 'bd2_food_purchase_account_rel', 'settings_id', 'account_id', string='حسابات مشتريات الطعام', check_company=True)
+    food_purchase_account_ids = fields.Many2many('account.account', 'bd2_food_purchase_account_rel', 'settings_id', 'account_id', string='حسابات مشتريات المواد', check_company=True)
     liquidity_ids = fields.One2many('baseer.dashboard2.liquidity', 'settings_id')
 
     excluded_journal_ids = fields.Many2many('account.journal', 'bd2_settings_excluded_journal_rel', 'settings_id', 'journal_id', check_company=True)

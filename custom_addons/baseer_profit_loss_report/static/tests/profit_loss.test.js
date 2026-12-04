@@ -572,7 +572,7 @@ test("mounted report displays comparison columns, share cells, and no inline jou
     expect(document.querySelectorAll(".o_baseer_pl_table thead th.is-share").length).toBe(2);
     expect(document.querySelector(".o_baseer_pl_table thead th.is-share").textContent.trim()).toBe("% of revenue");
     expect(document.querySelector(".o_baseer_pl_result .is-negative").textContent).toBe("-50.00");
-    expect(document.querySelector(".o_baseer_pl_result td.is-share").textContent.trim()).toBe("-4.35%");
+    expect(document.querySelector("tr.o_baseer_pl_net_profit td.is-share").textContent.trim()).toBe("-4.35%");
     expect(document.querySelector(".o_baseer_pl_table td").getAttribute("data-label")).toBe("Oct 2026");
     expect(document.querySelector(".o_baseer_pl_table td.is-share").getAttribute("data-label")).toBe("Oct 2026 — % of revenue");
     expect(document.querySelector('select[aria-label="Company"]')).toBe(null);

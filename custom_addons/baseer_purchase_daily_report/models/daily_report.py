@@ -323,17 +323,21 @@ class PurchaseDailyReport(models.AbstractModel):
         method amounts always add up to the bill total.
         Returns ``{key: (label, Decimal)}`` with signed amounts (credit notes negative).
         """
+        result = {}
+        for key, label, amount, _counterpart in self._bill_method_entries(bill, custody_accounts):
+            previous = result.get(key, (label, ZERO))[1]
+            result[key] = (label, previous + amount)
+        return result
+
+    @api.model
+    def _bill_method_entries(self, bill, custody_accounts=None):
+        """Yield the signed contributions used in both the table and its drilldowns."""
         if custody_accounts is None:
             custody_accounts = self._custody_accounts(bill.company_id)
         sign = Decimal('-1') if bill.move_type == 'in_refund' else Decimal('1')
         total = -_decimal(bill.amount_total_signed)
-        result = {}
-
-        def add(key, label, amount):
-            if amount:
-                previous = result.get(key, (label, ZERO))[1]
-                result[key] = (label, previous + amount)
-
+        residual = total
+        allocated = ZERO
         if bill.state == 'posted':
             residual = -_decimal(bill.amount_residual_signed)
             seen = set()
@@ -347,14 +351,17 @@ class PurchaseDailyReport(models.AbstractModel):
                     other = counterpart.move_id
                     if other.id == bill.id:
                         continue
+                    amount = sign * _decimal(partial.amount)
+                    if not amount:
+                        continue
                     key, label = self._counterpart_method(other, custody_accounts)
-                    add(key, label, sign * _decimal(partial.amount))
-        else:
-            residual = total
-        add(UNPAID_KEY, self.env._('Unpaid'), residual)
-        add(OTHER_KEY, self.env._('Other settlements'),
-            total - sum((amount for _label, amount in result.values()), ZERO))
-        return result
+                    allocated += amount
+                    yield key, label, amount, other
+        if residual:
+            yield UNPAID_KEY, self.env._('Unpaid'), residual, None
+        remainder = total - allocated - residual
+        if remainder:
+            yield OTHER_KEY, self.env._('Other settlements'), remainder, None
 
     @api.model
     def _custody_model(self, company):
@@ -447,9 +454,8 @@ class PurchaseDailyReport(models.AbstractModel):
         ``_baseer_representative_available_amount`` summed per representative.
         """
         company = company.sudo()
-        configured = company.baseer_procurement_representative_petty_cash_account_id
         Advance = self._custody_model(company)
-        if not configured and not Advance.search_count([('company_id', '=', company.id)], limit=1):
+        if not self._has_custody(company):
             return None
         period = self._custody_period(first, last)
         funded = spent = ZERO
@@ -498,6 +504,13 @@ class PurchaseDailyReport(models.AbstractModel):
             'remaining': _money(remaining, currency),
             'can_open': self._custody_screen_allowed(),
         }
+
+    @api.model
+    def _has_custody(self, company):
+        return bool(
+            company.sudo().baseer_procurement_representative_petty_cash_account_id
+            or self._custody_model(company).search_count([('company_id', '=', company.id)], limit=1)
+        )
 
     @api.model
     def _custody_screen_allowed(self):
@@ -788,6 +801,126 @@ class PurchaseDailyReport(models.AbstractModel):
         return {
             'day': selected.isoformat(), 'rows': [self._bill_row(move, entry_sources) for move in page],
             'offset': offset, 'count': count, 'has_more': offset + len(page) < count,
+        }
+
+    @api.model
+    def _cell_bill_rows(self, company, first, last, status, method, column):
+        domain = self._domain(company, first, last, status)
+        Move = self.env['account.move'].sudo()
+        custody_accounts = self._custody_accounts(company)
+        column_cache = {}
+        last_id = 0
+        while True:
+            batch = Move.search(domain + [('id', '>', last_id)], order='id', limit=200)
+            if not batch:
+                break
+            if method != 'all' or column not in ('count', 'total'):
+                self._prefetch_cash_allocation(batch)
+            for bill in batch:
+                if method != 'all' and method not in {item['key'] for item in self._bill_methods(bill)}:
+                    continue
+                row = {
+                    'date': bill.invoice_date.isoformat(),
+                    'label': bill.partner_id.display_name or '',
+                    'bill_id': bill.id,
+                    'bill_number': bill.name or '',
+                    'bill_status': 'draft' if bill.state == 'draft' else bill.payment_state,
+                    'bill_kind': bill.move_type,
+                }
+                if column in ('count', 'total'):
+                    yield dict(row, key=f'bill:{bill.id}', reference=bill.ref or '',
+                               amount=-_decimal(bill.amount_total_signed))
+                    continue
+                entries = self._bill_method_entries(bill, custody_accounts)
+                for index, (key, _label, amount, counterpart) in enumerate(entries):
+                    if self._table_column(key, column_cache) != column:
+                        continue
+                    # Carry the allocation, not the full counterpart move amount.
+                    # Only same-company counterpart metadata enters this projection.
+                    own_move = counterpart and counterpart.company_id == company
+                    yield dict(
+                        row,
+                        key=f'allocation:{bill.id}:{index}',
+                        reference=(counterpart.name or '') if own_move else '',
+                        journal=(counterpart.journal_id.display_name or '') if own_move else '',
+                        move_date=counterpart.date.isoformat() if own_move and counterpart.date else '',
+                        move_id=counterpart.id if own_move else False,
+                        amount=amount,
+                    )
+            last_id = batch[-1].id
+
+    @api.model
+    def _cell_custody_rows(self, company, first, last, status, method, column):
+        if status != 'all' or method not in ('all', CUSTODY_KEY) or not self._has_custody(company):
+            return
+        period = self._custody_period(first, last)
+        if not period:
+            return
+        start, end = period
+        if column == 'balance':
+            yield {
+                'key': 'opening', 'date': start.isoformat(),
+                'label': self.env._('Opening custody balance'),
+                'amount': self._custody_opening(company, start),
+            }
+        for transfer in self._custody_transfers(company, start, end):
+            yield {
+                'key': transfer['key'], 'date': transfer['date'].isoformat(),
+                'label': transfer['label'], 'reference': transfer['representative'],
+                'amount': transfer['amount'],
+            }
+        if column == 'balance':
+            for row in self._cell_bill_rows(company, start, end, status, method, CUSTODY_KEY):
+                yield dict(row, amount=-row['amount'])
+
+    @api.model
+    def get_cell(self, date_from, date_to, status, method, column, day=False, offset=0):
+        """Contributing records for a day or footer cell under the applied filters."""
+        company = self._scope()
+        first, last = self._date(date_from), self._date(date_to)
+        if first > last or (last - first).days + 1 > MAX_DAYS:
+            raise ValidationError(self.env._('Choose a date range of at most 366 days.'))
+        self._domain(company, first, last, status)
+        if not self._method_key_valid(method):
+            raise ValidationError(self.env._('Choose a valid payment method.'))
+        if not isinstance(column, str) or column not in (
+            'count', 'total', *TABLE_COLUMNS, UNPAID_KEY, OTHER_KEY, 'transfer', 'balance',
+        ):
+            raise ValidationError(self.env._('Choose a valid report column.'))
+        if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+            raise ValidationError(self.env._('Choose a valid page.'))
+        if day is not False:
+            selected = self._date(day)
+            if not first <= selected <= last:
+                raise ValidationError(self.env._('Enter a valid date.'))
+            last = selected
+            if column != 'balance':
+                first = selected
+
+        if column in ('transfer', 'balance'):
+            entries = self._cell_custody_rows(company, first, last, status, method, column)
+        else:
+            entries = self._cell_bill_rows(company, first, last, status, method, column)
+        currency = company.currency_id
+        total, count, rows = ZERO, 0, []
+        for row in entries:
+            total += row['amount']
+            if offset <= count < offset + PAGE_SIZE:
+                rows.append(dict(row, amount=_money(row['amount'], currency)))
+            count += 1
+
+        # The scoped bill detail works for report users; opening a form is a
+        # separate action and requires the acting user's native read access.
+        move_ids = {row[key] for row in rows for key in ('bill_id', 'move_id') if row.get(key)}
+        readable = set(self.env['account.move'].browse(move_ids)._filtered_access('read').ids)
+        for row in rows:
+            bill_id, move_id = row.get('bill_id'), row.get('move_id')
+            row['bill_move_id'] = bill_id if bill_id in readable else False
+            row['move_id'] = move_id if move_id in readable else False
+        return {
+            'rows': rows, 'offset': offset, 'has_more': offset + len(rows) < count,
+            'total': str(count) if column == 'count' else _money(total, currency),
+            'currency': currency.name,
         }
 
     @api.model

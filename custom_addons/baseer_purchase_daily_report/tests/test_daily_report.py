@@ -1,4 +1,6 @@
 import logging
+from datetime import date
+from unittest.mock import patch
 
 from odoo import Command, api
 from odoo.exceptions import AccessError, ValidationError
@@ -676,3 +678,89 @@ class DailyPurchaseReportCase(TransactionCase):
         self.assertEqual(methods['cash']['count'], 1)
         self.assertEqual(methods[f'journal:{bank.id}']['count'], 1)
         self.assertEqual(report.get_days('2099-09-19', '2099-09-19', 'all', 'cash')['days'][0]['count'], 1)
+
+    def test_cell_uses_column_allocation_and_preserves_invoice_filter(self):
+        day = '2099-09-19'
+        cash, bank = self._cash_journal(), self._bank_journal()
+        mixed = self._bill(100, day=day)
+        bank_only = self._bill(45, day=day)
+        self._pay(mixed, cash, 20)
+        bank_payment = self._pay(mixed, bank, 30)
+        self._pay(bank_only, bank)
+        report = self._report('cashier')
+        bank_scope = report.get_cell(day, day, 'all', 'cash', 'bank', day)
+        self.assertEqual(bank_scope['total'], '30.00')
+        self.assertEqual([(row['bill_id'], row['amount']) for row in bank_scope['rows']], [(mixed.id, '30.00')])
+        row = bank_scope['rows'][0]
+        self.assertEqual(row['journal'], bank.display_name)
+        self.assertEqual(row['reference'], bank_payment.move_id.name)
+        self.assertEqual(row['bill_number'], mixed.name)
+        self.assertEqual(row['bill_move_id'], mixed.id if mixed.with_user(report.env.user).has_access('read') else False)
+        self.assertEqual(row['move_id'], bank_payment.move_id.id if bank_payment.move_id.with_user(report.env.user).has_access('read') else False)
+        self.assertEqual(report.get_cell(day, day, 'all', 'all', 'bank')['total'], '75.00')
+        self.assertEqual(report.get_cell(day, day, 'all', 'all', 'unpaid', day)['total'], '50.00')
+        table = report.get_days(day, day, 'all', 'cash')['table']
+        self.assertEqual(bank_scope['total'], table['totals']['bank'])
+
+    def test_cell_shared_payment_and_supplier_credit_keep_allocation_and_sign(self):
+        day = '2099-09-19'
+        cash = self._cash_journal()
+        bills = self._bill(40, day=day) | self._bill(60, day=day)
+        wizard = self.env['account.payment.register'].with_context(
+            active_model='account.move', active_ids=bills.ids,
+        ).create({'journal_id': cash.id, 'payment_date': day, 'group_payment': True})
+        payment = wizard._create_payments()
+        self.assertEqual(len(payment), 1)
+        credit = self._bill(15, kind='in_refund', day=day)
+        self._pay(credit, cash)
+        result = self._report('cashier').get_cell(day, day, 'all', 'all', 'cash', day)
+        self.assertEqual(result['total'], '85.00')
+        self.assertEqual({row['bill_id']: row['amount'] for row in result['rows']}, {
+            bills[0].id: '40.00', bills[1].id: '60.00', credit.id: '-15.00',
+        })
+
+    def test_cell_custody_balance_matches_day_and_footer(self):
+        first, second, transfer_only = '2026-11-10', '2026-11-11', '2026-11-12'
+        custody = self._osama_journal()
+        self._pay(self._bill(30, day=first), custody)
+        self._pay(self._bill(10, day=second), custody)
+        transfers = [
+            {'key': 'old:1', 'date': date(2026, 11, 8), 'amount': 70, 'label': 'Funding', 'representative': 'A'},
+            {'key': 'advance:1', 'date': date.fromisoformat(second), 'amount': 20, 'label': 'Funding', 'representative': 'B'},
+            {'key': 'old:2', 'date': date.fromisoformat(transfer_only), 'amount': -5, 'label': 'Return', 'representative': 'A'},
+        ]
+
+        def movements(company, start, end):
+            return [row for row in transfers if start <= row['date'] <= end]
+
+        report = self._report('cashier')
+        with patch.object(type(report), '_custody_transfers', side_effect=movements):
+            table = report.get_days(first, transfer_only)['table']
+            day_values = {row['date']: row['balance'] for row in table['rows']}
+            first_cell = report.get_cell(first, transfer_only, 'all', 'all', 'balance', first)
+            footer = report.get_cell(first, transfer_only, 'all', 'all', 'balance')
+            move = report.get_cell(first, transfer_only, 'all', 'all', 'transfer', transfer_only)
+        self.assertEqual(first_cell['total'], day_values[first])
+        self.assertEqual([(row['key'], row['amount']) for row in first_cell['rows']][0], ('opening', '70.00'))
+        self.assertEqual(footer['total'], table['balance'])
+        self.assertEqual(footer['total'], '45.00')
+        self.assertEqual(move['total'], '-5.00')
+        self.assertEqual(move['rows'][0]['reference'], 'A')
+
+    def test_cell_scope_and_pagination(self):
+        first, last = '2099-09-15', '2099-09-16'
+        first_bill = self._bill(20, day=first)
+        draft = self._bill(35, day=last, post=False)
+        report = self._report('cashier')
+        count = report.get_cell(first, last, 'all', 'all', 'count')
+        self.assertEqual((count['total'], [row['bill_id'] for row in count['rows']]), ('1', [first_bill.id]))
+        self.assertEqual(report.get_cell(first, last, 'draft', 'all', 'count')['rows'][0]['bill_id'], draft.id)
+        self.assertFalse(report.get_cell(first, last, 'all', 'all', 'count', False, 50)['rows'])
+        with self.assertRaises(AccessError):
+            self._report('pos_cashier').get_cell(first, last, 'all', 'all', 'count')
+        with self.assertRaises(AccessError):
+            report.with_context(allowed_company_ids=[self.company_b.id]).get_cell(first, last, 'all', 'all', 'count')
+        with self.assertRaises(ValidationError):
+            report.get_cell(first, last, 'all', 'all', 'not_a_column')
+        with self.assertRaises(ValidationError):
+            report.get_cell(first, last, 'all', 'all', 'count', '2099-09-17')

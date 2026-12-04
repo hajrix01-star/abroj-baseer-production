@@ -147,63 +147,32 @@
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    <t t-foreach="state.payload.table.rows" t-as="row" t-key="row.key">
-                                        <tr t-if="row.kind === 'day'" t-attf-class="bpr-row--day {{state.expanded === row.date ? 'bpr-row--open' : ''}}" t-on-click="() => this.toggleDay(row.date)">
-                                            <td class="bpr-cell-date"><button type="button" class="bpr-chevron" t-on-click.stop="() => this.toggleDay(row.date)" t-att-aria-expanded="state.expanded === row.date ? 'true' : 'false'"><span class="bpr-sr-only" t-esc="state.expanded === row.date ? labels.hide : labels.show"/><i t-att-class="state.expanded === row.date ? 'fa fa-angle-down' : 'fa fa-angle-right'" aria-hidden="true"/></button><bdi class="bpr-full" t-esc="row.date"/><bdi class="bpr-short" t-esc="shortDate(row.date)"/></td>
-                                            <td><bdi t-esc="row.count"/></td>
-                                            <t t-foreach="state.payload.table.columns" t-as="column" t-key="column.key">
-                                                <td t-if="tableAmount(row, column.key)"><bdi t-esc="tableAmount(row, column.key)"/></td>
-                                                <td t-else="" class="bpr-empty-cell">—</td>
-                                            </t>
-                                            <td class="bpr-strong"><bdi t-esc="row.total"/></td>
-                                            <t t-if="state.payload.table.show_custody">
-                                                <td t-if="row.transfer" class="bpr-g2"><bdi t-esc="row.transfer"/></td>
-                                                <td t-else="" class="bpr-g2 bpr-empty-cell">—</td>
-                                                <td><bdi t-esc="row.balance"/></td>
-                                            </t>
-                                        </tr>
-                                        <tr t-if="row.kind === 'transfer'" class="bpr-row--transfer">
-                                            <td class="bpr-cell-date"><span class="bpr-chevron-space"/><bdi class="bpr-full" t-esc="row.date"/><bdi class="bpr-short" t-esc="shortDate(row.date)"/></td>
-                                            <td/>
-                                            <td t-foreach="state.payload.table.columns" t-as="column" t-key="column.key"/>
-                                            <td/>
-                                            <t t-if="state.payload.table.show_custody">
-                                                <td class="bpr-g2"><bdi t-esc="row.transfer"/></td>
-                                                <td><bdi t-esc="row.balance"/></td>
-                                            </t>
-                                        </tr>
-                                        <t t-if="row.kind === 'day' and state.expanded === row.date">
-                                            <tr t-if="state.dayLoading or state.dayError or !state.dayData" class="bpr-row--bill">
-                                                <td t-att-colspan="purchaseColspan">
-                                                    <div t-if="state.dayError" class="bpr-feedback bpr-feedback--error bpr-feedback--compact" role="alert"><span t-esc="state.dayError"/><button type="button" t-on-click="() => this.loadDay(0)" t-esc="labels.retry"/></div>
-                                                    <div t-else="" class="bpr-feedback bpr-feedback--compact" role="status" aria-live="polite"><span class="bpr-spinner"/> <span t-esc="labels.loading"/></div>
-                                                </td>
-                                                <td t-if="state.payload.table.show_custody" colspan="2" class="bpr-g2 bpr-custody-gap"/>
-                                            </tr>
-                                            <t t-else="">
-                                                <tr t-foreach="state.dayData.rows" t-as="bill" t-key="bill.id" class="bpr-row--bill" t-on-click="() => this.openInvoice(bill.id)" t-att-title="labels.open">
-                                                    <td colspan="2" class="bpr-bill-name"><span class="bpr-bill-vendor" t-esc="bill.vendor"/><bdi class="bpr-bill-number bpr-full" t-esc="bill.number"/><bdi class="bpr-bill-number bpr-short" t-esc="shortNumber(bill.number)"/><span t-if="bill.status === 'draft'" class="bpr-bill-flag" t-esc="labels.draft"/></td>
-                                                    <td t-foreach="state.payload.table.columns" t-as="column" t-key="column.key"><bdi t-if="bill.table_amounts[column.key]" t-esc="bill.table_amounts[column.key]"/></td>
-                                                    <td><bdi t-esc="bill.company_total"/></td>
-                                                    <td t-if="state.payload.table.show_custody and bill_first" colspan="2" t-att-rowspan="billRowspan" class="bpr-g2 bpr-custody-gap"/>
-                                                </tr>
-                                                <tr t-if="state.dayData.offset or state.dayData.has_more" class="bpr-row--bill">
-                                                    <td t-att-colspan="purchaseColspan"><nav class="bpr-pagination" t-att-aria-label="labels.page"><button type="button" t-on-click.stop="previousPage" t-att-disabled="!state.dayData.offset" t-esc="labels.previous"/><span><span t-esc="labels.page"/> <bdi t-esc="pageNumber"/></span><button type="button" t-on-click.stop="nextPage" t-att-disabled="!state.dayData.has_more" t-esc="labels.next"/></nav></td>
-                                                </tr>
-                                            </t>
+                                    <tr t-foreach="state.payload.table.rows" t-as="row" t-key="row.key">
+                                        <th scope="row" class="bpr-cell-date">
+                                            <bdi class="bpr-full" t-esc="row.date"/><bdi class="bpr-short" t-esc="shortDate(row.date)"/>
+                                        </th>
+                                        <t t-foreach="gridColumns" t-as="column" t-key="column.key">
+                                            <t t-set="value" t-value="cellValue(row, column.key)"/>
+                                            <td t-attf-class="{{column.cellClass || ''}} {{value === '' ? 'bpr-empty-cell' : ''}}">
+                                                <button t-if="value !== ''" type="button" class="bpr-cell-link" aria-haspopup="dialog"
+                                                        t-att-aria-label="cellLabel(column.label, value)" t-on-click="() => this.openCell(column.key, column.label, row.date)">
+                                                    <bdi t-esc="value"/>
+                                                </button>
+                                                <t t-elif="row.kind === 'day' and column.key !== 'balance'">—</t>
+                                            </td>
                                         </t>
-                                    </t>
+                                    </tr>
                                 </tbody>
                                 <tfoot>
                                     <tr>
                                         <td t-esc="labels.tableTotals"/>
-                                        <td><bdi t-esc="state.payload.table.count"/></td>
-                                        <td t-foreach="state.payload.table.columns" t-as="column" t-key="column.key"><bdi t-esc="state.payload.table.totals[column.key]"/></td>
-                                        <td><bdi t-esc="state.payload.table.total"/></td>
-                                        <t t-if="state.payload.table.show_custody">
-                                            <td class="bpr-g2"><bdi t-esc="state.payload.table.transfer_total"/></td>
-                                            <td><bdi t-esc="state.payload.table.balance"/></td>
-                                        </t>
+                                        <td t-foreach="gridColumns" t-as="column" t-key="column.key" t-att-class="column.cellClass">
+                                            <t t-set="value" t-value="footerValue(column.key)"/>
+                                            <button t-if="value !== ''" type="button" class="bpr-cell-link" aria-haspopup="dialog"
+                                                    t-att-aria-label="cellLabel(column.label, value)" t-on-click="() => this.openCell(column.key, column.label)">
+                                                <bdi t-esc="value"/>
+                                            </button>
+                                        </td>
                                     </tr>
                                 </tfoot>
                             </table>
@@ -213,5 +182,59 @@
                 </t>
             </div>
         </main>
+    </t>
+
+    <t t-name="baseer_purchase_daily_report.CellDialog">
+        <Dialog title="title" size="'lg'" footer="false" bodyClass="'bpr-cell-dialog'">
+            <div t-if="state.loading" class="text-muted py-4 text-center" role="status">
+                <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"/> <span t-esc="labels.loading"/>
+            </div>
+            <div t-elif="state.error" class="alert alert-danger mb-0" role="alert">
+                <span t-esc="state.error"/>
+                <button type="button" class="btn btn-link" t-on-click="retry" t-esc="labels.retry"/>
+            </div>
+            <t t-elif="state.data">
+                <div class="bpr-cell-total">
+                    <span t-esc="labels.total"/>
+                    <strong><bdi t-esc="state.data.total"/> <small t-if="props.selection.column !== 'count'" t-esc="state.data.currency"/></strong>
+                </div>
+                <p t-if="!state.data.rows.length" class="text-muted text-center py-3 mb-0" t-esc="labels.empty"/>
+                <ul t-else="" class="bpr-cell-records">
+                    <li t-foreach="state.data.rows" t-as="row" t-key="row.key" class="bpr-cell-record">
+                        <div class="bpr-cell-description">
+                            <span class="bpr-cell-record-heading">
+                                <strong t-esc="row.label"/>
+                                <small t-if="row.bill_status === 'draft'" class="text-muted" t-esc="labels.draft"/>
+                                <small t-if="row.bill_kind === 'in_refund'" class="text-muted" t-esc="labels.creditNote"/>
+                            </span>
+                            <small t-if="row.date or row.reference or row.journal">
+                                <bdi t-if="row.date" t-esc="row.date"/>
+                                <t t-if="row.journal"><span t-if="row.date" aria-hidden="true"> · </span><bdi t-esc="row.journal"/></t>
+                                <t t-if="row.reference"><span t-if="row.date or row.journal" aria-hidden="true"> · </span><bdi t-esc="row.reference"/></t>
+                            </small>
+                            <small t-if="row.move_date"><t t-esc="labels.entryDate"/> <bdi t-esc="row.move_date"/></small>
+                            <div t-if="row.bill_id or row.move_id" class="bpr-cell-actions">
+                                <button t-if="row.bill_move_id" class="btn btn-sm btn-outline-secondary" type="button"
+                                        t-att-title="labels.openInvoice" t-on-click="() => this.openNative(row.bill_move_id, labels.openInvoice)">
+                                    <i class="fa fa-external-link" aria-hidden="true"/> <bdi t-esc="row.bill_number || labels.openInvoice"/>
+                                </button>
+                                <button t-elif="row.bill_id" class="btn btn-sm btn-outline-secondary" type="button"
+                                        t-att-title="labels.viewInvoice" t-on-click="() => this.viewInvoice(row.bill_id)">
+                                    <bdi t-esc="row.bill_number || labels.viewInvoice"/>
+                                </button>
+                                <button t-if="row.move_id and row.move_id !== row.bill_move_id" class="btn btn-sm btn-outline-secondary" type="button"
+                                        t-on-click="() => this.openNative(row.move_id, labels.openEntry)" t-esc="labels.openEntry"/>
+                            </div>
+                        </div>
+                        <strong class="bpr-cell-amount"><bdi t-esc="row.amount"/> <small t-esc="state.data.currency"/></strong>
+                    </li>
+                </ul>
+                <nav t-if="state.data.offset or state.data.has_more" class="bpr-cell-pagination" t-att-aria-label="labels.page">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" t-on-click="previousPage" t-att-disabled="!state.data.offset" t-esc="labels.previous"/>
+                    <span><t t-esc="labels.page"/> <bdi t-esc="pageNumber"/></span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" t-on-click="nextPage" t-att-disabled="!state.data.has_more" t-esc="labels.next"/>
+                </nav>
+            </t>
+        </Dialog>
     </t>
 </templates>

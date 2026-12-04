@@ -759,3 +759,46 @@ msgstr "جاري تجهيز الملف…"
 #: code:addons/baseer_purchase_daily_report/static/src/purchase_daily_report.js:0
 msgid "We could not export this report. Please try again."
 msgstr "ما قدرنا نصدّر التقرير. حاول مرة ثانية."
+
+#. module: baseer_purchase_daily_report
+#. odoo-javascript
+#: code:addons/baseer_purchase_daily_report/static/src/purchase_daily_report.js:0
+msgid "No records contribute to this value."
+msgstr "لا توجد حركة ضمن هذه القيمة."
+
+#. module: baseer_purchase_daily_report
+#. odoo-javascript
+#: code:addons/baseer_purchase_daily_report/static/src/purchase_daily_report.js:0
+msgid "Open invoice in Odoo"
+msgstr "فتح الفاتورة في أودو"
+
+#. module: baseer_purchase_daily_report
+#. odoo-javascript
+#: code:addons/baseer_purchase_daily_report/static/src/purchase_daily_report.js:0
+msgid "Open journal entry"
+msgstr "فتح القيد المحاسبي"
+
+#. module: baseer_purchase_daily_report
+#. odoo-javascript
+#: code:addons/baseer_purchase_daily_report/static/src/purchase_daily_report.js:0
+msgid "Journal entry date"
+msgstr "تاريخ القيد المحاسبي"
+
+#. module: baseer_purchase_daily_report
+#. odoo-javascript
+#: code:addons/baseer_purchase_daily_report/static/src/purchase_daily_report.js:0
+#, javascript-format
+msgid "View %s details (%s)"
+msgstr "عرض تفاصيل %s (%s)"
+
+#. module: baseer_purchase_daily_report
+#. odoo-python
+#: code:addons/baseer_purchase_daily_report/models/daily_report.py:0
+msgid "Choose a valid report column."
+msgstr "اختر عمودًا صالحًا في التقرير."
+
+#. module: baseer_purchase_daily_report
+#. odoo-python
+#: code:addons/baseer_purchase_daily_report/models/daily_report.py:0
+msgid "Opening custody balance"
+msgstr "الرصيد الافتتاحي للعهدة"

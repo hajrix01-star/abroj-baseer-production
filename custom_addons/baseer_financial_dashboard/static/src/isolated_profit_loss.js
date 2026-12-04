@@ -12,6 +12,7 @@ const copy = {
         gross: "إجمالي الربح", totalIncome: "إجمالي الإيرادات", totalExpense: "إجمالي المصروفات", operating: "صافي الربح التشغيلي", otherNet: "صافي الإيرادات الأخرى", net: "صافي الربح",
         source: "عرض قيود اليومية", previous: "السابق", next: "التالي", page: "صفحة", noAccounts: "لا توجد حسابات في هذا القسم.", debit: "مدين", credit: "دائن",
         taxInclusiveNote: "الأرقام شاملة الضريبة", shareOfRevenue: "% من الإيرادات", ofRevenue: "من الإيرادات",
+        recognitionBasis: "الأساس", basisPayment: "تاريخ الدفع الفعلي", basisAccrual: "الأساس المحاسبي",
         reconciliationWarningPrefix: "تنبيه: مجموع التقرير لا يطابق مجموع قيود الفترة — الفرق", reconciliationWarningFallback: "تنبيه: مجموع التقرير لا يطابق مجموع قيود الفترة",
 
         period: "الفترة", comparison: "المقارنة", month: "شهر", quarter: "ربع سنة", fiscalYear: "سنة مالية", customDates: "تواريخ مخصصة", noComparison: "دون مقارنة", previousPeriods: "الفترة السابقة", samePeriodLastYear: "الفترة نفسها العام الماضي", periods: "فترات", periodOrder: "ترتيب الفترات", descending: "تنازلي", ascending: "تصاعدي", from: "من", to: "إلى", current: "الحالية",
@@ -26,6 +27,7 @@ const copy = {
         gross: "Gross profit", totalIncome: "Total income", totalExpense: "Total expense", operating: "Net operating income", otherNet: "Net other income", net: "Net income",
         source: "View journal items", previous: "Previous", next: "Next", page: "Page", noAccounts: "No accounts in this section.", debit: "Debit", credit: "Credit",
         taxInclusiveNote: "Figures include VAT", shareOfRevenue: "% of revenue", ofRevenue: "of revenue",
+        recognitionBasis: "Basis", basisPayment: "Payment date", basisAccrual: "Accrual",
         reconciliationWarningPrefix: "Warning: report total does not match period ledger entries — difference", reconciliationWarningFallback: "Warning: report total does not match period ledger entries",
 
         period: "Period", comparison: "Comparison", month: "Month", quarter: "Quarter", fiscalYear: "Fiscal year", customDates: "Custom dates", noComparison: "No comparison", previousPeriods: "Previous period", samePeriodLastYear: "Same period last year", periods: "Periods", periodOrder: "Period order", descending: "Descending", ascending: "Ascending", from: "From", to: "To", current: "Current",

@@ -154,3 +154,15 @@ test("isolated financial P&L warning is empty when reconciled and names the diff
     expect(report.reconciliationWarningLines[0].includes("5.00")).toBe(true);
     expect(report.reconciliationWarningLines[0].startsWith("تنبيه: مجموع التقرير لا يطابق مجموع قيود الفترة")).toBe(true);
 });
+
+test("isolated financial P&L exposes recognition basis filter and reference row drill routing", async () => {
+    const source = await isolatedTemplate();
+    expect(source.includes('data-testid="recognition-basis-filter"')).toBe(true);
+    expect(source.includes("openRowDrill(row,")).toBe(true);
+    const arReport = isolatedReport("ar");
+    expect(arReport.labels.basisPayment).toBe("تاريخ الدفع الفعلي");
+    expect(arReport.labels.basisAccrual).toBe("الأساس المحاسبي");
+    const enReport = isolatedReport("en");
+    expect(enReport.labels.basisPayment).toBe("Payment date");
+    expect(enReport.labels.basisAccrual).toBe("Accrual");
+});

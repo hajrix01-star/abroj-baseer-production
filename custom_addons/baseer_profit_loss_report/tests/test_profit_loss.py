@@ -39,6 +39,7 @@ class TestProfitLoss(TransactionCase):
             'date_from': '2041-01-01',
             'date_to': '2041-12-31',
             'journal_ids': [],
+            'recognition_basis': 'accrual',
         }
         Account = self.env['account.account'].with_company(self.company)
         self.accounts = {}
@@ -356,6 +357,7 @@ class TestProfitLoss(TransactionCase):
         previous.action_post()
         comparison = {
             'company_id': self.company.id, 'journal_ids': [],
+            'recognition_basis': 'accrual',
             'period': {'kind': 'month', 'anchor_date': '2041-05-15', 'direction': 0},
             'comparison': {'kind': 'previous_periods', 'count': 1, 'order': 'descending'},
         }
@@ -745,6 +747,7 @@ class TestProfitLoss(TransactionCase):
         amounts = [row['cells']['current'] for row in document['rows'] if row.get('indent') == 2]
         self.assertEqual(sum(amounts), Decimal('50.00'))
         comparison = {'company_id': self.company.id, 'journal_ids': [],
+                      'recognition_basis': 'accrual',
                       'period': {'kind': 'month', 'anchor_date': '2041-05-01', 'direction': 0},
                       'comparison': {'kind': 'previous_period', 'count': 1, 'order': 'descending'}}
         compared = self.report.get_accounts(comparison, 'income')['accounts']
@@ -992,6 +995,7 @@ class TestProfitLoss(TransactionCase):
 
         compared = {
             'company_id': self.company.id, 'journal_ids': [self.journal.id],
+            'recognition_basis': 'accrual',
             'period': {'kind': 'month', 'anchor_date': '2041-05-15', 'direction': 0},
             'comparison': {'kind': 'previous_periods', 'count': 3, 'order': 'descending'},
         }
@@ -1144,6 +1148,7 @@ class TestProfitLoss(TransactionCase):
         month = {
             'company_id': self.company.id,
             'journal_ids': [],
+            'recognition_basis': 'accrual',
             'period': {'kind': 'month', 'anchor_date': '2041-01-15', 'direction': 0},
             'comparison': {'kind': 'previous_period', 'count': 1, 'order': 'descending'},
         }
@@ -1188,6 +1193,7 @@ class TestProfitLoss(TransactionCase):
         result = self.report.get_report({
             'company_id': self.company.id,
             'journal_ids': [],
+            'recognition_basis': 'accrual',
             'period': {'kind': 'month', 'anchor_date': '2041-05-15', 'direction': 0},
             'comparison': {'kind': 'none', 'order': 'descending'},
         })
@@ -1216,6 +1222,7 @@ class TestProfitLoss(TransactionCase):
         filters = {
             'company_id': self.company.id,
             'journal_ids': [],
+            'recognition_basis': 'accrual',
             'period': {'kind': 'month', 'anchor_date': '2041-01-15', 'direction': 0},
             'comparison': {'kind': 'previous_period', 'count': 1, 'order': 'descending'},
         }
@@ -1246,6 +1253,7 @@ class TestProfitLoss(TransactionCase):
         last_year = self.report.get_report({
             'company_id': self.company.id,
             'journal_ids': [],
+            'recognition_basis': 'accrual',
             'period': {'kind': 'custom', 'date_from': '2041-02-28', 'date_to': '2041-02-28'},
             'comparison': {'kind': 'same_period_last_year', 'order': 'descending'},
         })
@@ -1254,6 +1262,7 @@ class TestProfitLoss(TransactionCase):
         custom = self.report.get_report({
             'company_id': self.company.id,
             'journal_ids': [],
+            'recognition_basis': 'accrual',
             'period': {'kind': 'custom', 'date_from': '2041-02-28', 'date_to': '2041-02-28'},
             'comparison': {
                 'kind': 'custom', 'date_from': '2040-02-29', 'date_to': '2040-02-29',
@@ -1269,6 +1278,7 @@ class TestProfitLoss(TransactionCase):
             result = self.report.get_report({
                 'company_id': self.company.id,
                 'journal_ids': [],
+                'recognition_basis': 'accrual',
                 'period': {'kind': 'custom', 'date_from': date_from, 'date_to': date_to},
                 'comparison': {
                     'kind': 'previous_periods', 'count': 3, 'order': 'descending',
@@ -1302,6 +1312,7 @@ class TestProfitLoss(TransactionCase):
         filters = {
             'company_id': self.company.id,
             'journal_ids': [],
+            'recognition_basis': 'accrual',
             'period': {'kind': 'month', 'anchor_date': '2041-05-15', 'direction': 0},
             'comparison': {'kind': 'none', 'order': 'descending'},
         }

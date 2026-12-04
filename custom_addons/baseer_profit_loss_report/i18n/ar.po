@@ -56,3 +56,15 @@ msgstr "صافي الإيرادات الأخرى"
 #: code:addons/baseer_profit_loss_report/models/profit_loss.py:0
 msgid "Net Income"
 msgstr "صافي الربح"
+
+#. module: baseer_profit_loss_report
+#. odoo-python
+#: code:addons/baseer_profit_loss_report/models/profit_loss.py:0
+msgid "Unpaid vendor bills (for reference — not included in the result)"
+msgstr "فواتير موردين غير مسددة (للعلم — غير داخل في الحساب)"
+
+#. module: baseer_profit_loss_report
+#. odoo-python
+#: code:addons/baseer_profit_loss_report/models/profit_loss.py:0
+msgid "Unpaid customer invoices (for reference — not included in the result)"
+msgstr "فواتير عملاء غير محصّلة (للعلم — غير داخل في الحساب)"

@@ -25,6 +25,12 @@
                             <div class="o_baseer_pl_control_row o_baseer_pl_order_row"><label><span t-esc="labels.periodOrder"/><select name="order" t-att-value="state.filters.comparison.order" t-on-change="onComparisonChange"><option value="descending" t-esc="labels.descending"/><option value="ascending" t-esc="labels.ascending"/></select></label></div>
                         </div></t>
                     </Dropdown>
+                    <Dropdown menuClass="'o_baseer_pl_native_dropdown o_baseer_pl_basis_menu'">
+                        <button type="button" class="o_baseer_pl_filter_menu o_baseer_pl_filter_chip" data-testid="recognition-basis-filter" t-att-aria-label="labels.recognitionBasis"><i class="fa fa-exchange" aria-hidden="true"/> <span t-esc="basisSummary"/></button>
+                        <t t-set-slot="content"><div class="o_baseer_pl_native_menu o_baseer_pl_basis_popover">
+                            <DropdownItem t-foreach="['payment', 'accrual']" t-as="basis" t-key="basis" onSelected="() => this.setRecognitionBasis(basis)"><i t-if="(state.filters.recognition_basis || 'payment') === basis" class="fa fa-check" aria-hidden="true"/><span t-else="" class="o_baseer_pl_check_spacer"/><span t-esc="basisLabel(basis)"/></DropdownItem>
+                        </div></t>
+                    </Dropdown>
                     <details class="o_baseer_pl_filter_menu o_baseer_pl_journals">
                         <summary><i class="fa fa-book" aria-hidden="true"/> <span t-esc="state.filters.journal_ids.length ? labels.selectedJournals : labels.allJournals"/></summary>
                         <div class="o_baseer_pl_popover o_baseer_pl_journal_list">
@@ -108,9 +114,9 @@
                         <tbody>
                             <t t-foreach="state.report.rows" t-as="row" t-key="row.key">
                                 <tr t-att-class="rowClass(row)">
-                                    <th scope="row" t-att-data-label="labels.account"><button t-if="row.expandable" type="button" class="o_baseer_pl_toggle" t-att-aria-expanded="state.expanded[row.section || row.key] ? 'true' : 'false'" t-att-aria-label="row.label" t-on-click="() => this.toggleSection(row)"><i t-att-class="state.expanded[row.section || row.key] ? 'fa fa-caret-down' : 'fa fa-caret-right'" aria-hidden="true"/><span t-esc="row.label"/></button><button t-else="" type="button" class="o_baseer_amount_link" t-on-click="() => this.drill.open({kind: 'row', row_key: row.key, period_key: primaryPeriod.key})" t-esc="row.label"/></th>
+                                    <th scope="row" t-att-data-label="labels.account"><button t-if="row.expandable" type="button" class="o_baseer_pl_toggle" t-att-aria-expanded="state.expanded[row.section || row.key] ? 'true' : 'false'" t-att-aria-label="row.label" t-on-click="() => this.toggleSection(row)"><i t-att-class="state.expanded[row.section || row.key] ? 'fa fa-caret-down' : 'fa fa-caret-right'" aria-hidden="true"/><span t-esc="row.label"/></button><button t-else="" type="button" class="o_baseer_amount_link" t-on-click="() => this.openRowDrill(row, primaryPeriod.key)" t-esc="row.label"/></th>
                                     <t t-foreach="reportPeriods" t-as="period" t-key="period.key">
-                                        <td class="is-number" t-att-data-label="period.display_label || period.label"><button type="button" t-on-click="() => this.drill.open({kind: 'row', row_key: row.key, period_key: period.key})" t-att-class="'o_baseer_amount_link fw-bold ' + amountClass(amountFor(row, period.key))" t-esc="amountFor(row, period.key).amount"/></td>
+                                        <td class="is-number" t-att-data-label="period.display_label || period.label"><button type="button" t-on-click="() => this.openRowDrill(row, period.key)" t-att-class="'o_baseer_amount_link fw-bold ' + amountClass(amountFor(row, period.key))" t-esc="amountFor(row, period.key).amount"/></td>
                                         <td class="is-number is-share" t-att-data-label="shareDataLabel(period)"><span t-esc="shareDisplay(row, period.key)"/></td>
                                     </t>
                                 </tr>

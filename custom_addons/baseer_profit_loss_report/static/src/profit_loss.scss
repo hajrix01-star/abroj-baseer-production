@@ -19,7 +19,9 @@
     .o_baseer_pl_row_navigation button { width: 1.75rem; min-height: 2rem; border: 0; background: transparent; color: var(--baseer-report-muted); }
     .o_baseer_pl_row_navigation button:hover:not(:disabled) { color: var(--baseer-report-accent); }
     .o_baseer_pl_row_navigation button:disabled { opacity: 0.45; }
-    .o_baseer_pl_comparison_popover .dropdown-item { display: flex; gap: 0.5rem; align-items: center; }
+    .o_baseer_pl_comparison_popover .dropdown-item,
+    .o_baseer_pl_basis_popover .dropdown-item { display: flex; gap: 0.5rem; align-items: center; }
+    .o_baseer_pl_basis_popover { width: 17rem; }
     .o_baseer_pl_comparison_choice { min-width: 14rem; }
     .o_baseer_pl_date_range,
     .o_baseer_pl_control_row {
@@ -184,6 +186,10 @@
     .o_baseer_pl_result th,
     .o_baseer_pl_result td strong { font-weight: 700; }
     .o_baseer_pl_net_income { border-top: 2px solid #abb5bd; background: #d8dcdf; }
+    .o_baseer_pl_reference { background: #fff8e6; color: #6b4e16; font-weight: 500; }
+    .o_baseer_pl_reference > th,
+    .o_baseer_pl_reference > td { border-top: 1px dashed #d8b26e; font-size: 0.92em; }
+    .o_baseer_pl_reference .o_baseer_amount_link { color: inherit; }
     .o_baseer_pl_detail { font-weight: 400; }
     .o_baseer_pl_detail td strong { font-weight: 400; }
     .o_baseer_pl_table .is-zero { color: #b5bdc5; font-weight: 400; }
@@ -399,6 +405,7 @@
     .o_baseer_financial_statement .o_baseer_pl_table td { padding: 0.43rem 0.6rem; }
     .o_baseer_financial_statement .o_baseer_pl_table .o_baseer_pl_section { background: #f0f2f7; }
     .o_baseer_financial_statement .o_baseer_pl_table .o_baseer_pl_net_income { border-top-color: var(--financial-purple); background: var(--financial-purple-soft); }
+    .o_baseer_financial_statement .o_baseer_pl_table .o_baseer_pl_reference { background: var(--financial-amber-soft); color: #6b4e16; }
     .o_baseer_financial_account_list { display: grid; padding: 0.22rem 0.85rem 0.75rem; }
     .o_baseer_financial_account { display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: 100%; padding: 0.72rem 0.1rem; border: 0; border-bottom: 1px solid var(--financial-line); background: transparent; color: inherit; text-align: start; }
     .o_baseer_financial_account:last-child { border-bottom: 0; }

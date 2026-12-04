@@ -19,17 +19,27 @@ class ProfitLossExport(models.AbstractModel):
             'company_id', 'period', 'comparison', 'journal_ids', 'date_from', 'date_to',
             'period_mode', 'anchor_date', 'period_direction', 'comparison_mode', 'comparison_count',
             'comparison_order', 'comparison_date_from', 'comparison_date_to', 'tax_inclusive',
+            'recognition_basis',
         })
         company, journal_ids, periods, _period_control, _comparison_control = self._scope(filters)
+        recognition_basis = periods[0].get('_basis', 'accrual') if periods else 'accrual'
         grouped = {}
         adjustments_by_period = {}
         for period in periods:
             adjustments = {}
+            payment_scope = self._payment_scope(period)
+            kwargs = {'adjustments_out': adjustments}
+            if payment_scope is not None:
+                kwargs['payment_scope'] = payment_scope
             grouped[period['key']] = self._section_rows(
-                period['domain'], adjustments_out=adjustments,
+                period['domain'], **kwargs,
             )
             adjustments_by_period[period['key']] = adjustments
         report_rows, totals = self._report_rows(grouped, periods, company.currency_id)
+        if recognition_basis == 'payment':
+            report_rows = report_rows + self._reference_rows(
+                company, periods, totals, company.currency_id,
+            )
         # All collections live only in this call. The normal verified collectors,
         # account ordering, native amounts and channel allocation remain authoritative.
         # Reject an excessive account projection before the optional POS work.
@@ -64,10 +74,15 @@ class ProfitLossExport(models.AbstractModel):
         income_ids = sorted(section_ids.get('income', set()) | section_ids.get('income_other', set()))
         channel_periods = {}
         budget = {'keys': set(), 'limit': 5000 - base_row_count}
+        income_filter = Domain('account_id', 'in', income_ids)
         for period in periods if income_ids else []:
+            payment_scope = self._payment_scope(period, extra_domain=income_filter)
+            ch_kwargs = {'_export_channel_budget': budget}
+            if payment_scope is not None:
+                ch_kwargs['payment_scope'] = payment_scope
             channels = self._revenue_channels(
-                company, period['domain'] & Domain('account_id', 'in', income_ids),
-                _export_channel_budget=budget)
+                company, period['domain'] & income_filter, **ch_kwargs,
+            )
             # Also guard extension collectors before creating any display payload.
             for account_id, entries in channels.items():
                 for key in entries:
@@ -111,8 +126,12 @@ class ProfitLossExport(models.AbstractModel):
 
         for row in report_rows:
             label = LABELS.get(row['key'], (row['label'], row['label']))[0 if arabic else 1]
-            add_row(label, row['amounts'], row.get('shares'),
-                    'total' if row['kind'] == 'result' else row['kind'])
+            export_kind = (
+                'total' if row['kind'] == 'result'
+                else 'detail' if row['kind'] == 'reference'
+                else row['kind']
+            )
+            add_row(label, row['amounts'], row.get('shares'), export_kind)
             if not row.get('expandable'):
                 continue
             if row['section'] == 'expense':
@@ -136,8 +155,14 @@ class ProfitLossExport(models.AbstractModel):
         journals = self.env['account.journal'].with_context(active_test=False).browse(journal_ids)
         journals.check_access('read')
         basis = 'شامل الضريبة' if arabic else 'Tax inclusive'
+        rec_basis_label = (
+            ('تاريخ الدفع الفعلي' if recognition_basis == 'payment' else 'الأساس المحاسبي (تاريخ القيد)')
+            if arabic else
+            ('Payment date' if recognition_basis == 'payment' else 'Accounting date (Accrual)')
+        )
         metadata = [
             ('أساس الضريبة' if arabic else 'Tax basis', basis),
+            ('أساس الاعتراف' if arabic else 'Recognition basis', rec_basis_label),
             ('الدفاتر' if arabic else 'Journals', ', '.join(journals.mapped('display_name')) if journals
              else ('جميع الدفاتر' if arabic else 'All journals')),
         ]

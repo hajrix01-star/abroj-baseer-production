@@ -80,7 +80,7 @@ class TestFinancialDashboard(TransactionCase):
                 ],
             })
             move._post(soft=False)
-        filters = {'company_id': company.id, 'date_from': '2041-01-01', 'date_to': '2041-12-31', 'journal_ids': []}
+        filters = {'company_id': company.id, 'date_from': '2041-01-01', 'date_to': '2041-12-31', 'journal_ids': [], 'recognition_basis': 'accrual'}
         report = self.env['baseer.profit.loss.report'].get_report(filters)
         result = self.env['baseer.financial.dashboard.report'].get_dashboard_report(filters)
         self.assertEqual(result['rows'], report['rows'])
@@ -103,7 +103,7 @@ class TestFinancialDashboard(TransactionCase):
             'group_ids': [Command.set([self.env.ref('base.group_user').id])],
             'company_id': company.id, 'company_ids': [Command.set(company.ids)],
         })
-        filters = {'company_id': company.id, 'date_from': '2041-01-01', 'date_to': '2041-12-31', 'journal_ids': []}
+        filters = {'company_id': company.id, 'date_from': '2041-01-01', 'date_to': '2041-12-31', 'journal_ids': [], 'recognition_basis': 'accrual'}
         with self.assertRaises(AccessError):
             self.env['baseer.financial.dashboard.report'].with_user(user).get_dashboard_report(filters)
         foreign = self.env['res.company'].create({'name': 'Dashboard forbidden company'})
@@ -118,7 +118,7 @@ class TestFinancialDashboard(TransactionCase):
     def test_projection_checks_dashboard_audience_company_and_comparison_bound(self):
         company = self.env.company
         dashboard = self.env.ref('baseer_financial_dashboard.dashboard_financial_performance')
-        filters = {'company_id': company.id, 'date_from': '2041-01-01', 'date_to': '2041-12-31', 'journal_ids': []}
+        filters = {'company_id': company.id, 'date_from': '2041-01-01', 'date_to': '2041-12-31', 'journal_ids': [], 'recognition_basis': 'accrual'}
         report = self.env['baseer.financial.dashboard.report']
         with self.assertRaises(ValidationError):
             report.get_dashboard_report({**filters, 'comparison': {'kind': 'previous_periods', 'count': 2}})
@@ -163,7 +163,7 @@ class TestFinancialDashboard(TransactionCase):
             ],
         })
         move._post(soft=False)
-        filters = {'company_id': company.id, 'date_from': '2043-02-01', 'date_to': '2043-02-28', 'journal_ids': []}
+        filters = {'company_id': company.id, 'date_from': '2043-02-01', 'date_to': '2043-02-28', 'journal_ids': [], 'recognition_basis': 'accrual'}
         context = {'allowed_company_ids': company.ids}
         engine = self.env['baseer.profit.loss.report'].with_user(accountant).with_context(**context)
         projection = self.env['baseer.financial.dashboard.report'].with_user(accountant).with_context(**context)
@@ -187,7 +187,7 @@ class TestFinancialDashboard(TransactionCase):
         report = self.env['baseer.financial.dashboard.report'].with_user(accountant).with_context(
             allowed_company_ids=[company.id, other.id],
         )
-        filters = {'company_id': company.id, 'date_from': '2043-02-01', 'date_to': '2043-02-28', 'journal_ids': []}
+        filters = {'company_id': company.id, 'date_from': '2043-02-01', 'date_to': '2043-02-28', 'journal_ids': [], 'recognition_basis': 'accrual'}
         self.assertEqual(report.get_dashboard_report(filters)['company']['id'], company.id)
         with self.assertRaises(AccessError):
             report.get_dashboard_report({**filters, 'company_id': other.id})
@@ -226,6 +226,7 @@ class TestFinancialDashboard(TransactionCase):
             'period': {'kind': 'month', 'anchor_date': '2045-02-01', 'direction': 0},
             'comparison': {'kind': 'previous_periods', 'count': 1, 'order': 'descending'},
             'journal_ids': [],
+            'recognition_basis': 'accrual',
         }
         original = self.env['baseer.profit.loss.report']
         projection = self.env['baseer.financial.dashboard.report']
@@ -334,7 +335,7 @@ class TestFinancialDashboard(TransactionCase):
         })
         bill.action_post()
 
-        filters = {'company_id': company.id, 'date_from': '2048-06-01', 'date_to': '2048-06-30', 'journal_ids': []}
+        filters = {'company_id': company.id, 'date_from': '2048-06-01', 'date_to': '2048-06-30', 'journal_ids': [], 'recognition_basis': 'accrual'}
         pl_report = self.env['baseer.profit.loss.report'].get_report(filters)
         dash_report = self.env['baseer.financial.dashboard.report'].get_dashboard_report(filters)
         dash_false = self.env['baseer.financial.dashboard.report'].get_dashboard_report(
@@ -378,3 +379,98 @@ class TestFinancialDashboard(TransactionCase):
         self.assertEqual(accounts['total_shares']['current']['display'], '50.00%')
         self.assertEqual(len(accounts['categories']), 1)
         self.assertEqual(accounts['categories'][0]['key'], f'plan:{plan.id}')
+
+    def test_dashboard_default_payment_basis_matches_pl_and_includes_reference_row(self):
+        company = self.env.company
+        Account = self.env['account.account'].with_company(company)
+        expense = Account.create({
+            'code': '959061', 'name': 'Dashboard PayBasis Expense', 'account_type': 'expense',
+            'company_ids': [Command.set(company.ids)],
+        })
+        cash = Account.create({
+            'code': '959062', 'name': 'Dashboard PayBasis Cash', 'account_type': 'asset_cash',
+            'company_ids': [Command.set(company.ids)],
+        })
+        payable = Account.create({
+            'code': '959063', 'name': 'Dashboard PayBasis Payable', 'account_type': 'liability_payable',
+            'reconcile': True, 'company_ids': [Command.set(company.ids)],
+        })
+        vat_in = Account.create({
+            'code': '959064', 'name': 'Dashboard PayBasis Input VAT', 'account_type': 'asset_current',
+            'company_ids': [Command.set(company.ids)],
+        })
+        partner = self.env['res.partner'].with_company(company).create({
+            'name': 'Dashboard PayBasis Vendor',
+            'property_account_payable_id': payable.id,
+        })
+        purchase_journal = self.env['account.journal'].with_company(company).create({
+            'name': 'Dashboard PayBasis Purchase', 'code': 'DPP', 'type': 'purchase',
+            'company_id': company.id,
+        })
+        bank_journal = self.env['account.journal'].with_company(company).create({
+            'name': 'Dashboard PayBasis Bank', 'code': 'DPB', 'type': 'bank',
+            'company_id': company.id, 'default_account_id': cash.id,
+        })
+        purchase_tax = self.env['account.tax'].with_company(company).create({
+            'name': 'Dashboard PayBasis Purchase 15%', 'amount': 15, 'amount_type': 'percent',
+            'type_tax_use': 'purchase', 'company_id': company.id,
+        })
+        purchase_tax.invoice_repartition_line_ids.filtered(
+            lambda l: l.repartition_type == 'tax',
+        ).write({'account_id': vat_in.id})
+
+        bill = self.env['account.move'].with_company(company).create({
+            'move_type': 'in_invoice', 'partner_id': partner.id, 'journal_id': purchase_journal.id,
+            'invoice_date': '1998-10-10', 'date': '1998-10-10',
+            'invoice_line_ids': [Command.create({
+                'name': 'October Bill', 'quantity': 1, 'price_unit': 100,
+                'account_id': expense.id, 'tax_ids': [Command.set(purchase_tax.ids)],
+            })],
+        })
+        bill.action_post()
+
+        method_line = bank_journal.outbound_payment_method_line_ids.filtered(
+            lambda line: line.payment_method_id.code == 'manual',
+        )[:1] or bank_journal.outbound_payment_method_line_ids[:1]
+        if method_line:
+            method_line.payment_account_id = cash
+        payment = self.env['account.payment'].with_company(company).create({
+            'date': '1998-11-12', 'amount': 115, 'payment_type': 'outbound',
+            'partner_type': 'supplier', 'partner_id': partner.id,
+            'journal_id': bank_journal.id, 'company_id': company.id,
+            'currency_id': company.currency_id.id, 'payment_method_line_id': method_line.id,
+        })
+        payment.action_post()
+        (bill.line_ids.filtered(lambda l: l.account_id == payable)
+         | payment.move_id.line_ids.filtered(lambda l: l.account_id == payable)).reconcile()
+
+        oct_filters = {
+            'company_id': company.id, 'date_from': '1998-10-01',
+            'date_to': '1998-10-31', 'journal_ids': [],
+        }
+        nov_filters = {
+            'company_id': company.id, 'date_from': '1998-11-01',
+            'date_to': '1998-11-30', 'journal_ids': [],
+        }
+
+        pl = self.env['baseer.profit.loss.report']
+        dash = self.env['baseer.financial.dashboard.report']
+        oct_pl = pl.get_report(oct_filters)
+        oct_dash = dash.get_dashboard_report(oct_filters)
+        self.assertEqual(oct_dash, oct_pl)
+        self.assertEqual(oct_dash['recognition_basis'], 'payment')
+        oct_keys = [row['key'] for row in oct_dash['rows']]
+        net_idx = oct_keys.index('net_income')
+        self.assertEqual(oct_keys[net_idx + 1], 'unpaid_vendor_bills')
+        oct_rows = {row['key']: row for row in oct_dash['rows']}
+        self.assertEqual(oct_rows['expense']['amounts']['current']['amount'], '0.00')
+        self.assertEqual(oct_rows['unpaid_vendor_bills']['amounts']['current']['amount'], '115.00')
+        self.assertTrue(oct_dash['reconciliation']['ok'])
+
+        nov_pl = pl.get_report(nov_filters)
+        nov_dash = dash.get_dashboard_report(nov_filters)
+        self.assertEqual(nov_dash, nov_pl)
+        nov_rows = {row['key']: row for row in nov_dash['rows']}
+        self.assertEqual(nov_rows['expense']['amounts']['current']['amount'], '115.00')
+        self.assertEqual(nov_rows['unpaid_vendor_bills']['amounts']['current']['amount'], '0.00')
+        self.assertTrue(nov_dash['reconciliation']['ok'])

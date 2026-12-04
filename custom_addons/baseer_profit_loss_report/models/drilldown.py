@@ -1,4 +1,5 @@
 """Read-only signed summary composition and allocation provenance."""
+from datetime import date
 from decimal import Decimal
 import re
 from odoo import _, fields, models
@@ -6,7 +7,9 @@ from odoo.exceptions import AccessError, ValidationError
 from odoo.fields import Domain
 from odoo.addons.baseer_reports_menu.report_drill import drill_result, exact_selector, positive_id
 from odoo.addons.baseer_reports_menu.report_values import require_active_filters, source_money
-from .profit_loss import EXPENSE_KEYS, SECTION_GROUPS
+from .profit_loss import (
+    EXPENSE_KEYS, SECTION_GROUPS, UNPAID_CUSTOMER_KEY, UNPAID_VENDOR_KEY,
+)
 from ..report.profit_loss_report import LABELS
 
 SECTIONS = {'income': 'income', 'cost_of_sales': 'expense_direct_cost', 'expense': 'expense',
@@ -17,6 +20,8 @@ FORMULAS = {
     'net_other_income': [('other_income', 1), ('other_expense', -1)],
     'net_income': [('net_operating_income', 1), ('net_other_income', 1)],
 }
+ROW_KEYS = frozenset(SECTIONS) | frozenset(FORMULAS)
+REFERENCE_KINDS = frozenset((UNPAID_VENDOR_KEY, UNPAID_CUSTOMER_KEY))
 _PLAN_KEY_RE = re.compile(r'plan:[1-9][0-9]{0,18}')
 _LINE_KEY_RE = re.compile(r'(?:analytic|account):[1-9][0-9]{0,18}')
 
@@ -28,7 +33,8 @@ class ProfitLossDrill(models.AbstractModel):
         require_active_filters(self.env, filters, {
             'period', 'comparison', 'journal_ids', 'date_from', 'date_to', 'period_mode', 'anchor_date',
             'period_direction', 'comparison_mode', 'comparison_count', 'comparison_order',
-            'comparison_date_from', 'comparison_date_to', 'tax_inclusive'})
+            'comparison_date_from', 'comparison_date_to', 'tax_inclusive', 'recognition_basis'})
+        basis = self._recognition_basis(filters)
         kind = selector.get('kind') if type(selector) is dict else None
         keys = {
             'row': {'kind', 'row_key', 'period_key'},
@@ -36,11 +42,15 @@ class ProfitLossDrill(models.AbstractModel):
             'channel': {'kind', 'account_id', 'channel_key', 'period_key'},
             'expense_category': {'kind', 'category_key', 'period_key'},
             'expense_line': {'kind', 'category_key', 'line_key', 'period_key'},
+            UNPAID_VENDOR_KEY: {'kind', 'period_key'},
+            UNPAID_CUSTOMER_KEY: {'kind', 'period_key'},
         }
         if type(kind) is not str or kind not in keys:
             raise ValidationError(_('Select a valid report detail.'))
         exact_selector(selector, keys[kind])
-        if kind == 'row' and (type(selector['row_key']) is not str or selector['row_key'] not in LABELS):
+        if kind in REFERENCE_KINDS and basis != 'payment':
+            raise ValidationError(_('Select a valid report detail.'))
+        if kind == 'row' and (type(selector['row_key']) is not str or selector['row_key'] not in ROW_KEYS):
             raise ValidationError(_('Select a valid report row.'))
         if kind in ('account', 'channel'):
             positive_id(selector['account_id'])
@@ -54,7 +64,13 @@ class ProfitLossDrill(models.AbstractModel):
             line_key = selector['line_key']
             if type(line_key) is not str or not _LINE_KEY_RE.fullmatch(line_key):
                 raise ValidationError(_('Select a valid report detail.'))
-        company, _start, _end, _journals, domain = self._filters(filters, selector['period_key'])
+        company, start, end, journal_ids, domain = self._filters(filters, selector['period_key'])
+        extra_domain = None
+        if kind in REFERENCE_KINDS:
+            return company, domain, {
+                'basis': basis, 'start': start, 'end': end,
+                'journal_ids': journal_ids, 'extra_domain': None, 'allocation': None,
+            }
         if kind in ('account', 'channel'):
             account = self.env['account.account'].with_context(active_test=False).browse(selector['account_id'])
             if not account.exists():
@@ -62,17 +78,31 @@ class ProfitLossDrill(models.AbstractModel):
             account.check_access('read')
             if company not in account.company_ids or (kind == 'channel' and account.account_type not in ('income', 'income_other')):
                 raise AccessError(_('The account is not available in this report.'))
-            domain &= Domain('account_id', '=', account.id)
+            extra_domain = Domain('account_id', '=', account.id)
+            domain &= extra_domain
         elif kind in ('expense_category', 'expense_line'):
-            domain &= Domain('account_id.account_type', 'in', list(SECTION_GROUPS['expense']))
-        aml = self.env['account.move.line'].with_context(active_test=False)
-        if aml.search_count(domain, limit=5001) > 5000:
-            raise ValidationError(_('The complete detail is too large. Select a shorter period.'))
-        return company, domain
+            extra_domain = Domain('account_id.account_type', 'in', list(SECTION_GROUPS['expense']))
+            domain &= extra_domain
+        allocation = None
+        if basis == 'payment':
+            allocation = self._collect_payment_allocations(
+                company, start, end, journal_ids, extra_domain=extra_domain,
+            )
+            if len(allocation['lines']) > 5000:
+                raise ValidationError(_('The complete detail is too large. Select a shorter period.'))
+        else:
+            aml = self.env['account.move.line'].with_context(active_test=False)
+            if aml.search_count(domain, limit=5001) > 5000:
+                raise ValidationError(_('The complete detail is too large. Select a shorter period.'))
+        return company, domain, {
+            'basis': basis, 'start': start, 'end': end,
+            'journal_ids': journal_ids, 'extra_domain': extra_domain,
+            'allocation': allocation,
+        }
 
     def _drill_rows(self, filters, selector):
         self = self.with_context(_baseer_pl_inclusive=self._tax_inclusive_display(filters))
-        company, domain = self._drill_scope(filters, selector)
+        company, domain, scope_info = self._drill_scope(filters, selector)
         currency = company.currency_id
         ar = (self.env.lang or '').startswith('ar')
         label = lambda key: LABELS[key][0 if ar else 1]
@@ -81,11 +111,57 @@ class ProfitLossDrill(models.AbstractModel):
                    {'key': 'amount', 'label': 'المساهمة' if ar else 'Contribution', 'numeric': True}]
         period_key = selector['period_key']
         rows = []
-        basis = ('مكوّنات خادمية بنفس الفترة والدفاتر. الإشارة تحدد الإضافة أو الطرح؛ لا يمثل الرقم مجموع الصفحة.' if ar else
-                 'Server components for the same period and journals. Signs indicate addition or subtraction; the value is not a page total.')
+        basis_text = ('مكوّنات خادمية بنفس الفترة والدفاتر. الإشارة تحدد الإضافة أو الطرح؛ لا يمثل الرقم مجموع الصفحة.' if ar else
+                      'Server components for the same period and journals. Signs indicate addition or subtraction; the value is not a page total.')
         kind = selector['kind']
+        is_payment = scope_info['basis'] == 'payment'
+        payment_scope = (
+            {
+                'company': company, 'start': scope_info['start'], 'end': scope_info['end'],
+                'journal_ids': scope_info['journal_ids'],
+                'extra_domain': scope_info['extra_domain'],
+                'allocation': scope_info['allocation'],
+            }
+            if is_payment else None
+        )
+        if kind in REFERENCE_KINDS:
+            total, docs = self._unpaid_documents_as_of(company, scope_info['end'], kind)
+            if len(docs) > 5000:
+                raise ValidationError(_('The complete detail is too large. Select a shorter period.'))
+            title = label(kind)
+            value = fmt(total)
+            partner_label = (
+                ('المورد' if kind == UNPAID_VENDOR_KEY else 'العميل') if ar
+                else ('Vendor' if kind == UNPAID_VENDOR_KEY else 'Customer')
+            )
+            columns = [
+                {'key': 'date', 'label': 'التاريخ' if ar else 'Date'},
+                {'key': 'label', 'label': 'المستند' if ar else 'Document'},
+                {'key': 'partner', 'label': partner_label},
+                {'key': 'amount', 'label': 'المتبقي' if ar else 'Residual', 'numeric': True},
+            ]
+            as_of = fields.Date.to_string(scope_info['end'])
+            basis_text = (
+                f'المستندات المرحلة غير المسددة بالكامل على مستوى الشركة حتى {as_of} شاملة الضريبة (للعلم فقط وغير داخلة في صافي الربح).'
+                if ar else
+                f'Company-wide unpaid posted documents as of {as_of}, VAT-inclusive (for reference only — excluded from P&L totals).'
+            )
+            for doc in docs:
+                rows.append({
+                    'key': doc['move_id'],
+                    'cells': {
+                        'date': fields.Date.to_string(doc['date']) if doc['date'] else '',
+                        'label': doc['move_name'],
+                        'partner': doc['partner_name'],
+                        'amount': fmt(doc['amount']),
+                    },
+                    'source': {'kind': 'unpaid_document', 'parent': dict(selector), 'move_id': doc['move_id']},
+                })
+            return title, value, basis_text, columns, rows
         if kind == 'row':
-            grouped = self._section_rows(domain)
+            grouped = self._section_rows(
+                domain, **({'payment_scope': payment_scope} if payment_scope is not None else {}),
+            )
             report_rows, _totals = self._report_rows({period_key: grouped}, [{'key': period_key}], currency)
             by_key = {row['key']: row for row in report_rows}
             key = selector['row_key']
@@ -105,8 +181,13 @@ class ProfitLossDrill(models.AbstractModel):
         elif kind in ('expense_category', 'expense_line'):
             category_key = selector['category_key']
             line_key = selector['line_key'] if kind == 'expense_line' else None
+            selected_period = {
+                'key': period_key, 'domain': domain,
+                '_company': company, '_start': scope_info['start'], '_end': scope_info['end'],
+                '_journal_ids': scope_info['journal_ids'], '_basis': scope_info['basis'],
+            }
             found, meta, contributions = self._expense_breakdown_contributions(
-                company, period_key, domain, category_key, line_key=line_key,
+                company, period_key, domain, category_key, line_key=line_key, period=selected_period,
             )
             if not found:
                 # A category or detail line present in another comparison period can be zero here.
@@ -117,10 +198,18 @@ class ProfitLossDrill(models.AbstractModel):
                     if period['key'] == period_key:
                         continue
                     other_domain = period['domain'] & expense_type_domain
-                    if aml.search_count(other_domain, limit=5001) > 5000:
+                    if is_payment:
+                        other_alloc = self._collect_payment_allocations(
+                            company, period['_start'], period['_end'],
+                            period['_journal_ids'], extra_domain=expense_type_domain,
+                        )
+                        if len(other_alloc['lines']) > 5000:
+                            raise ValidationError(_('The complete detail is too large. Select a shorter period.'))
+                    elif aml.search_count(other_domain, limit=5001) > 5000:
                         raise ValidationError(_('The complete detail is too large. Select a shorter period.'))
                     other_found, other_meta, _other_contribs = self._expense_breakdown_contributions(
-                        company, period['key'], other_domain, category_key, line_key=line_key,
+                        company, period['key'], other_domain, category_key,
+                        line_key=line_key, period=period,
                     )
                     if other_found:
                         found, meta = True, other_meta
@@ -139,7 +228,7 @@ class ProfitLossDrill(models.AbstractModel):
                 title = cat_name
             total = sum((item['amount'] for item in contributions), Decimal('0'))
             value = fmt(total)
-            basis = (
+            basis_text = (
                 'توزيع المصروفات التشغيلية على التصنيف التحليلي بنفس قواعد التقرير شاملة الضريبة؛ يعرض كل بند حصته الموزّعة من القيد.' if ar else
                 'Operating expenses allocated to this analytic category using the report VAT-inclusive rules; each row shows the allocated share.'
             )
@@ -154,19 +243,35 @@ class ProfitLossDrill(models.AbstractModel):
             title = account.display_name
             if kind == 'channel':
                 contributions = []
-                channels = self._revenue_channels(company, domain, provenance=contributions).get(account.id, {})
+                ch_kwargs = {'provenance': contributions}
+                if payment_scope is not None:
+                    ch_kwargs['payment_scope'] = payment_scope
+                channels = self._revenue_channels(company, domain, **ch_kwargs).get(account.id, {})
                 key = selector['channel_key']
                 if key not in channels:
                     # A channel present in another comparison period can be zero here.
                     _company, _journals, periods, _pc, _cc = self._scope(filters)
                     found = False
+                    account_filter = Domain('account_id', '=', account.id)
                     for period in periods:
                         if period['key'] == period_key:
                             continue
-                        other_domain = period['domain'] & Domain('account_id', '=', account.id)
-                        if self.env['account.move.line'].search_count(other_domain, limit=5001) > 5000:
-                            raise ValidationError(_('Select a shorter period.'))
-                        other_channels = self._revenue_channels(company, other_domain).get(account.id, {})
+                        other_domain = period['domain'] & account_filter
+                        if is_payment:
+                            other_scope = self._payment_scope(period, extra_domain=account_filter)
+                            other_alloc = self._collect_payment_allocations(
+                                company, period['_start'], period['_end'],
+                                period['_journal_ids'], extra_domain=account_filter,
+                            )
+                            if len(other_alloc['lines']) > 5000:
+                                raise ValidationError(_('Select a shorter period.'))
+                            other_channels = self._revenue_channels(
+                                company, other_domain, payment_scope=other_scope,
+                            ).get(account.id, {})
+                        else:
+                            if self.env['account.move.line'].search_count(other_domain, limit=5001) > 5000:
+                                raise ValidationError(_('Select a shorter period.'))
+                            other_channels = self._revenue_channels(company, other_domain).get(account.id, {})
                         if key in other_channels:
                             name = other_channels[key][0]
                             found = True
@@ -178,11 +283,11 @@ class ProfitLossDrill(models.AbstractModel):
                     name, amount = channels[key]
                 title += ' · ' + (name or self._unallocated_channel_label())
                 value = fmt(amount)
-                basis = ('توزيع إيراد الحساب على طريقة الدفع؛ المساهمة ليست إجمالي الإيصال أو القيد. غير الموزع يبقى ظاهرًا دون تخمين.' if ar else
-                         'Account revenue allocated to this payment channel; each contribution is not the receipt or journal total. Unallocated revenue is retained without guessing.')
+                basis_text = ('توزيع إيراد الحساب على طريقة الدفع؛ المساهمة ليست إجمالي الإيصال أو القيد. غير الموزع يبقى ظاهرًا دون تخمين.' if ar else
+                              'Account revenue allocated to this payment channel; each contribution is not the receipt or journal total. Unallocated revenue is retained without guessing.')
                 if key.startswith('estimated_payment_'):
-                    basis = ('حصة صافي نوركس تقدير إداري موزع نسبيًا من إجمالي التحصيل؛ لا تمثل ضريبة فعلية لطريقة الدفع.' if ar else
-                             'Noorix net share is a proportional management estimate, not actual tax for the payment method.')
+                    basis_text = ('حصة صافي نوركس تقدير إداري موزع نسبيًا من إجمالي التحصيل؛ لا تمثل ضريبة فعلية لطريقة الدفع.' if ar else
+                                  'Noorix net share is a proportional management estimate, not actual tax for the payment method.')
                 for item in contributions:
                     if item['channel_key'] == key:
                         move = self.env['account.move'].browse(item['move_id'])
@@ -192,30 +297,49 @@ class ProfitLossDrill(models.AbstractModel):
                 # Reuse only this request's verified tax allocations. Recomputing
                 # them for each line repeats the full move and source checks.
                 adjustments = {}
-                grouped = self._section_rows(domain, adjustments_out=adjustments)
+                grouped = self._section_rows(
+                    domain, adjustments_out=adjustments,
+                    **({'payment_scope': payment_scope} if payment_scope is not None else {}),
+                )
                 matches = [item for items in grouped.values() for item in items if item['account'].id == account.id]
                 if not matches and account.account_type not in grouped:
                     raise AccessError(_('The account is not in this report.'))
                 value = fmt(matches[0]['raw'] if matches else Decimal('0'))
-                lines = self.env['account.move.line'].with_context(active_test=False).search(domain, order='date,id')
-                self._verify_links(lines)
-                for line in lines:
-                    amount = self._decimal(line.debit) - self._decimal(line.credit)
-                    if account.account_type not in EXPENSE_KEYS:
-                        amount = -amount
-                    amount += adjustments.get(line, Decimal('0'))
-                    rows.append({'key': line.id, 'cells': {'label': f'{line.date} · {line.move_id.name}', 'amount': fmt(amount)},
-                        'source': {'kind': 'source', 'parent': dict(selector), 'line_id': line.id}})
-        return title, value, basis, columns, rows
+                if is_payment:
+                    alloc = scope_info['allocation']
+                    lines = sorted(
+                        alloc['lines'], key=lambda item: (item.date or date.min, item.id),
+                    )
+                    for line in lines:
+                        num, den = alloc['ratio_by_line_id'][line.id]
+                        line_debit = self._scale_amount(self._decimal(line.debit), num, den, currency)
+                        line_credit = self._scale_amount(self._decimal(line.credit), num, den, currency)
+                        amount = line_debit - line_credit
+                        if account.account_type not in EXPENSE_KEYS:
+                            amount = -amount
+                        amount += adjustments.get(line, Decimal('0'))
+                        rows.append({'key': line.id, 'cells': {'label': f'{line.date} · {line.move_id.name}', 'amount': fmt(amount)},
+                            'source': {'kind': 'source', 'parent': dict(selector), 'line_id': line.id}})
+                else:
+                    lines = self.env['account.move.line'].with_context(active_test=False).search(domain, order='date,id')
+                    self._verify_links(lines)
+                    for line in lines:
+                        amount = self._decimal(line.debit) - self._decimal(line.credit)
+                        if account.account_type not in EXPENSE_KEYS:
+                            amount = -amount
+                        amount += adjustments.get(line, Decimal('0'))
+                        rows.append({'key': line.id, 'cells': {'label': f'{line.date} · {line.move_id.name}', 'amount': fmt(amount)},
+                            'source': {'kind': 'source', 'parent': dict(selector), 'line_id': line.id}})
+        return title, value, basis_text, columns, rows
 
     def _get_drilldown(self, filters, selector, page=1):
         return drill_result(*self._drill_rows(filters, selector), page=page)
 
     def _open_drill_source(self, filters, selector):
         kind = selector.get('kind') if type(selector) is dict else None
-        field = 'move_id' if kind == 'channel_source' else 'line_id'
+        field = 'move_id' if kind in ('channel_source', 'unpaid_document') else 'line_id'
         exact_selector(selector, {'kind', 'parent', field})
-        if kind not in ('source', 'channel_source'):
+        if kind not in ('source', 'channel_source', 'unpaid_document'):
             raise ValidationError(_('Select a valid source.'))
         positive_id(selector[field])
         _title, _value, _basis, _columns, rows = self._drill_rows(filters, selector['parent'])

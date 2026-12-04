@@ -171,3 +171,73 @@ class TestDeliveryAppsAnalysis(TransactionCase):
         self.assertEqual(pay_apps['keeta']['sales']['amount'], '1,150.00')
         self.assertEqual(pay_apps['keeta']['received']['amount'], '1,000.00')
         self.assertEqual(payment['dashboard']['delivery_apps']['totals']['share']['display'], '83.33%')
+
+    def test_pos_closing_with_many_payment_methods_attributes_only_funded_share(self):
+        Account = self.env['account.account'].with_company(self.company)
+        company_ids = [Command.set(self.company.ids)]
+        hunger_rec = Account.create({
+            'code': '958861', 'name': 'هنقرستيشن مستحقات',
+            'account_type': 'asset_current', 'company_ids': company_ids,
+        })
+        hunger_wallet = Account.create({
+            'code': '958862', 'name': 'هنجر',
+            'account_type': 'asset_cash', 'company_ids': company_ids,
+        })
+        cash = Account.create({
+            'code': '958863', 'name': 'Delivery test cash',
+            'account_type': 'asset_cash', 'company_ids': company_ids,
+        })
+        keeta_rec = Account.create({
+            'code': '958864', 'name': 'كيتا ذمم التشغيل',
+            'account_type': 'asset_current', 'company_ids': company_ids,
+        })
+        # One daily closing: cash 650, Keeta 345, HungerStation 155 against a
+        # 1,000 net sale + 150 VAT. Apps own only what their receivable funded.
+        closing = self._entry('2048-06-10', [
+            {'name': 'Cash', 'account_id': cash.id, 'debit': 650, 'credit': 0},
+            {'name': 'Keeta', 'account_id': keeta_rec.id, 'debit': 345, 'credit': 0},
+            {'name': 'Hunger', 'account_id': hunger_rec.id, 'debit': 155, 'credit': 0},
+            {'name': 'Sales', 'account_id': self.income.id, 'debit': 0, 'credit': 1000,
+             'tax_ids': [Command.set(self.sale_tax.ids)]},
+        ])
+        self.assertEqual(sum(closing.line_ids.mapped('debit')), 1150)
+        self._entry('2048-06-15', [
+            {'name': 'Wallet', 'account_id': hunger_wallet.id, 'debit': 155, 'credit': 0},
+            {'name': 'Settle', 'account_id': hunger_rec.id, 'debit': 0, 'credit': 155},
+        ], journal=self.bank_journal)
+        fee_partner = self.env['res.partner'].with_company(self.company).create({
+            'name': 'رسوم تطبيق هنجر ستيشن',
+        })
+        fee = self.env['account.move'].with_company(self.company).create({
+            'date': '2048-06-20', 'journal_id': self.general.id, 'move_type': 'entry',
+            'partner_id': fee_partner.id,
+            'line_ids': [
+                Command.create({'name': 'Commission', 'account_id': self.fees.id,
+                                'debit': 40, 'credit': 0}),
+                Command.create({'name': 'Payable', 'account_id': self.balance.id,
+                                'debit': 0, 'credit': 40}),
+            ],
+        })
+        fee._post(soft=False)
+
+        filters = dict(self.filters, date_from='2048-06-01', date_to='2048-06-30')
+        report = self.dashboard.with_context(_baseer_pl_inclusive=True).get_dashboard_report(filters)
+        analysis = report['dashboard']['delivery_apps']
+        apps = {app['key']: app for app in analysis['apps']}
+        self.assertEqual(apps['keeta']['sales']['amount'], '345.00')
+        self.assertEqual(apps['hunger']['sales']['amount'], '155.00')
+        self.assertEqual(apps['hunger']['received']['amount'], '155.00')
+        self.assertEqual(apps['hunger']['fees']['amount'], '40.00')
+        self.assertEqual(analysis['totals']['sales']['amount'], '500.00')
+        # Hunger wallet account is recognised through the «هنجر» keyword.
+        self.assertTrue(any(
+            account['id'] == hunger_wallet.id
+            for account in apps['hunger']['mapping']['receivable_accounts']
+        ))
+        drill = self.env['baseer.report.drill'].get_drilldown(
+            'profit_loss', filters,
+            {'kind': 'delivery_app_sales', 'app_key': 'hunger', 'period_key': 'current'},
+        )
+        self.assertEqual(drill['value'], '155.00')
+        self.assertEqual([row['key'] for row in drill['rows']], [closing.id])
+        self.assertEqual(drill['rows'][0]['cells']['amount'], '155.00')

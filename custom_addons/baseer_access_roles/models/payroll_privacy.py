@@ -9,6 +9,13 @@ def limited(env):
             or env.user.has_group('baseer_access_roles.group_accountant'))
 
 
+_LIMITED_JOURNAL_FIELDS = frozenset({
+    'kanban_dashboard', 'kanban_dashboard_graph', 'current_statement_balance',
+    'has_statement_lines', 'last_statement_id',
+})
+_LIMITED_ACCOUNT_FIELDS = frozenset({'opening_debit', 'opening_credit', 'opening_balance'})
+
+
 def private_accounts(env):
     companies = env.user.company_ids.sudo()
     accounts = env['account.account'].browse()
@@ -148,10 +155,10 @@ class PrivacyJournal(models.Model):
 
     @api.model
     def _has_field_access(self, field, operation):
-        if (not self.env.su and limited(self.env) and field.name in {
-            'kanban_dashboard', 'kanban_dashboard_graph', 'current_statement_balance',
-            'has_statement_lines', 'last_statement_id',
-        }):
+        # Cheap field-name test first: this runs for every journal field read,
+        # and the group lookups behind limited() are only needed for these few.
+        if (field.name in _LIMITED_JOURNAL_FIELDS
+                and not self.env.su and limited(self.env)):
             return False
         return super()._has_field_access(field, operation)
 
@@ -161,7 +168,7 @@ class PrivacyAccount(models.Model):
 
     @api.model
     def _has_field_access(self, field, operation):
-        if (not self.env.su and limited(self.env)
-                and field.name in {'opening_debit', 'opening_credit', 'opening_balance'}):
+        if (field.name in _LIMITED_ACCOUNT_FIELDS
+                and not self.env.su and limited(self.env)):
             return False
         return super()._has_field_access(field, operation)

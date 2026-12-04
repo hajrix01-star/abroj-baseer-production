@@ -6,14 +6,13 @@ from odoo.exceptions import AccessError, ValidationError
 from odoo.tests.common import TransactionCase, tagged
 
 
-@tagged('post_install', '-at_install')
-
 def without_delivery_apps(report):
     dashboard = dict(report['dashboard'])
     dashboard.pop('delivery_apps', None)
     return {**report, 'dashboard': dashboard}
 
 
+@tagged('post_install', '-at_install')
 class TestFinancialDashboard(TransactionCase):
     def test_financial_dashboard_is_a_distinct_finance_dashboard(self):
         dashboard = self.env.ref('baseer_financial_dashboard.dashboard_financial_performance')

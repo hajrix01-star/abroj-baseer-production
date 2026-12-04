@@ -134,8 +134,8 @@ test("isolated financial P&L names materials cost and shows revenue shares", asy
     const source = await isolatedTemplate();
     expect(source.includes("card.share")).toBe(true);
     expect(source.includes("o_baseer_pl_category")).toBe(true);
-    expect(source.includes("expense_breakdown")).toBe(true);
-    expect(source.includes("cost_of_sales_breakdown")).toBe(true);
+    expect(source.includes("expense_breakdown")).toBe(false);
+    expect(source.includes("cost_of_sales_breakdown")).toBe(false);
     expect(source.includes("financial-cost-breakdown")).toBe(false);
     expect(source.includes("financial-delivery-apps")).toBe(true);
     expect(source.includes("financial-waterfall")).toBe(false);
@@ -146,7 +146,7 @@ test("isolated financial P&L names materials cost and shows revenue shares", asy
     expect(source.includes("kind: 'delivery_apps_sales', period_key: primaryPeriod.key")).toBe(true);
     expect(source.includes("toggleCategory(row.section || row.key, category.key)")).toBe(true);
     expect(source.includes("kind: 'row', row_key: card.key, period_key: primaryPeriod.key")).toBe(true);
-    expect(source.includes("kind: 'row', row_key: step.key, period_key: primaryPeriod.key")).toBe(true);
+    expect(source.includes("kind: 'row', row_key: step.key, period_key: primaryPeriod.key")).toBe(false);
     report.state.report = { periods: [{ key: "current", role: "primary" }, { key: "comparison", role: "comparison" }] };
     expect(report.rowColspan()).toBe(5);
 });

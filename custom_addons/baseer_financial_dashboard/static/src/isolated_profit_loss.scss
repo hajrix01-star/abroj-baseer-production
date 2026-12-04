@@ -361,7 +361,8 @@
     .o_baseer_financial_change.is-negative { color: var(--financial-red); }
     .o_baseer_financial_change.is-unavailable { color: #8b94a2; }
     .o_baseer_financial_grid { display: grid; gap: 0.9rem; margin-top: 0.9rem; }
-    .o_baseer_financial_grid_analysis { grid-template-columns: minmax(0, 1fr); }
+    .o_baseer_financial_grid_analysis { grid-template-columns: minmax(24rem, 1.35fr) minmax(18rem, 0.96fr); }
+    .o_baseer_financial_grid_analysis.o_baseer_financial_grid_single { grid-template-columns: minmax(0, 1fr); }
     .o_baseer_financial_grid_detail { grid-template-columns: 1fr; }
     .o_baseer_financial_notes ul { display: grid; gap: 0.55rem; margin: 0; padding: 1rem; list-style: none; }
     .o_baseer_financial_notes li { display: flex; gap: 0.48rem; align-items: start; color: var(--financial-muted); font-size: 0.78rem; line-height: 1.45; }

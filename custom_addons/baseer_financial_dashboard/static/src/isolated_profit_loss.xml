@@ -67,7 +67,7 @@
                         </article>
                     </section>
 
-                    <div class="o_baseer_financial_grid o_baseer_financial_grid_analysis">
+                    <div class="o_baseer_financial_grid o_baseer_financial_grid_analysis o_baseer_financial_grid_single">
                                                 <section class="o_baseer_financial_panel o_baseer_financial_delivery_apps" data-testid="financial-delivery-apps" t-att-aria-label="labels.deliveryAppsTitle">
                             <header><div><h2 t-esc="labels.deliveryAppsTitle"/><p t-esc="labels.deliveryAppsCaption"/></div><span class="o_baseer_financial_panel_badge" t-esc="labels.taxInclusiveNote"/></header>
                             <p t-if="!deliveryApps.apps.length" class="o_baseer_financial_empty" t-esc="labels.deliveryAppsEmpty"/>

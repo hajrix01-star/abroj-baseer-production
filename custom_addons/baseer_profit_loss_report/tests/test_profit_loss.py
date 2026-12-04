@@ -1201,10 +1201,14 @@ class TestProfitLoss(TransactionCase):
         self.assertNotIn('total_income', rows)
         self.assertNotIn('total_expense', rows)
         self.assertEqual(rows['income']['kind'], 'section')
+        self.assertEqual(rows['cost_of_sales']['kind'], 'section')
         self.assertEqual(rows['expense']['kind'], 'section')
+        self.assertEqual(rows['gross_profit']['kind'], 'result')
         self.assertEqual(rows['net_income']['kind'], 'result')
+        self.assertTrue(rows['cost_of_sales']['expandable'])
+        self.assertEqual(rows['cost_of_sales']['section'], 'expense_direct_cost')
+        self.assertFalse(rows['gross_profit'].get('expandable'))
         for key, section in (
-            ('cost_of_sales', 'expense_direct_cost'),
             ('other_income', 'income_other'),
             ('other_expense', 'expense_other'),
         ):

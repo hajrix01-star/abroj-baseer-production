@@ -11,6 +11,7 @@ class FinancialDashboardReport(models.AbstractModel):
     @api.model
     def get_dashboard_report(self, filters):
         self = self.with_context(_baseer_pl_inclusive=self._tax_inclusive_display(filters))
+        self = self._with_payment_alloc_cache()
         dashboard = self.env.ref(
             'baseer_financial_dashboard.dashboard_financial_performance',
             raise_if_not_found=False,

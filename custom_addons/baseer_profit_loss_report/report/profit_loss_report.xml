@@ -60,7 +60,9 @@
                     .bpl-pdf .result th, .bpl-pdf .result td {font-weight: 600;}
                     .bpl-pdf .negative {color: #cf2732;}
                     .bpl-pdf .zero {color: #b8c1ca;}
+                    .bpl-pdf .category th, .bpl-pdf .category td {font-weight: 500;}
                     .bpl-pdf .account th {padding-inline-start: 18px;}
+                    .bpl-pdf .category th {padding-inline-start: 18px;}
                     .bpl-pdf .channel th {padding-inline-start: 28px; font-weight: 400;}
                 </style>
                 <h1 t-esc="'الربح والخسارة' if arabic else 'Profit and Loss'"/>
@@ -107,6 +109,24 @@
                                 <td class="share" t-esc="share_display(row, period['key'])"/>
                             </t>
                         </tr>
+                        <t t-foreach="analytic_categories.get(row['key'], [])" t-as="category">
+                            <tr class="category">
+                                <th scope="row" t-esc="category['name']"/>
+                                <t t-foreach="periods" t-as="period">
+                                    <td t-att-class="'numeric ' + ('negative' if category['amounts'][period['key']]['negative'] else ('zero' if not category['amounts'][period['key']]['amount'].replace(',', '').replace('.', '').replace('0', '') else ''))" t-esc="category['amounts'][period['key']]['amount']"/>
+                                    <td class="share" t-esc="share_display(category, period['key'])"/>
+                                </t>
+                            </tr>
+                            <t t-foreach="category.get('lines') or []" t-as="line">
+                                <tr class="account">
+                                    <th scope="row"><span t-esc="line['code']"/> <span t-esc="line['name']"/></th>
+                                    <t t-foreach="periods" t-as="period">
+                                        <td t-att-class="'numeric ' + ('negative' if line['amounts'][period['key']]['negative'] else ('zero' if not line['amounts'][period['key']]['amount'].replace(',', '').replace('.', '').replace('0', '') else ''))" t-esc="line['amounts'][period['key']]['amount']"/>
+                                        <td class="share" t-esc="share_display(line, period['key'])"/>
+                                    </t>
+                                </tr>
+                            </t>
+                        </t>
                         <t t-foreach="revenue_accounts.get(row['key'], [])" t-as="account">
                             <tr class="account">
                                 <th scope="row"><span t-esc="account['code']"/> <span t-esc="account['name']"/></th>

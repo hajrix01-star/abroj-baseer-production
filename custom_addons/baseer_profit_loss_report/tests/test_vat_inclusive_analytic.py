@@ -665,3 +665,141 @@ class TestVatInclusiveAnalytic(TransactionCase):
         # A posted tax-line only delta cannot be used as an over-tolerance
         # control: Odoo recomputes invoice tax details to the posted tax total.
         # The excluded-vs-balance control above already refuses a 1.00 gap.
+
+
+    def test_cost_of_sales_analytic_breakdown_matches_section_and_recon(self):
+        Plan = self.env['account.analytic.plan']
+        Analytic = self.env['account.analytic.account'].with_company(self.company)
+        hookah = Plan.create({'name': 'الشيشة والتبغ'})
+        charcoal = Analytic.create({
+            'name': 'فحم', 'plan_id': hookah.id, 'company_id': self.company.id,
+        })
+        meat = Analytic.create({
+            'name': 'لحوم', 'plan_id': hookah.id, 'company_id': self.company.id,
+        })
+        self._entry('income', '10000', day='2047-05-05')
+        self._entry(
+            'expense_direct_cost', '3624', day='2047-05-06',
+            analytic={str(charcoal.id): 100},
+        )
+        self._entry(
+            'expense_direct_cost', '800', day='2047-05-07',
+            analytic={str(meat.id): 100},
+        )
+        self._entry('expense_direct_cost', '200', day='2047-05-08', analytic=None)
+
+        # Accrual and payment basis match because these are Type D (no AR/AP).
+        for basis in ('accrual', 'payment'):
+            filters = dict(self.filters, recognition_basis=basis)
+            detail = self.report.with_context(lang='en_US').get_accounts(
+                filters, 'expense_direct_cost',
+            )
+            self.assertEqual(detail['total_amount'], '4,624.00')
+            cats = detail['categories']
+            by_key = {cat['key']: cat for cat in cats}
+            self.assertEqual(by_key[f'plan:{hookah.id}']['name'], 'الشيشة والتبغ')
+            lines = {line['name']: line for line in by_key[f'plan:{hookah.id}']['lines']}
+            self.assertEqual(lines['فحم']['amounts']['current']['amount'], '3,624.00')
+            self.assertEqual(lines['لحوم']['amounts']['current']['amount'], '800.00')
+            self.assertEqual(by_key['none']['name'], 'No analytic account')
+            self.assertEqual(by_key['none']['amounts']['current']['amount'], '200.00')
+            self.assertTrue(by_key['none']['lines'][0]['code'])
+            cat_sum = sum(
+                (Decimal(cat['amounts']['current']['amount'].replace(',', '')) for cat in cats),
+                Decimal('0'),
+            )
+            self.assertEqual(cat_sum, Decimal('4624.00'))
+
+            report = self.report.get_report(filters)
+            cost = next(r for r in report['rows'] if r['key'] == 'cost_of_sales')
+            self.assertEqual(cost['amounts']['current']['amount'], '4,624.00')
+            breakdown = report['dashboard']['cost_of_sales_breakdown']
+            self.assertEqual(breakdown[0]['name'], 'الشيشة والتبغ')
+            self.assertEqual(breakdown[-1]['key'], 'none')
+            self.assertEqual(breakdown[-1]['name'], 'No analytic account')
+            self.assertTrue(report['reconciliation']['ok'])
+            self.assertEqual(report['reconciliation']['periods'][0]['difference'], '0.00')
+            self.assertTrue(report['reconciliation']['periods'][0]['cost_of_sales_breakdown_ok'])
+
+            ar_cats = self.report.with_context(lang='ar_001').get_accounts(
+                filters, 'expense_direct_cost',
+            )['categories']
+            self.assertEqual(ar_cats[-1]['name'], 'بدون حساب تحليلي')
+
+    def test_cost_of_sales_category_drill_and_vat_inclusive_bill(self):
+        plan = self.env['account.analytic.plan'].create({'name': 'الشيشة والتبغ'})
+        charcoal = self.env['account.analytic.account'].with_company(self.company).create({
+            'name': 'فحم', 'plan_id': plan.id, 'company_id': self.company.id,
+        })
+        bill = self._invoice(
+            'in_invoice', 100, day='2047-05-10',
+            account=self.accounts['expense_direct_cost'],
+            analytic={str(charcoal.id): 100},
+        )
+        # Pay the bill in period so payment basis includes the VAT-inclusive 115.
+        self.env['account.payment'].with_company(self.company)
+        # Reuse a simple payment via payable reconcile through an existing helper if present.
+        pay_journal = self.env['account.journal'].with_company(self.company).search([
+            ('company_id', '=', self.company.id), ('type', '=', 'bank'),
+        ], limit=1) or self.env['account.journal'].with_company(self.company).create({
+            'name': 'COS Bank', 'code': 'COB', 'type': 'bank', 'company_id': self.company.id,
+        })
+        cash = self.env['account.account'].with_company(self.company).create({
+            'code': '974799', 'name': 'COS Cash', 'account_type': 'asset_cash',
+            'company_ids': [Command.set(self.company.ids)],
+        })
+        method = (
+            pay_journal.outbound_payment_method_line_ids.filtered(
+                lambda line: line.payment_method_id.code == 'manual',
+            )[:1] or pay_journal.outbound_payment_method_line_ids[:1]
+        )
+        if method:
+            method.payment_account_id = cash
+        payment = self.env['account.payment'].with_company(self.company).create({
+            'date': '2047-05-20',
+            'amount': 115,
+            'payment_type': 'outbound',
+            'partner_type': 'supplier',
+            'partner_id': self.partner.id,
+            'journal_id': pay_journal.id,
+            'company_id': self.company.id,
+            'currency_id': self.company.currency_id.id,
+            'payment_method_line_id': method.id,
+        })
+        payment.action_post()
+        bill_pay = bill.line_ids.filtered(lambda line: line.account_id.account_type == 'liability_payable')
+        pay_pay = payment.move_id.line_ids.filtered(lambda line: line.account_id.account_type == 'liability_payable')
+        (bill_pay | pay_pay).reconcile()
+
+        filters = dict(self.filters, recognition_basis='payment')
+        detail = self.report.get_accounts(filters, 'expense_direct_cost')
+        self.assertEqual(detail['total_amount'], '115.00')
+        cats = {cat['key']: cat for cat in detail['categories']}
+        self.assertEqual(cats[f'plan:{plan.id}']['amounts']['current']['amount'], '115.00')
+        report = self.report.get_report(filters)
+        self.assertEqual(
+            next(r['amounts']['current']['amount'] for r in report['rows'] if r['key'] == 'cost_of_sales'),
+            '115.00',
+        )
+        self.assertTrue(report['reconciliation']['ok'])
+        drill = self.env['baseer.report.drill'].get_drilldown(
+            'profit_loss', filters,
+            {'kind': 'cost_of_sales_category', 'category_key': f'plan:{plan.id}', 'period_key': 'current'},
+        )
+        self.assertEqual(drill['value'], '115.00')
+        line_key = cats[f'plan:{plan.id}']['lines'][0]['key']
+        line_drill = self.env['baseer.report.drill'].get_drilldown(
+            'profit_loss', filters,
+            {
+                'kind': 'cost_of_sales_line',
+                'category_key': f'plan:{plan.id}',
+                'line_key': line_key,
+                'period_key': 'current',
+            },
+        )
+        self.assertEqual(line_drill['value'], '115.00')
+        action = self.env['baseer.report.drill'].open_source(
+            'profit_loss', filters, line_drill['rows'][0]['source'],
+        )
+        self.assertEqual(action['res_model'], 'account.move')
+        self.assertEqual(action['res_id'], bill.id)

@@ -61,6 +61,10 @@ class _ProfitLossPdfValues:
                 if page * detail['page_size'] >= detail['total_count']:
                     break
                 page += 1
+        analytic_categories = {}
+        for key, section in (('cost_of_sales', 'expense_direct_cost'), ('expense', 'expense')):
+            detail = source.get_accounts(filters, section, 1)
+            analytic_categories[key] = detail.get('categories') or []
         return {
             'doc_ids': [],
             'doc_model': 'baseer.profit.loss.report',
@@ -69,6 +73,7 @@ class _ProfitLossPdfValues:
             'periods': periods,
             'rows': report['rows'],
             'revenue_accounts': revenue_accounts,
+            'analytic_categories': analytic_categories,
             'share_display': self._share_display,
             'labels': labels,
             'journal_names': ', '.join(journals.mapped('display_name')),

@@ -1,0 +1,173 @@
+"""Delivery-app analysis on the isolated financial dashboard."""
+from decimal import Decimal
+
+from odoo import Command
+from odoo.tests.common import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestDeliveryAppsAnalysis(TransactionCase):
+
+    def setUp(self):
+        super().setUp()
+        self.company = self.env.company
+        Account = self.env['account.account'].with_company(self.company)
+        self.income = Account.create({
+            'code': '958811', 'name': 'Delivery test income',
+            'account_type': 'income', 'company_ids': [Command.set(self.company.ids)],
+        })
+        self.receivable = Account.create({
+            'code': '958821', 'name': 'كيتا مستحقات',
+            'account_type': 'asset_receivable', 'reconcile': True,
+            'company_ids': [Command.set(self.company.ids)],
+        })
+        self.bank = Account.create({
+            'code': '958831', 'name': 'Delivery test bank',
+            'account_type': 'asset_cash',
+            'company_ids': [Command.set(self.company.ids)],
+        })
+        self.vat = Account.create({
+            'code': '958841', 'name': 'Delivery test VAT',
+            'account_type': 'liability_current',
+            'company_ids': [Command.set(self.company.ids)],
+        })
+        self.fees = self.env['account.account'].with_company(self.company).search([
+            ('company_ids', 'in', self.company.id), ('code', '=', '400011'),
+        ], limit=1) or Account.create({
+            'code': '400011', 'name': 'عمولات التطبيقات',
+            'account_type': 'expense', 'company_ids': [Command.set(self.company.ids)],
+        })
+        self.balance = Account.create({
+            'code': '958851', 'name': 'Delivery test clearing',
+            'account_type': 'asset_current',
+            'company_ids': [Command.set(self.company.ids)],
+        })
+        Journal = self.env['account.journal'].with_company(self.company)
+        self.general = Journal.create({
+            'name': 'Delivery test general', 'code': 'DTG',
+            'type': 'general', 'company_id': self.company.id,
+        })
+        self.bank_journal = Journal.create({
+            'name': 'Delivery test bank journal', 'code': 'DTB',
+            'type': 'bank', 'company_id': self.company.id,
+        })
+        self.sale_journal = Journal.create({
+            'name': 'Delivery test sale', 'code': 'DTS',
+            'type': 'sale', 'company_id': self.company.id,
+        })
+        self.partner = self.env['res.partner'].with_company(self.company).create({
+            'name': 'Keeta',
+            'property_account_receivable_id': self.receivable.id,
+        })
+        self.sale_tax = self.env['account.tax'].with_company(self.company).create({
+            'name': 'Delivery Sale 15%', 'amount': 15, 'amount_type': 'percent',
+            'type_tax_use': 'sale', 'company_id': self.company.id,
+        })
+        self.sale_tax.invoice_repartition_line_ids.filtered(
+            lambda line: line.repartition_type == 'tax',
+        ).write({'account_id': self.vat.id})
+        if 'pos.payment.method' in self.env:
+            self.env['pos.payment.method'].with_context(active_test=False).create({
+                'name': 'كيتا',
+                'company_id': self.company.id,
+                'outstanding_account_id': self.receivable.id,
+            })
+        self.dashboard = self.env['baseer.financial.dashboard.report']
+        self.filters = {
+            'company_id': self.company.id,
+            'date_from': '2048-05-01',
+            'date_to': '2048-05-31',
+            'journal_ids': [],
+            'recognition_basis': 'accrual',
+        }
+
+    def _entry(self, day, lines, journal=None):
+        move = self.env['account.move'].with_company(self.company).create({
+            'date': day,
+            'journal_id': (journal or self.general).id,
+            'move_type': 'entry',
+            'line_ids': [Command.create(vals) for vals in lines],
+        })
+        move._post(soft=False)
+        return move
+
+    def test_keeta_sales_received_fees_share_and_totals(self):
+        sale = self.env['account.move'].with_company(self.company).create({
+            'move_type': 'out_invoice',
+            'partner_id': self.partner.id,
+            'journal_id': self.sale_journal.id,
+            'invoice_date': '2048-05-10',
+            'date': '2048-05-10',
+            'invoice_line_ids': [Command.create({
+                'name': 'Keeta sale', 'quantity': 1, 'price_unit': 1000,
+                'account_id': self.income.id,
+                'tax_ids': [Command.set(self.sale_tax.ids)],
+            })],
+        })
+        sale.action_post()
+        receipt = self._entry('2048-05-20', [
+            {'name': 'Bank', 'account_id': self.bank.id, 'debit': 1000, 'credit': 0},
+            {'name': 'Fee', 'account_id': self.fees.id, 'debit': 150, 'credit': 0},
+            {'name': 'Settle', 'account_id': self.receivable.id, 'debit': 0, 'credit': 1150,
+             'partner_id': self.partner.id},
+        ], journal=self.bank_journal)
+        sale_rec = sale.line_ids.filtered(lambda line: line.account_id == self.receivable)
+        receipt_rec = receipt.line_ids.filtered(lambda line: line.account_id == self.receivable)
+        (sale_rec | receipt_rec).reconcile()
+        self._entry('2048-05-12', [
+            {'name': 'Hall income', 'account_id': self.income.id, 'debit': 0, 'credit': 230},
+            {'name': 'Clearing', 'account_id': self.balance.id, 'debit': 230, 'credit': 0},
+        ])
+
+        report = self.dashboard.with_context(_baseer_pl_inclusive=True).get_dashboard_report(self.filters)
+        income_row = next(row for row in report['rows'] if row['key'] == 'income')
+        self.assertEqual(income_row['amounts']['current']['amount'], '1,380.00')
+
+        analysis = report['dashboard']['delivery_apps']
+        keeta = next(app for app in analysis['apps'] if app['key'] == 'keeta')
+        self.assertEqual(keeta['name_ar'], 'كيتا')
+        self.assertEqual(keeta['sales']['amount'], '1,150.00')
+        self.assertEqual(keeta['received']['amount'], '1,000.00')
+        self.assertEqual(keeta['fees']['amount'], '150.00')
+        self.assertEqual(keeta['outstanding']['amount'], '0.00')
+        self.assertEqual(keeta['share']['display'], '83.33%')
+        self.assertTrue(any(account['id'] == self.receivable.id for account in keeta['mapping']['receivable_accounts']))
+
+        totals = analysis['totals']
+        self.assertEqual(totals['sales']['amount'], '1,150.00')
+        self.assertEqual(totals['received']['amount'], '1,000.00')
+        self.assertEqual(totals['fees']['amount'], '150.00')
+        self.assertEqual(totals['outstanding']['amount'], '0.00')
+        self.assertEqual(totals['share']['display'], '83.33%')
+
+        drill = self.env['baseer.report.drill'].get_drilldown(
+            'profit_loss', self.filters,
+            {'kind': 'delivery_app_sales', 'app_key': 'keeta', 'period_key': 'current'},
+        )
+        self.assertEqual(drill['value'], '1,150.00')
+        self.assertEqual({row['key'] for row in drill['rows']}, {sale.id})
+        action = self.env['baseer.report.drill'].open_source(
+            'profit_loss', self.filters, drill['rows'][0]['source'],
+        )
+        self.assertEqual((action['res_model'], action['res_id']), ('account.move', sale.id))
+
+        received = self.env['baseer.report.drill'].get_drilldown(
+            'profit_loss', self.filters,
+            {'kind': 'delivery_app_received', 'app_key': 'keeta', 'period_key': 'current'},
+        )
+        self.assertEqual(received['value'], '1,000.00')
+        self.assertEqual(received['rows'][0]['key'], receipt.id)
+
+        fees = self.env['baseer.report.drill'].get_drilldown(
+            'profit_loss', self.filters,
+            {'kind': 'delivery_app_fees', 'app_key': 'keeta', 'period_key': 'current'},
+        )
+        self.assertEqual(fees['value'], '150.00')
+
+        payment = self.dashboard.with_context(_baseer_pl_inclusive=True).get_dashboard_report(
+            dict(self.filters, recognition_basis='payment'),
+        )
+        pay_apps = {app['key']: app for app in payment['dashboard']['delivery_apps']['apps']}
+        self.assertEqual(pay_apps['keeta']['sales']['amount'], '1,150.00')
+        self.assertEqual(pay_apps['keeta']['received']['amount'], '1,000.00')
+        self.assertEqual(payment['dashboard']['delivery_apps']['totals']['share']['display'], '83.33%')

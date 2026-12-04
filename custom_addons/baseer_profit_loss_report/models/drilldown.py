@@ -22,6 +22,15 @@ FORMULAS = {
 }
 ROW_KEYS = frozenset(SECTIONS) | frozenset(FORMULAS)
 REFERENCE_KINDS = frozenset((UNPAID_VENDOR_KEY, UNPAID_CUSTOMER_KEY))
+ANALYTIC_CATEGORY_KINDS = frozenset(('expense_category', 'cost_of_sales_category'))
+ANALYTIC_LINE_KINDS = frozenset(('expense_line', 'cost_of_sales_line'))
+ANALYTIC_DRILL_KINDS = ANALYTIC_CATEGORY_KINDS | ANALYTIC_LINE_KINDS
+ANALYTIC_ACCOUNT_TYPES = {
+    'expense_category': list(SECTION_GROUPS['expense']),
+    'expense_line': list(SECTION_GROUPS['expense']),
+    'cost_of_sales_category': ['expense_direct_cost'],
+    'cost_of_sales_line': ['expense_direct_cost'],
+}
 _PLAN_KEY_RE = re.compile(r'plan:[1-9][0-9]{0,18}')
 _LINE_KEY_RE = re.compile(r'(?:analytic|account):[1-9][0-9]{0,18}')
 
@@ -42,6 +51,8 @@ class ProfitLossDrill(models.AbstractModel):
             'channel': {'kind', 'account_id', 'channel_key', 'period_key'},
             'expense_category': {'kind', 'category_key', 'period_key'},
             'expense_line': {'kind', 'category_key', 'line_key', 'period_key'},
+            'cost_of_sales_category': {'kind', 'category_key', 'period_key'},
+            'cost_of_sales_line': {'kind', 'category_key', 'line_key', 'period_key'},
             UNPAID_VENDOR_KEY: {'kind', 'period_key'},
             UNPAID_CUSTOMER_KEY: {'kind', 'period_key'},
         }
@@ -56,11 +67,11 @@ class ProfitLossDrill(models.AbstractModel):
             positive_id(selector['account_id'])
         if kind == 'channel' and (type(selector['channel_key']) is not str or len(selector['channel_key']) > 80):
             raise ValidationError(_('Select a valid payment channel.'))
-        if kind in ('expense_category', 'expense_line'):
+        if kind in ANALYTIC_DRILL_KINDS:
             category_key = selector['category_key']
             if type(category_key) is not str or (category_key != 'none' and not _PLAN_KEY_RE.fullmatch(category_key)):
                 raise ValidationError(_('Select a valid report detail.'))
-        if kind == 'expense_line':
+        if kind in ANALYTIC_LINE_KINDS:
             line_key = selector['line_key']
             if type(line_key) is not str or not _LINE_KEY_RE.fullmatch(line_key):
                 raise ValidationError(_('Select a valid report detail.'))
@@ -80,8 +91,8 @@ class ProfitLossDrill(models.AbstractModel):
                 raise AccessError(_('The account is not available in this report.'))
             extra_domain = Domain('account_id', '=', account.id)
             domain &= extra_domain
-        elif kind in ('expense_category', 'expense_line'):
-            extra_domain = Domain('account_id.account_type', 'in', list(SECTION_GROUPS['expense']))
+        elif kind in ANALYTIC_DRILL_KINDS:
+            extra_domain = Domain('account_id.account_type', 'in', ANALYTIC_ACCOUNT_TYPES[kind])
             domain &= extra_domain
         allocation = None
         if basis == 'payment':
@@ -102,6 +113,7 @@ class ProfitLossDrill(models.AbstractModel):
 
     def _drill_rows(self, filters, selector):
         self = self.with_context(_baseer_pl_inclusive=self._tax_inclusive_display(filters))
+        self = self._with_payment_alloc_cache()
         company, domain, scope_info = self._drill_scope(filters, selector)
         currency = company.currency_id
         ar = (self.env.lang or '').startswith('ar')
@@ -178,21 +190,23 @@ class ProfitLossDrill(models.AbstractModel):
                         account = item['account']
                         rows.append({'key': account.id, 'cells': {'label': account.display_name, 'amount': fmt(item['raw'])},
                             'drill': {'kind': 'account', 'account_id': account.id, 'period_key': period_key}})
-        elif kind in ('expense_category', 'expense_line'):
+        elif kind in ANALYTIC_DRILL_KINDS:
             category_key = selector['category_key']
-            line_key = selector['line_key'] if kind == 'expense_line' else None
+            line_key = selector['line_key'] if kind in ANALYTIC_LINE_KINDS else None
+            account_types = ANALYTIC_ACCOUNT_TYPES[kind]
             selected_period = {
                 'key': period_key, 'domain': domain,
                 '_company': company, '_start': scope_info['start'], '_end': scope_info['end'],
                 '_journal_ids': scope_info['journal_ids'], '_basis': scope_info['basis'],
             }
             found, meta, contributions = self._expense_breakdown_contributions(
-                company, period_key, domain, category_key, line_key=line_key, period=selected_period,
+                company, period_key, domain, category_key, line_key=line_key,
+                period=selected_period, account_types=account_types,
             )
             if not found:
                 # A category or detail line present in another comparison period can be zero here.
                 _company, _journals, periods, _pc, _cc = self._scope(filters)
-                expense_type_domain = Domain('account_id.account_type', 'in', list(SECTION_GROUPS['expense']))
+                expense_type_domain = Domain('account_id.account_type', 'in', account_types)
                 aml = self.env['account.move.line'].with_context(active_test=False)
                 for period in periods:
                     if period['key'] == period_key:
@@ -209,12 +223,18 @@ class ProfitLossDrill(models.AbstractModel):
                         raise ValidationError(_('The complete detail is too large. Select a shorter period.'))
                     other_found, other_meta, _other_contribs = self._expense_breakdown_contributions(
                         company, period['key'], other_domain, category_key,
-                        line_key=line_key, period=period,
+                        line_key=line_key, period=period, account_types=account_types,
                     )
                     if other_found:
                         found, meta = True, other_meta
                         break
                 if not found:
+                    if kind in ('cost_of_sales_category', 'cost_of_sales_line'):
+                        raise AccessError(
+                            _('The cost of sales detail is not in this report.')
+                            if line_key is not None else
+                            _('The cost of sales category is not in this report.')
+                        )
                     raise AccessError(
                         _('The expense detail is not in this report.')
                         if line_key is not None else

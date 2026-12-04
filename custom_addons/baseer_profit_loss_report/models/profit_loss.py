@@ -505,6 +505,21 @@ class BaseerProfitLossReport(models.AbstractModel):
             or (line.tax_tag_ids and line.account_id.internal_group == 'liability')
         )
 
+    def _payroll_journal_id(self, company):
+        """Return the company payroll distribution journal, if configured.
+
+        Payroll journal entries (BPAY) are recognized on their accounting date
+        even under payment basis. The field lives on res.company when
+        baseer_payroll is installed; this module does not depend on it.
+        """
+        if 'baseer_payroll_journal_id' not in company._fields:
+            return False
+        journal = company.baseer_payroll_journal_id
+        return journal.id if journal else False
+
+    def _is_payroll_distribution_move(self, move, payroll_journal_id):
+        return bool(payroll_journal_id and move.journal_id.id == payroll_journal_id)
+
     @classmethod
     def _classify_move_lines(cls, move_lines, custody_ids):
         """Classify a move with P&L lines into Type B (partner AR/AP), A (liquidity), or D (non-cash)."""
@@ -773,9 +788,22 @@ class BaseerProfitLossReport(models.AbstractModel):
             ])
         return {row[0] for row in self.env.cr.fetchall() if row[0]}
 
+    def _with_payment_alloc_cache(self):
+        """Reuse payment allocations only within this request, not across the cursor."""
+        if self.env.context.get('_baseer_pl_payment_alloc') is None:
+            return self.with_context(_baseer_pl_payment_alloc={})
+        return self
+
     @api.model
     def _collect_payment_allocations(self, company, start, end, journal_ids, extra_domain=None):
         """Return verified P&L lines and pro-rata (numerator, denominator) ratios for payment basis."""
+        cache = self.env.context.get('_baseer_pl_payment_alloc')
+        cache_key = (
+            company.id, start, end, tuple(journal_ids or ()),
+            repr(extra_domain) if extra_domain is not None else None,
+        )
+        if cache is not None and cache_key in cache:
+            return cache[cache_key]
         AML = self.env['account.move.line'].with_context(active_test=False)
         base_pnl = (
             Domain('company_id', '=', company.id)
@@ -812,12 +840,15 @@ class BaseerProfitLossReport(models.AbstractModel):
             settled |= search_verified(base_pnl & Domain('move_id', 'in', chunk))
         candidate_lines = in_period | settled
         if not candidate_lines:
-            return {
+            result = {
                 'lines': AML.browse(),
                 'line_ratios': [],
                 'ratio_by_line_id': {},
                 'ratio_by_move_id': {},
             }
+            if cache is not None:
+                cache[cache_key] = result
+            return result
 
         candidate_moves = candidate_lines.mapped('move_id')
         all_move_lines = AML.browse()
@@ -833,6 +864,7 @@ class BaseerProfitLossReport(models.AbstractModel):
             lines_by_move.setdefault(line.move_id.id, []).append(line)
 
         custody_ids = self._custody_account_ids(company)
+        payroll_journal_id = self._payroll_journal_id(company)
         move_types = {}
         settlement_by_move = {}
         all_settlement_ids = []
@@ -840,6 +872,11 @@ class BaseerProfitLossReport(models.AbstractModel):
             kind, settlement_lines = self._classify_move_lines(
                 lines_by_move.get(move.id, ()), custody_ids,
             )
+            if self._is_payroll_distribution_move(move, payroll_journal_id):
+                # Recognize payroll (and deductions on the same entry) on the
+                # distribution date. Later payable payments are not Type P, so
+                # the salary is not counted again.
+                kind = 'P'
             move_types[move.id] = kind
             if kind == 'B':
                 settlement_by_move[move.id] = settlement_lines
@@ -877,12 +914,15 @@ class BaseerProfitLossReport(models.AbstractModel):
             ratio_by_line_id[line.id] = ratio
 
         contributing_lines = AML.browse(contributing_ids)
-        return {
+        result = {
             'lines': contributing_lines,
             'line_ratios': line_ratios,
             'ratio_by_line_id': ratio_by_line_id,
             'ratio_by_move_id': ratio_by_move_id,
         }
+        if cache is not None:
+            cache[cache_key] = result
+        return result
 
     @api.model
     def _unpaid_documents_as_of(self, company, as_of_date, kind):
@@ -1457,7 +1497,7 @@ class BaseerProfitLossReport(models.AbstractModel):
             {'key': 'income', 'kind': 'section', 'level': 0, 'label': _('Income'),
              'section': 'income', 'expandable': True, 'amounts': amounts('income'),
              'shares': shares('income')},
-            {'key': 'cost_of_sales', 'kind': 'detail', 'level': 0, 'label': _('Cost of Sales'),
+            {'key': 'cost_of_sales', 'kind': 'section', 'level': 0, 'label': _('Cost of Sales'),
              'section': 'expense_direct_cost', 'expandable': True,
              'amounts': amounts('cost_of_sales'), 'shares': shares('cost_of_sales')},
             {'key': 'gross_profit', 'kind': 'result', 'level': 0, 'label': _('Gross Profit'),
@@ -1588,16 +1628,17 @@ class BaseerProfitLossReport(models.AbstractModel):
     @api.model
     def _expense_analytic_breakdown(self, company, periods, grouped_by_period,
                                     revenue_totals, adjustments_by_period=None, strict=True,
-                                    provenance_out=None):
-        """Break operating expenses down dynamically by analytic plan and account.
+                                    provenance_out=None, account_types=None):
+        """Break a P&L section down dynamically by analytic plan and account.
 
-        Reads expense AMLs in bounded id-ordered batches with ``_verify_links``,
+        Used for operating expenses and for cost of sales (تكلفة المواد).
+        Reads AMLs in bounded id-ordered batches with ``_verify_links``,
         prefetches analytic accounts and plan hierarchy in bulk, and allocates
         every line with Decimal arithmetic so the sum of categories matches the
-        expense section total exactly.
+        section total exactly.
         """
         currency = company.currency_id
-        expense_types = list(SECTION_GROUPS['expense'])
+        expense_types = list(account_types or SECTION_GROUPS['expense'])
         expense_type_domain = Domain('account_id.account_type', 'in', expense_types)
         AML = self.env['account.move.line'].with_context(active_test=False)
         period_keys = [period['key'] for period in periods]
@@ -1805,7 +1846,7 @@ class BaseerProfitLossReport(models.AbstractModel):
                         })
                     allocated_total += part
             expected_expense = sum(
-                (row['raw'] for key in SECTION_GROUPS['expense']
+                (row['raw'] for key in expense_types
                  for row in grouped_by_period[period_key][key]),
                 Decimal('0'),
             )
@@ -1881,14 +1922,15 @@ class BaseerProfitLossReport(models.AbstractModel):
 
     @api.model
     def _expense_breakdown_contributions(self, company, period_key, domain, category_key,
-                                         line_key=None, period=None):
+                                         line_key=None, period=None, account_types=None):
         """Return (found, meta, contributions) for one expense category or detail line.
 
         Reuses ``_section_rows`` and ``_expense_analytic_breakdown`` (strict=True)
         so allocated line contributions match the page totals identically.
         """
         adjustments = {}
-        expense_type_domain = Domain('account_id.account_type', 'in', list(SECTION_GROUPS['expense']))
+        expense_types = list(account_types or SECTION_GROUPS['expense'])
+        expense_type_domain = Domain('account_id.account_type', 'in', expense_types)
         payment_scope = (
             self._payment_scope(period, extra_domain=expense_type_domain)
             if period is not None else None
@@ -1910,6 +1952,7 @@ class BaseerProfitLossReport(models.AbstractModel):
             adjustments_by_period={period_key: adjustments},
             strict=True,
             provenance_out=provenance,
+            account_types=account_types,
         )
         cat = next((item for item in categories if item['key'] == category_key), None)
         if line_key is not None:
@@ -1941,7 +1984,8 @@ class BaseerProfitLossReport(models.AbstractModel):
 
     @api.model
     def _reconciliation_payload(self, company, journal_ids, periods, grouped_by_period,
-                                totals, adjustments_by_period, expense_cat_totals):
+                                totals, adjustments_by_period, expense_cat_totals,
+                                cost_of_sales_cat_totals=None):
         """Independently reconcile report totals against posted P&L lines on the active basis.
 
         On payment basis, ledger_net sums the allocated posted P&L lines (Type A/D
@@ -2024,10 +2068,16 @@ class BaseerProfitLossReport(models.AbstractModel):
             expense_breakdown_ok = (
                 expense_cat_totals.get(period_key, Decimal('0')) == totals[period_key]['expense']
             )
+            cost_totals = cost_of_sales_cat_totals or {}
+            cost_of_sales_breakdown_ok = (
+                period_key not in cost_totals
+                or cost_totals[period_key] == totals[period_key]['cost_of_sales']
+            )
             period_ok = (
                 difference == Decimal('0')
                 and ledger_line_count == report_line_count
                 and expense_breakdown_ok
+                and cost_of_sales_breakdown_ok
             )
             recon_periods.append({
                 'key': period_key,
@@ -2040,6 +2090,7 @@ class BaseerProfitLossReport(models.AbstractModel):
                 'report_line_count': report_line_count,
                 'unposted_line_count': unposted_line_count,
                 'expense_breakdown_ok': expense_breakdown_ok,
+                'cost_of_sales_breakdown_ok': cost_of_sales_breakdown_ok,
                 'ok': period_ok,
             })
         return {
@@ -2049,7 +2100,7 @@ class BaseerProfitLossReport(models.AbstractModel):
 
     @api.model
     def _dashboard_payload(self, grouped_by_period, totals, periods, currency, journal_ids,
-                           expense_breakdown=None):
+                           expense_breakdown=None, cost_of_sales_breakdown=None):
         """Build a visual P&L projection from the already verified ledger groups.
 
         This is intentionally a projection of ``_report_rows`` inputs, never a
@@ -2133,6 +2184,7 @@ class BaseerProfitLossReport(models.AbstractModel):
             'cards': cards,
             'waterfall': waterfall,
             'expense_breakdown': list(expense_breakdown or []),
+            'cost_of_sales_breakdown': list(cost_of_sales_breakdown or []),
             'revenue_accounts': revenue_accounts,
             'notes': notes,
         }
@@ -2160,9 +2212,17 @@ class BaseerProfitLossReport(models.AbstractModel):
             company, periods, grouped_by_period, revenue_totals,
             adjustments_by_period=adjustments_by_period, strict=False,
         )
+        _cos_categories, cost_of_sales_breakdown, cost_of_sales_cat_totals = (
+            self._expense_analytic_breakdown(
+                company, periods, grouped_by_period, revenue_totals,
+                adjustments_by_period=adjustments_by_period, strict=False,
+                account_types=('expense_direct_cost',),
+            )
+        )
         reconciliation = self._reconciliation_payload(
             company, journal_ids, periods, grouped_by_period, totals,
             adjustments_by_period, expense_cat_totals,
+            cost_of_sales_cat_totals=cost_of_sales_cat_totals,
         )
         if basis == 'payment':
             rows = rows + self._reference_rows(company, periods, totals, currency)
@@ -2209,12 +2269,14 @@ class BaseerProfitLossReport(models.AbstractModel):
             'dashboard': self._dashboard_payload(
                 grouped_by_period, totals, periods, currency, journal_ids,
                 expense_breakdown=expense_breakdown,
+                cost_of_sales_breakdown=cost_of_sales_breakdown,
             ),
         }
 
     @api.model
     def get_report(self, filters):
         self = self.with_context(_baseer_pl_inclusive=self._tax_inclusive_display(filters))
+        self = self._with_payment_alloc_cache()
         company, journal_ids, periods, period_control, comparison_control = self._scope(filters)
         return self._build_report_payload(
             company, journal_ids, periods, period_control, comparison_control,
@@ -2235,6 +2297,7 @@ class BaseerProfitLossReport(models.AbstractModel):
     @api.model
     def get_accounts(self, filters, section, page=1):
         self = self.with_context(_baseer_pl_inclusive=self._tax_inclusive(filters))
+        self = self._with_payment_alloc_cache()
         if section not in SECTION_KEYS:
             raise ValidationError(_('Select a profit and loss section.'))
         if type(page) is not int or page < 1:
@@ -2246,7 +2309,7 @@ class BaseerProfitLossReport(models.AbstractModel):
                                 list(SECTION_GROUPS.get(section, (section,))))
         tax_evidence = ({} if self.env.context.get('_baseer_pl_inclusive')
                         and section in ('income', 'income_other') else None)
-        adjustments_by_period = {} if section == 'expense' else None
+        adjustments_by_period = {} if section in ('expense', 'expense_direct_cost') else None
         grouped_by_period = {}
         for period in periods:
             domain = period['domain'] & section_domain
@@ -2363,11 +2426,14 @@ class BaseerProfitLossReport(models.AbstractModel):
             'total_shares': total_shares,
             'accounts': accounts,
         }
-        if section == 'expense':
+        if section in ('expense', 'expense_direct_cost'):
             if expense_categories is None:
+                types = (list(SECTION_GROUPS['expense']) if section == 'expense'
+                         else ['expense_direct_cost'])
                 expense_categories, _breakdown, _cat_totals = self._expense_analytic_breakdown(
                     company, periods, grouped_by_period, revenue_totals,
                     adjustments_by_period=adjustments_by_period, strict=True,
+                    account_types=types,
                 )
             payload['categories'] = expense_categories
         return payload
@@ -3262,6 +3328,7 @@ class BaseerProfitLossReport(models.AbstractModel):
     def get_lines(self, filters, account_id, page=1, period_key='current'):
         """Return a guarded page of source AMLs; every linked move remains readable."""
         self = self.with_context(_baseer_pl_inclusive=self._tax_inclusive(filters))
+        self = self._with_payment_alloc_cache()
         if type(account_id) is not int or account_id <= 0:
             raise ValidationError(_('Select a profit and loss account.'))
         if type(page) is not int or page < 1:

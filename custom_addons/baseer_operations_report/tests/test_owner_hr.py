@@ -88,7 +88,7 @@ class TestOwnerHrCash(TransactionCase):
             'name': 'Owner HR native advance', 'company_id': self.company.id,
             'employee_id': self.employee.id, 'amount': 500,
             'date': '2026-06-01', 'first_due_date': '2026-06-30',
-            'installment_count': 1, 'journal_id': self.bank.id,
+            'installment_count': 1, 'repayment_mode': 'scheduled', 'journal_id': self.bank.id,
         })
         loan.action_disburse()
         self.assertEqual(loan.move_id.state, 'posted')

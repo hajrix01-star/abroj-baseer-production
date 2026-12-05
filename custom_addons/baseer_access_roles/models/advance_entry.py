@@ -142,7 +142,7 @@ class AdvanceEntry(models.Model):
             values = {key: self[key] for key in (
                 'name', 'amount', 'date', 'first_due_date', 'installment_count')}
             values.update(company_id=self.company_id.id, employee_id=self.employee_id.id,
-                          journal_id=self.journal_id.id)
+                          journal_id=self.journal_id.id, repayment_mode='scheduled')
             context['baseer_advance_disburse'] = ADVANCE_DISBURSE
             loan = self.env['baseer.hr.loan'].with_context(context).sudo().create(values)
             loan.action_disburse()

@@ -94,14 +94,20 @@ class ProfitLossDrill(models.AbstractModel):
         elif kind in ANALYTIC_DRILL_KINDS:
             extra_domain = Domain('account_id.account_type', 'in', ANALYTIC_ACCOUNT_TYPES[kind])
             domain &= extra_domain
+        elif kind == 'row' and selector['row_key'] in SECTIONS:
+            section = SECTIONS[selector['row_key']]
+            extra_domain = Domain(
+                'account_id.account_type', 'in', list(SECTION_GROUPS.get(section, (section,))),
+            )
+            domain &= extra_domain
         allocation = None
         if basis == 'payment':
             allocation = self._collect_payment_allocations(
                 company, start, end, journal_ids, extra_domain=extra_domain,
             )
-            if len(allocation['lines']) > 5000:
+            if kind != 'row' and len(allocation['lines']) > 5000:
                 raise ValidationError(_('The complete detail is too large. Select a shorter period.'))
-        else:
+        elif kind != 'row':
             aml = self.env['account.move.line'].with_context(active_test=False)
             if aml.search_count(domain, limit=5001) > 5000:
                 raise ValidationError(_('The complete detail is too large. Select a shorter period.'))
@@ -113,7 +119,7 @@ class ProfitLossDrill(models.AbstractModel):
 
     def _drill_rows(self, filters, selector):
         self = self.with_context(_baseer_pl_inclusive=self._tax_inclusive_display(filters))
-        self = self._with_payment_alloc_cache()
+        self = self._with_payment_alloc_cache().with_context(_baseer_pl_alloc_direct=True)
         company, domain, scope_info = self._drill_scope(filters, selector)
         currency = company.currency_id
         ar = (self.env.lang or '').startswith('ar')
@@ -190,6 +196,8 @@ class ProfitLossDrill(models.AbstractModel):
                         account = item['account']
                         rows.append({'key': account.id, 'cells': {'label': account.display_name, 'amount': fmt(item['raw'])},
                             'drill': {'kind': 'account', 'account_id': account.id, 'period_key': period_key}})
+            if len(rows) > 5000:
+                raise ValidationError(_('The complete detail is too large. Select a shorter period.'))
         elif kind in ANALYTIC_DRILL_KINDS:
             category_key = selector['category_key']
             line_key = selector['line_key'] if kind in ANALYTIC_LINE_KINDS else None

@@ -1,5 +1,6 @@
 """Delivery-app analysis on the isolated financial dashboard."""
 from decimal import Decimal
+from unittest.mock import patch
 
 from odoo import Command
 from odoo.tests.common import TransactionCase, tagged
@@ -241,3 +242,105 @@ class TestDeliveryAppsAnalysis(TransactionCase):
         self.assertEqual(drill['value'], '155.00')
         self.assertEqual([row['key'] for row in drill['rows']], [closing.id])
         self.assertEqual(drill['rows'][0]['cells']['amount'], '155.00')
+
+    def test_delivery_drills_match_dashboard_and_metrics_subset_skips_unused(self):
+        sale = self.env['account.move'].with_company(self.company).create({
+            'move_type': 'out_invoice',
+            'partner_id': self.partner.id,
+            'journal_id': self.sale_journal.id,
+            'invoice_date': '2048-05-10',
+            'date': '2048-05-10',
+            'invoice_line_ids': [Command.create({
+                'name': 'Keeta sale', 'quantity': 1, 'price_unit': 1000,
+                'account_id': self.income.id,
+                'tax_ids': [Command.set(self.sale_tax.ids)],
+            })],
+        })
+        sale.action_post()
+        receipt = self._entry('2048-05-20', [
+            {'name': 'Bank', 'account_id': self.bank.id, 'debit': 1000, 'credit': 0},
+            {'name': 'Fee', 'account_id': self.fees.id, 'debit': 150, 'credit': 0},
+            {'name': 'Settle', 'account_id': self.receivable.id, 'debit': 0, 'credit': 1150,
+             'partner_id': self.partner.id},
+        ], journal=self.bank_journal)
+        sale_rec = sale.line_ids.filtered(lambda line: line.account_id == self.receivable)
+        receipt_rec = receipt.line_ids.filtered(lambda line: line.account_id == self.receivable)
+        (sale_rec | receipt_rec).reconcile()
+        self._entry('2048-05-22', [
+            {'name': 'General app fee', 'account_id': self.fees.id, 'debit': 25, 'credit': 0},
+            {'name': 'Cash out', 'account_id': self.bank.id, 'debit': 0, 'credit': 25},
+        ])
+        self._entry('2048-05-15', [
+            {'name': 'Direct bank sale', 'account_id': self.income.id, 'debit': 0, 'credit': 400,
+             'tax_ids': [Command.set(self.sale_tax.ids)]},
+            {'name': 'Direct bank receipt', 'account_id': self.bank.id, 'debit': 460, 'credit': 0},
+        ])
+
+        dash_type = type(self.dashboard)
+        for basis in ('payment', 'accrual'):
+            filters = dict(self.filters, recognition_basis=basis)
+            report = self.dashboard.with_context(_baseer_pl_inclusive=True).get_dashboard_report(filters)
+            income_row = next(row for row in report['rows'] if row['key'] == 'income')
+            self.assertEqual(income_row['amounts']['current']['amount'], '1,610.00')
+            analysis = report['dashboard']['delivery_apps']
+            keeta = next(app for app in analysis['apps'] if app['key'] == 'keeta')
+            totals = analysis['totals']
+            self.assertEqual(keeta['sales']['amount'], '1,150.00')
+            self.assertEqual(totals['sales']['amount'], '1,150.00')
+            for metric in ('sales', 'received', 'fees'):
+                with patch.object(
+                    dash_type, '_inclusive_typed_amounts',
+                    autospec=True, wraps=dash_type._inclusive_typed_amounts,
+                ) as inclusive_spy:
+                    app_drill = self.env['baseer.report.drill'].get_drilldown(
+                        'profit_loss', filters,
+                        {'kind': f'delivery_app_{metric}', 'app_key': 'keeta', 'period_key': 'current'},
+                    )
+                    self.assertEqual(app_drill['value'], keeta[metric]['amount'])
+                    all_drill = self.env['baseer.report.drill'].get_drilldown(
+                        'profit_loss', filters,
+                        {'kind': f'delivery_apps_{metric}', 'period_key': 'current'},
+                    )
+                    self.assertEqual(all_drill['value'], totals[metric]['amount'])
+                if metric == 'sales':
+                    self.assertEqual({row['key'] for row in app_drill['rows']}, {sale.id})
+                    self.assertEqual({row['key'] for row in all_drill['rows']}, {sale.id})
+                    self.assertEqual(inclusive_spy.call_count, 2)
+                    for call in inclusive_spy.call_args_list:
+                        move_account_ids = call.kwargs.get('move_account_ids')
+                        self.assertTrue(move_account_ids)
+                        self.assertIn(self.receivable.id, move_account_ids)
+
+        pay_filters = dict(self.filters, recognition_basis='payment')
+        company, journal_ids, periods, _pc, _cc = self.dashboard._scope(pay_filters)
+        period = periods[0]
+        with (
+            patch.object(
+                dash_type, '_delivery_app_sales',
+                autospec=True, wraps=dash_type._delivery_app_sales,
+            ) as sales_spy,
+            patch.object(
+                dash_type, '_delivery_app_received',
+                autospec=True, wraps=dash_type._delivery_app_received,
+            ) as received_spy,
+        ):
+            fees_only = self.dashboard.with_context(
+                _baseer_pl_inclusive=True, _baseer_pl_alloc_direct=True,
+            )._with_payment_alloc_cache()._delivery_apps_analysis(
+                company, journal_ids, period, Decimal('0'), metrics=('fees',),
+            )
+        self.assertEqual(sales_spy.call_count, 0)
+        self.assertEqual(received_spy.call_count, 0)
+        fees_keeta = next(app for app in fees_only['apps'] if app['key'] == 'keeta')
+        self.assertEqual(fees_keeta['fees']['amount'], '150.00')
+        self.assertEqual(fees_only['totals']['fees']['amount'], '175.00')
+        self.assertEqual(fees_keeta['sales']['amount'], '0.00')
+        self.assertEqual(fees_keeta['received']['amount'], '0.00')
+        self.assertTrue(any(flag['code'] == 'unallocated_fees' for flag in fees_only['flags']))
+
+        sales_only = self.dashboard.with_context(
+            _baseer_pl_inclusive=True, _baseer_pl_alloc_direct=True,
+        )._with_payment_alloc_cache()._delivery_apps_analysis(
+            company, journal_ids, period, Decimal('0'), metrics=('sales',),
+        )
+        self.assertFalse(any(flag['code'] == 'unallocated_fees' for flag in sales_only['flags']))

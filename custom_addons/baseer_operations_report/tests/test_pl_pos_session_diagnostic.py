@@ -263,7 +263,7 @@ class TestPLPosSessionDiagnostic(TransactionCase):
         ):
             filters = {'company_id': self.company.id, 'date_from': str(source.date),
                        'date_to': str(source.date), 'journal_ids': [source.journal_id.id],
-                       'tax_inclusive': False}
+                       'tax_inclusive': False, 'recognition_basis': 'accrual'}
             data = report.get_accounts(filters, 'income')
             row = next(row for row in data['accounts'] if row['id'] == self.income.id)
             self.assertEqual(row['amount'], net)

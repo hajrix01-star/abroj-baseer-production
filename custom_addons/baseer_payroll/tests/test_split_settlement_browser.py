@@ -300,6 +300,18 @@ class PayrollSplitSettlementDesktop(SplitSettlementBrowserJourney, HttpCase):
                 || !/1[, ]?820/.test(cell(row(), 'baseer_net').textContent)) {
                 throw new Error('Unexpected live loan or net');
             }
+            const save = () => {
+                const button = document.querySelector('button.o_form_button_save');
+                return button?.getClientRects().length && getComputedStyle(button).visibility === 'visible' && button;
+            };
+            const saveButton = await wait(() => {
+                const button = save();
+                return button && !button.disabled && button;
+            }, 'payroll save button');
+            saveButton.click();
+            await wait(() => !save(), 'payroll saved');
+            await wait(() => /180/.test(cell(row(), 'baseer_loan_amount')?.textContent || '')
+                && /1[, ]?820/.test(cell(row(), 'baseer_net')?.textContent || ''), 'saved loan and net');
             console.log('test successful');
         })().catch(error => { console.error(error); throw error; });
         """.replace('__EMPLOYEE__', json.dumps(slip.employee_id.name))
@@ -309,7 +321,7 @@ class PayrollSplitSettlementDesktop(SplitSettlementBrowserJourney, HttpCase):
             login=admin.login, timeout=90,
         )
         slip.invalidate_recordset()
-        self.assertEqual((slip.baseer_legacy_repayment, slip.baseer_loan_amount), (0, 100))
+        self.assertEqual((slip.baseer_legacy_repayment, slip.baseer_loan_amount), (80, 180))
 
     def test_monthly_wage_en(self):
         self._check_entry('en_US', 1440, 'Wage for this month')

@@ -164,12 +164,13 @@ class PayrollSplitSettlementCase(SplitSettlementFixture, TransactionCase):
         self.assertEqual(virtual.baseer_loan_amount, 180)
         for field, value in [('baseer_legacy_repayment', 301),
                              ('baseer_legacy_repayment', -1),
-                             ('baseer_legacy_repayment', 1.234),
                              ('baseer_deduction', 2000)]:
             virtual[field] = value
             result = virtual._onchange_baseer_loan_deduction()
             self.assertTrue(result['warning']['message'])
             self.assertEqual((virtual.baseer_loan_amount, virtual.baseer_net), (100, original_net))
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            slip.write({'baseer_legacy_repayment': 1.234})
         virtual.baseer_legacy_repayment = 80
         virtual._onchange_baseer_loan_deduction()
         expected = (virtual.baseer_loan_amount, virtual.baseer_net)

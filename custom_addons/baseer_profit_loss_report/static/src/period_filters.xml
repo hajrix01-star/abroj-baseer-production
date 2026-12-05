@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="baseer_profit_loss_report.PeriodBasisFilters">
+        <div class="o_baseer_plf" role="group" t-att-aria-label="labels.period">
+            <div class="o_baseer_plf_segments">
+                <Dropdown menuClass="'o_baseer_pl_native_dropdown o_baseer_plf_menu o_baseer_plf_menu_month'" onOpened="() => this.onOpen('month')">
+                    <button type="button" class="o_baseer_plf_seg" t-att-class="{'is-active': isActive('month')}" t-att-aria-label="labels.month" t-att-aria-current="isActive('month') ? 'true' : 'false'" data-testid="period-kind-month">
+                        <span class="o_baseer_plf_seg_label" t-esc="segmentText('month')"/>
+                    </button>
+                    <t t-set-slot="content">
+                        <div class="o_baseer_pl_native_menu o_baseer_plf_panel">
+                            <div class="o_baseer_plf_year_stepper">
+                                <button type="button" class="o_baseer_plf_year_btn" t-att-disabled="!canPrevMonthYear" t-att-title="labels.prevYear" t-att-aria-label="labels.prevYear" t-on-click.stop="() => this.stepMonthYear(-1)">
+                                    <i t-att-class="prevIcon" aria-hidden="true"/>
+                                </button>
+                                <strong class="o_baseer_plf_year_label" t-esc="state.monthYear"/>
+                                <button type="button" class="o_baseer_plf_year_btn" t-att-disabled="!canNextMonthYear" t-att-title="labels.nextYear" t-att-aria-label="labels.nextYear" t-on-click.stop="() => this.stepMonthYear(1)">
+                                    <i t-att-class="nextIcon" aria-hidden="true"/>
+                                </button>
+                            </div>
+                            <div class="o_baseer_plf_grid o_baseer_plf_month_menu">
+                                <DropdownItem t-foreach="monthItems" t-as="item" t-key="item.key" tag="'button'" attrs="item.attrs" class="item.className" closingMode="item.closingMode" onSelected="() => this.selectItem('month', item)">
+                                    <i t-if="item.selected" class="fa fa-check" aria-hidden="true"/>
+                                    <span t-esc="item.label"/>
+                                </DropdownItem>
+                            </div>
+                            <div class="o_baseer_plf_divider"/>
+                            <div class="o_baseer_plf_quick_actions">
+                                <DropdownItem t-foreach="monthQuickActions" t-as="action" t-key="action.key" tag="'button'" attrs="action.attrs" class="'o_baseer_plf_quick_item'" onSelected="() => this.props.onSelectPeriod('month', action.anchor)">
+                                    <span t-esc="action.label"/>
+                                </DropdownItem>
+                            </div>
+                        </div>
+                    </t>
+                </Dropdown>
+
+                <Dropdown menuClass="'o_baseer_pl_native_dropdown o_baseer_plf_menu o_baseer_plf_menu_quarter'" onOpened="() => this.onOpen('quarter')">
+                    <button type="button" class="o_baseer_plf_seg" t-att-class="{'is-active': isActive('quarter')}" t-att-aria-label="labels.quarter" t-att-aria-current="isActive('quarter') ? 'true' : 'false'" data-testid="period-kind-quarter">
+                        <span class="o_baseer_plf_seg_label" t-esc="segmentText('quarter')"/>
+                    </button>
+                    <t t-set-slot="content">
+                        <div class="o_baseer_pl_native_menu o_baseer_plf_panel">
+                            <div class="o_baseer_plf_year_stepper">
+                                <button type="button" class="o_baseer_plf_year_btn" t-att-disabled="!canPrevQuarterYear" t-att-title="labels.prevYear" t-att-aria-label="labels.prevYear" t-on-click.stop="() => this.stepQuarterYear(-1)">
+                                    <i t-att-class="prevIcon" aria-hidden="true"/>
+                                </button>
+                                <strong class="o_baseer_plf_year_label" t-esc="state.quarterYear"/>
+                                <button type="button" class="o_baseer_plf_year_btn" t-att-disabled="!canNextQuarterYear" t-att-title="labels.nextYear" t-att-aria-label="labels.nextYear" t-on-click.stop="() => this.stepQuarterYear(1)">
+                                    <i t-att-class="nextIcon" aria-hidden="true"/>
+                                </button>
+                            </div>
+                            <div class="o_baseer_plf_quarter_list o_baseer_plf_quarter_menu">
+                                <DropdownItem t-foreach="quarterItems" t-as="item" t-key="item.key" tag="'button'" attrs="item.attrs" class="item.className" closingMode="item.closingMode" onSelected="() => this.selectItem('quarter', item)">
+                                    <span class="o_baseer_plf_item_text">
+                                        <span class="o_baseer_plf_item_title" t-esc="item.label"/>
+                                        <small class="o_baseer_plf_quarter_sub" t-esc="item.sub"/>
+                                    </span>
+                                    <i t-if="item.selected" class="fa fa-check" aria-hidden="true"/>
+                                </DropdownItem>
+                            </div>
+                            <div class="o_baseer_plf_divider"/>
+                            <div class="o_baseer_plf_quick_actions">
+                                <DropdownItem t-foreach="quarterQuickActions" t-as="action" t-key="action.key" tag="'button'" attrs="action.attrs" class="'o_baseer_plf_quick_item'" onSelected="() => this.props.onSelectPeriod('quarter', action.anchor)">
+                                    <span t-esc="action.label"/>
+                                </DropdownItem>
+                            </div>
+                        </div>
+                    </t>
+                </Dropdown>
+
+                <Dropdown menuClass="'o_baseer_pl_native_dropdown o_baseer_plf_menu o_baseer_plf_menu_fiscal_year'" onOpened="() => this.onOpen('fiscal_year')">
+                    <button type="button" class="o_baseer_plf_seg" t-att-class="{'is-active': isActive('fiscal_year')}" t-att-aria-label="labels.fiscal_year" t-att-aria-current="isActive('fiscal_year') ? 'true' : 'false'" data-testid="period-kind-fiscal_year">
+                        <span class="o_baseer_plf_seg_label" t-esc="segmentText('fiscal_year')"/>
+                    </button>
+                    <t t-set-slot="content">
+                        <div class="o_baseer_pl_native_menu o_baseer_plf_panel">
+                            <div class="o_baseer_plf_year_list o_baseer_plf_year_menu">
+                                <DropdownItem t-foreach="yearItems" t-as="item" t-key="item.key" tag="'button'" attrs="item.attrs" class="item.className" closingMode="item.closingMode" onSelected="() => this.selectItem('fiscal_year', item)">
+                                    <span class="o_baseer_plf_year_row">
+                                        <span t-esc="item.label"/>
+                                        <span t-if="item.isCurrent" class="o_baseer_plf_year_tag" t-esc="labels.currentTag"/>
+                                    </span>
+                                    <i t-if="item.selected" class="fa fa-check" aria-hidden="true"/>
+                                </DropdownItem>
+                            </div>
+                        </div>
+                    </t>
+                </Dropdown>
+
+                <Dropdown state="customDropdownState" menuClass="'o_baseer_pl_native_dropdown o_baseer_plf_menu o_baseer_plf_menu_custom'" onOpened="() => this.onOpen('custom')">
+                    <button type="button" class="o_baseer_plf_seg" t-att-class="{'is-active': isActive('custom')}" t-att-aria-label="labels.custom" t-att-aria-current="isActive('custom') ? 'true' : 'false'" data-testid="period-kind-custom">
+                        <span class="o_baseer_plf_seg_label o_baseer_plf_seg_full" t-esc="segmentText('custom')"/>
+                        <span class="o_baseer_plf_seg_label o_baseer_plf_seg_short" t-esc="labels.custom"/>
+                    </button>
+                    <t t-set-slot="content">
+                        <div class="o_baseer_pl_native_menu o_baseer_plf_panel">
+                            <div class="o_baseer_plf_custom_body o_baseer_plf_custom_menu">
+                                <label class="o_baseer_plf_custom_field">
+                                    <span t-esc="labels.fromDate"/>
+                                    <input type="date" name="date_from" class="o_baseer_plf_custom_input" t-att-value="state.customFrom" t-on-input="(ev) => this.onCustomInput('customFrom', ev)" t-on-change="(ev) => this.onCustomInput('customFrom', ev)"/>
+                                </label>
+                                <label class="o_baseer_plf_custom_field">
+                                    <span t-esc="labels.toDate"/>
+                                    <input type="date" name="date_to" class="o_baseer_plf_custom_input" t-att-value="state.customTo" t-on-input="(ev) => this.onCustomInput('customTo', ev)" t-on-change="(ev) => this.onCustomInput('customTo', ev)"/>
+                                </label>
+                                <p t-if="state.customError" class="o_baseer_plf_custom_error" role="alert" t-esc="state.customError"/>
+                                <div class="o_baseer_plf_custom_actions">
+                                    <button type="button" class="btn btn-primary btn-sm o_baseer_plf_apply_btn" t-on-click.stop="() => this.applyCustom()" t-esc="labels.apply"/>
+                                </div>
+                            </div>
+                        </div>
+                    </t>
+                </Dropdown>
+            </div>
+
+            <span class="o_baseer_plf_stepper">
+                <button type="button" class="o_baseer_plf_step_btn" t-att-disabled="isPrevDisabled" t-att-title="labels.previous" t-att-aria-label="labels.previous" t-on-click="() => this.navigate(-1)">
+                    <i t-att-class="prevIcon" aria-hidden="true"/>
+                </button>
+                <button type="button" class="o_baseer_plf_step_btn" t-att-disabled="isNextDisabled" t-att-title="labels.next" t-att-aria-label="labels.next" t-on-click="() => this.navigate(1)">
+                    <i t-att-class="nextIcon" aria-hidden="true"/>
+                </button>
+            </span>
+
+            <Dropdown menuClass="'o_baseer_pl_native_dropdown o_baseer_pl_basis_menu'">
+                <button type="button" class="o_baseer_plf_basis" data-testid="recognition-basis-filter" t-att-aria-label="labels.basis">
+                    <i class="fa fa-exchange" aria-hidden="true"/>
+                    <span t-esc="basisTriggerText"/>
+                </button>
+                <t t-set-slot="content">
+                    <div class="o_baseer_pl_native_menu o_baseer_pl_basis_popover o_baseer_plf_basis_panel">
+                        <DropdownItem t-foreach="basisItems" t-as="item" t-key="item.key" tag="'button'" attrs="item.attrs" class="item.className" onSelected="() => this.props.onSetBasis(item.key)">
+                            <span class="o_baseer_plf_check">
+                                <i t-if="item.selected" class="fa fa-check" aria-hidden="true"/>
+                            </span>
+                            <span class="o_baseer_plf_item_text">
+                                <span class="o_baseer_plf_item_title" t-esc="item.title"/>
+                                <small class="o_baseer_plf_item_sub" t-esc="item.sub"/>
+                            </span>
+                        </DropdownItem>
+                    </div>
+                </t>
+            </Dropdown>
+
+            <button t-if="isModified" type="button" class="o_baseer_plf_reset" data-testid="period-filters-reset" t-att-disabled="props.loading" t-on-click="() => this.props.onReset()" t-esc="labels.reset"/>
+        </div>
+    </t>
+</templates>

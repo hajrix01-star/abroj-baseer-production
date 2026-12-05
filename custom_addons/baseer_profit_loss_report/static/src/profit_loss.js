@@ -9,6 +9,7 @@ import { useBus, useService } from "@web/core/utils/hooks";
 import { ReportSelector } from "@baseer_reports_menu/report_selector";
 import { ReportExportButtons } from "@baseer_reports_menu/report_export";
 import { useReportDrill } from "@baseer_reports_menu/report_drill";
+import { PeriodBasisFilters } from "./period_filters";
 
 const MODEL = "baseer.profit.loss.report";
 const ZERO = Object.freeze({ amount: "0.00", negative: false });
@@ -51,7 +52,7 @@ const RECOGNITION_BASES = ["payment", "accrual"];
 
 export class BaseerProfitLossReport extends Component {
     static template = "baseer_profit_loss_report.Report";
-    static components = { ReportSelector, ReportExportButtons, Dropdown, DropdownItem };
+    static components = { ReportSelector, ReportExportButtons, Dropdown, DropdownItem, PeriodBasisFilters };
     static props = ["*"];
 
     setup() {
@@ -60,6 +61,7 @@ export class BaseerProfitLossReport extends Component {
         this.state = useState({ loading: true, printing: false, error: "", journals: [], report: null,
             filters: this.emptyFilters(), expanded: {}, expandedCategories: {}, pages: {}, accountLoading: {} });
         this.appliedFilters = null;
+        this.defaultFilters = undefined;
         this.drill = useReportDrill("profit_loss", () => this.appliedFilters, () => this.lang);
         this.requestToken = 0;
         this.companyGeneration = 0;
@@ -112,6 +114,9 @@ export class BaseerProfitLossReport extends Component {
     get basisSummary() {
         return `${this.labels.recognitionBasis}: ${this.basisLabel(this.state.filters.recognition_basis || "payment")}`;
     }
+    get filterSummary() {
+        return `${this.periodSummary} · ${this.basisLabel(this.state.filters.recognition_basis || "payment")}`;
+    }
     basisLabel(basis) { return basis === "accrual" ? this.labels.basisAccrual : this.labels.basisPayment; }
     periodKindLabel(kind) { return { month: this.labels.month, quarter: this.labels.quarter, fiscal_year: this.labels.fiscalYear, custom: this.labels.customDates }[kind] || kind; }
     comparisonKindLabel(kind) { return { none: this.labels.noComparison, previous_period: this.labels.previousPeriods, same_period_last_year: this.labels.samePeriodLastYear, custom: this.labels.customDates }[kind] || kind; }
@@ -154,7 +159,13 @@ export class BaseerProfitLossReport extends Component {
         const defaults = context.default_filters || {};
         const period = defaults.period || { kind: "month", anchor_date: context.default_date_to || "", date_from: context.default_date_from || "", date_to: context.default_date_to || "" };
         const comparison = defaults.comparison || { kind: "none", order: "descending" };
-        Object.assign(this.state.filters, this.emptyFilters(), { company_id: defaults.company_id || context.default_company_id || 0, recognition_basis: defaults.recognition_basis || "payment", period: { ...this.emptyFilters().period, ...period, direction: 0 }, comparison: { ...this.emptyFilters().comparison, ...comparison }, journal_ids: [...(defaults.journal_ids || [])] });
+        const recognitionBasis = defaults.recognition_basis || "payment";
+        const defaultPeriod = { ...this.emptyFilters().period, ...period, direction: 0 };
+        this.defaultFilters = {
+            recognition_basis: recognitionBasis,
+            period: { kind: defaultPeriod.kind, anchor_date: defaultPeriod.anchor_date },
+        };
+        Object.assign(this.state.filters, this.emptyFilters(), { company_id: defaults.company_id || context.default_company_id || 0, recognition_basis: recognitionBasis, period: defaultPeriod, comparison: { ...this.emptyFilters().comparison, ...comparison }, journal_ids: [...(defaults.journal_ids || [])] });
     }
     invalidate() {
         this.requestToken += 1;
@@ -199,6 +210,42 @@ export class BaseerProfitLossReport extends Component {
             this.state.filters.period.date_to = this.primaryPeriod?.date_to || this.state.filters.period.date_to;
             return;
         }
+        await this.apply();
+    }
+    async selectPeriod(kind, anchorDate) {
+        if (!PERIOD_KINDS.includes(kind) || kind === "custom" || typeof anchorDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(anchorDate)) {
+            return;
+        }
+        if (this.state.filters.period.kind === kind && this.state.filters.period.anchor_date === anchorDate) {
+            return;
+        }
+        this.state.filters.period.kind = kind;
+        this.state.filters.period.anchor_date = anchorDate;
+        this.state.filters.period.direction = 0;
+        await this.apply();
+    }
+    async applyCustomPeriod(dateFrom, dateTo) {
+        if (!dateFrom || !dateTo || typeof dateFrom !== "string" || typeof dateTo !== "string") {
+            return;
+        }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateFrom) || !/^\d{4}-\d{2}-\d{2}$/.test(dateTo) || dateFrom > dateTo) {
+            return;
+        }
+        this.state.filters.period.kind = "custom";
+        this.state.filters.period.direction = 0;
+        this.state.filters.period.date_from = dateFrom;
+        this.state.filters.period.date_to = dateTo;
+        await this.apply();
+    }
+    async resetPeriodFilters() {
+        const defaults = this.defaultFilters || {};
+        const defaultPeriod = defaults.period || {};
+        this.state.filters.period.kind = defaultPeriod.kind || "month";
+        this.state.filters.period.anchor_date = defaultPeriod.anchor_date || "";
+        this.state.filters.period.direction = 0;
+        this.state.filters.period.date_from = "";
+        this.state.filters.period.date_to = "";
+        this.state.filters.recognition_basis = defaults.recognition_basis || "payment";
         await this.apply();
     }
     async navigatePeriod(direction) { if ([-1, 1].includes(direction) && this.state.filters.period.kind !== "custom") { await this.apply(direction); } }

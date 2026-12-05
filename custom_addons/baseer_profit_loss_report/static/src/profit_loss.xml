@@ -6,16 +6,7 @@
                 <ReportSelector t-if="props.reportOptions" options="props.reportOptions" selectedKey="props.selectedReportKey" label="props.reportSelectorLabel" lang="lang" onSelect="props.onReportSelect"/>
                 <ReportExportButtons reportKey="'profit_loss'" filters="appliedFilters || undefined" lang="lang" disabled="!state.report || state.loading || state.printing"/>
                 <div class="o_baseer_report_filters" data-testid="financial-filters" t-att-aria-label="labels.title">
-                    <Dropdown menuClass="'o_baseer_pl_native_dropdown o_baseer_pl_period_menu'">
-                        <button type="button" class="o_baseer_pl_filter_menu o_baseer_pl_filter_chip" t-att-aria-label="labels.period"><i class="fa fa-calendar" aria-hidden="true"/> <span t-esc="periodSummary"/></button>
-                        <t t-set-slot="content"><div class="o_baseer_pl_native_menu o_baseer_pl_period_popover">
-                            <div t-foreach="periodOptions" t-as="option" t-key="option.kind" t-att-class="state.filters.period.kind === option.kind ? 'o_baseer_pl_menu_row is-selected' : 'o_baseer_pl_menu_row'">
-                                <button type="button" class="o_baseer_pl_menu_select o-navigable" t-on-click="() => this.setPeriodKind(option.kind)"><i t-if="state.filters.period.kind === option.kind" class="fa fa-check" aria-hidden="true"/><span t-else="" class="o_baseer_pl_check_spacer"/><span t-esc="periodKindLabel(option.kind)"/><span class="o_baseer_pl_menu_value" t-esc="option.display_label"/></button>
-                                <span t-if="option.kind !== 'custom'" class="o_baseer_pl_row_navigation"><button type="button" class="o-navigable" t-att-disabled="state.loading" t-att-title="labels.previous" t-att-aria-label="labels.previous + ' ' + periodKindLabel(option.kind)" t-on-click.stop="() => this.navigatePeriodKind(option.kind, -1)"><i class="fa fa-chevron-left" aria-hidden="true"/></button><button type="button" class="o-navigable" t-att-disabled="state.loading" t-att-title="labels.next" t-att-aria-label="labels.next + ' ' + periodKindLabel(option.kind)" t-on-click.stop="() => this.navigatePeriodKind(option.kind, 1)"><i class="fa fa-chevron-right" aria-hidden="true"/></button></span>
-                            </div>
-                            <div t-if="state.filters.period.kind === 'custom'" class="o_baseer_pl_date_range"><label><span t-esc="labels.from"/><input type="date" name="date_from" t-att-value="state.filters.period.date_from" t-on-change="onPeriodDateChange"/></label><label><span t-esc="labels.to"/><input type="date" name="date_to" t-att-value="state.filters.period.date_to" t-on-change="onPeriodDateChange"/></label></div>
-                        </div></t>
-                    </Dropdown>
+                    <PeriodBasisFilters filters="state.filters" primaryPeriod="primaryPeriod" lang="lang" loading="state.loading" defaults="defaultFilters" onSelectPeriod="(kind, anchor) => this.selectPeriod(kind, anchor)" onApplyCustom="(from, to) => this.applyCustomPeriod(from, to)" onNavigate="(kind, direction) => this.navigatePeriodKind(kind, direction)" onSetBasis="(basis) => this.setRecognitionBasis(basis)" onReset="() => this.resetPeriodFilters()"/>
                     <Dropdown menuClass="'o_baseer_pl_native_dropdown o_baseer_pl_comparison_menu'">
                         <button type="button" class="o_baseer_pl_filter_menu o_baseer_pl_filter_chip" t-att-aria-label="labels.comparison"><i class="fa fa-percent" aria-hidden="true"/> <span t-esc="comparisonSummary"/></button>
                         <t t-set-slot="content"><div class="o_baseer_pl_native_menu o_baseer_pl_comparison_popover">
@@ -25,18 +16,13 @@
                             <div class="o_baseer_pl_control_row o_baseer_pl_order_row"><label><span t-esc="labels.periodOrder"/><select name="order" t-att-value="state.filters.comparison.order" t-on-change="onComparisonChange"><option value="descending" t-esc="labels.descending"/><option value="ascending" t-esc="labels.ascending"/></select></label></div>
                         </div></t>
                     </Dropdown>
-                    <Dropdown menuClass="'o_baseer_pl_native_dropdown o_baseer_pl_basis_menu'">
-                        <button type="button" class="o_baseer_pl_filter_menu o_baseer_pl_filter_chip" data-testid="recognition-basis-filter" t-att-aria-label="labels.recognitionBasis"><i class="fa fa-exchange" aria-hidden="true"/> <span t-esc="basisSummary"/></button>
-                        <t t-set-slot="content"><div class="o_baseer_pl_native_menu o_baseer_pl_basis_popover">
-                            <DropdownItem t-foreach="['payment', 'accrual']" t-as="basis" t-key="basis" onSelected="() => this.setRecognitionBasis(basis)"><i t-if="(state.filters.recognition_basis || 'payment') === basis" class="fa fa-check" aria-hidden="true"/><span t-else="" class="o_baseer_pl_check_spacer"/><span t-esc="basisLabel(basis)"/></DropdownItem>
-                        </div></t>
-                    </Dropdown>
                     <details class="o_baseer_pl_filter_menu o_baseer_pl_journals">
                         <summary><i class="fa fa-book" aria-hidden="true"/> <span t-esc="state.filters.journal_ids.length ? labels.selectedJournals : labels.allJournals"/></summary>
                         <div class="o_baseer_pl_popover o_baseer_pl_journal_list">
                             <label t-foreach="state.journals" t-as="journal" t-key="journal.id"><input type="checkbox" t-att-value="journal.id" t-att-checked="state.filters.journal_ids.includes(journal.id)" t-on-change="onJournalChange"/><span t-esc="journal.code + ' · ' + journal.name"/></label>
                         </div>
                     </details>
+                    <p class="o_baseer_plf_summary" data-testid="filter-summary" role="status" aria-live="polite" t-esc="filterSummary"/>
                 </div>
             </header>
             <div t-if="state.error" class="alert alert-danger o_baseer_reports_hub_alert" role="alert" t-esc="state.error"/>

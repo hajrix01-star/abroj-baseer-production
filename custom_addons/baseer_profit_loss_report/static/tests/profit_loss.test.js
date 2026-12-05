@@ -8,6 +8,7 @@ import { user } from "@web/core/user";
 import { download } from "@web/core/network/download";
 import { mockService, mountWithCleanup, patchWithCleanup } from "@web/../tests/web_test_helpers";
 import { BaseerProfitLossReport } from "@baseer_profit_loss_report/profit_loss";
+import { PeriodBasisFilters } from "@baseer_profit_loss_report/period_filters";
 
 const MODEL = "baseer.profit.loss.report";
 defineMailModels();
@@ -182,13 +183,20 @@ function mockReportRequests(calls, overrides = {}) {
     } };
 }
 
+async function fetchPeriodFiltersTemplate() {
+    const response = await withFetch(globals.fetch, () => fetch("/baseer_profit_loss_report/static/src/period_filters.xml"));
+    expect(response.ok).toBe(true);
+    return await response.text();
+}
+
 async function mountReport(calls, overrides = {}) {
     patchWithCleanup(user, { activeCompany: { id: 1 } });
     const response = await withFetch(globals.fetch, () => fetch("/baseer_profit_loss_report/static/src/profit_loss.xml"));
     expect(response.ok).toBe(true);
+    const periodFiltersXml = await fetchPeriodFiltersTemplate();
     const shared = await withFetch(globals.fetch, () => fetch("/baseer_reports_menu/static/src/report_export.xml"));
     expect(shared.ok).toBe(true);
-    const templates = "<templates>" + [await response.text(), await shared.text()].map((text) =>
+    const templates = "<templates>" + [await response.text(), periodFiltersXml, await shared.text()].map((text) =>
         text.replace(/<\?xml[^>]*>/, "").replace(/<templates[^>]*>/, "").replace("</templates>", "")).join("") + "</templates>";
     mockService("orm", mockReportRequests(calls, overrides));
     mockService("notification", { add() {} });
@@ -690,17 +698,139 @@ test("applied export scope never adopts an unfinished draft edited during report
     expect(report.state.filters.period.kind).toBe("custom");
 });
 
-test("native period and comparison controls open Odoo popovers", async () => {
+test("segmented period controls render four dropdowns, month grid, and comparison popover", async () => {
     patchWithCleanup(user, { lang: "en_US" });
     const calls = [];
     await mountReport(calls);
-    await click('.o_baseer_pl_filter_chip[aria-label="Period"]');
-    await waitUntil(() => document.querySelector(".o_baseer_pl_native_dropdown.o_baseer_pl_period_menu"));
-    expect(document.querySelectorAll(".o_baseer_pl_period_popover .o_baseer_pl_menu_row").length).toBe(4);
-    expect(document.querySelector(".o_baseer_pl_period_popover .o_baseer_pl_menu_value").textContent).toBe("Oct 2026");
+    const segments = document.querySelectorAll(".o_baseer_plf_seg");
+    expect(segments.length).toBe(4);
+    expect(document.querySelectorAll(".o_baseer_plf_seg.is-active").length).toBe(1);
+    expect(document.querySelector("[data-testid='period-kind-month']").classList.contains("is-active")).toBe(true);
+    await click("[data-testid='period-kind-month']");
+    await waitUntil(() => document.querySelector(".o_baseer_plf_month_menu"));
+    expect(document.querySelectorAll(".o_baseer_plf_month_menu .dropdown-item").length).toBe(12);
     await click('.o_baseer_pl_filter_chip[aria-label="Comparison"]');
     await waitUntil(() => document.querySelector(".o_baseer_pl_native_dropdown.o_baseer_pl_comparison_menu"));
     expect(document.querySelectorAll(".o_baseer_pl_comparison_popover .dropdown-item").length).toBe(4);
+});
+
+test("PeriodBasisFilters disables future months and emits period and custom selections", async () => {
+    const periodFiltersXml = await fetchPeriodFiltersTemplate();
+    const templates = "<templates>" + periodFiltersXml.replace(/<\?xml[^>]*>/, "").replace(/<templates[^>]*>/, "").replace("</templates>", "") + "</templates>";
+    const selectedPeriods = [];
+    const customApplied = [];
+    const props = {
+        filters: structuredClone(filters),
+        primaryPeriod: periods[0],
+        lang: "en",
+        loading: false,
+        defaults: { recognition_basis: "payment", period: { kind: "month", anchor_date: "2026-10-15" } },
+        today: "2026-10-20",
+        onSelectPeriod: (kind, anchor) => selectedPeriods.push([kind, anchor]),
+        onApplyCustom: (from, to) => customApplied.push([from, to]),
+        onNavigate: () => {},
+        onSetBasis: () => {},
+        onReset: () => {},
+    };
+    await mountWithCleanup(PeriodBasisFilters, { templates, props });
+    expect(document.querySelectorAll(".o_baseer_plf_seg").length).toBe(4);
+    expect(document.querySelectorAll(".o_baseer_plf_seg.is-active").length).toBe(1);
+
+    await click("[data-testid='period-kind-month']");
+    await waitUntil(() => document.querySelector(".o_baseer_plf_month_menu"));
+    const monthItems = document.querySelectorAll(".o_baseer_plf_month_menu .dropdown-item");
+    expect(monthItems.length).toBe(12);
+    expect(monthItems[9].disabled).toBe(false);
+    expect(monthItems[10].disabled).toBe(true);
+    expect(monthItems[10].getAttribute("aria-disabled")).toBe("true");
+    expect(monthItems[10].classList.contains("is-disabled")).toBe(true);
+    expect(monthItems[11].disabled).toBe(true);
+    expect(monthItems[11].getAttribute("aria-disabled")).toBe("true");
+    await click(monthItems[8]);
+    expect(selectedPeriods[0]).toEqual(["month", "2026-09-01"]);
+
+    await click("[data-testid='period-kind-quarter']");
+    await waitUntil(() => document.querySelector(".o_baseer_plf_quarter_menu"));
+    const quarterItems = document.querySelectorAll(".o_baseer_plf_quarter_menu .dropdown-item");
+    expect(quarterItems.length).toBe(4);
+    await click(quarterItems[2]);
+    expect(selectedPeriods[1]).toEqual(["quarter", "2026-07-01"]);
+
+    await click("[data-testid='period-kind-fiscal_year']");
+    await waitUntil(() => document.querySelector(".o_baseer_plf_year_menu"));
+    const year2025 = document.querySelector(".o_baseer_plf_year_menu [data-anchor='2025-12-31']");
+    expect(year2025).not.toBe(null);
+    await click(year2025);
+    expect(selectedPeriods[2]).toEqual(["fiscal_year", "2025-12-31"]);
+
+    await click("[data-testid='period-kind-custom']");
+    await waitUntil(() => document.querySelector(".o_baseer_plf_custom_menu"));
+    const fromInput = document.querySelector(".o_baseer_plf_custom_menu input[name='date_from']");
+    const toInput = document.querySelector(".o_baseer_plf_custom_menu input[name='date_to']");
+    fromInput.value = "2026-10-20";
+    fromInput.dispatchEvent(new Event("input", { bubbles: true }));
+    toInput.value = "2026-10-01";
+    toInput.dispatchEvent(new Event("input", { bubbles: true }));
+    await click(".o_baseer_plf_apply_btn");
+    await waitUntil(() => document.querySelector(".o_baseer_plf_custom_error"));
+    expect(document.querySelector(".o_baseer_plf_custom_error").getAttribute("role")).toBe("alert");
+    expect(customApplied).toEqual([]);
+
+    fromInput.value = "2026-09-01";
+    fromInput.dispatchEvent(new Event("input", { bubbles: true }));
+    toInput.value = "2026-09-30";
+    toInput.dispatchEvent(new Event("input", { bubbles: true }));
+    await click(".o_baseer_plf_apply_btn");
+    expect(customApplied).toEqual([["2026-09-01", "2026-09-30"]]);
+});
+
+test("selectPeriod, applyCustomPeriod, and resetPeriodFilters validate inputs and update filter state", async () => {
+    let applyCount = 0;
+    const context = {
+        defaultFilters: { recognition_basis: "payment", period: { kind: "month", anchor_date: "2026-10-15" } },
+        state: {
+            filters: {
+                recognition_basis: "payment",
+                period: { kind: "month", anchor_date: "2026-10-15", direction: 1, date_from: "", date_to: "" },
+                comparison: { kind: "previous_period", order: "descending", count: 1, date_from: "", date_to: "" },
+                journal_ids: [3],
+            },
+        },
+        apply: async () => { applyCount += 1; },
+    };
+
+    await BaseerProfitLossReport.prototype.selectPeriod.call(context, "custom", "2026-07-01");
+    await BaseerProfitLossReport.prototype.selectPeriod.call(context, "invalid", "2026-07-01");
+    await BaseerProfitLossReport.prototype.selectPeriod.call(context, "month", "not-a-date");
+    await BaseerProfitLossReport.prototype.selectPeriod.call(context, "month", "2026-10-15");
+    expect(applyCount).toBe(0);
+
+    await BaseerProfitLossReport.prototype.selectPeriod.call(context, "quarter", "2026-07-01");
+    expect(context.state.filters.period.kind).toBe("quarter");
+    expect(context.state.filters.period.anchor_date).toBe("2026-07-01");
+    expect(context.state.filters.period.direction).toBe(0);
+    expect(applyCount).toBe(1);
+
+    await BaseerProfitLossReport.prototype.applyCustomPeriod.call(context, "", "2026-09-30");
+    await BaseerProfitLossReport.prototype.applyCustomPeriod.call(context, "2026-10-01", "2026-09-30");
+    expect(applyCount).toBe(1);
+
+    await BaseerProfitLossReport.prototype.applyCustomPeriod.call(context, "2026-09-01", "2026-09-30");
+    expect(context.state.filters.period.kind).toBe("custom");
+    expect(context.state.filters.period.direction).toBe(0);
+    expect(context.state.filters.period.date_from).toBe("2026-09-01");
+    expect(context.state.filters.period.date_to).toBe("2026-09-30");
+    expect(applyCount).toBe(2);
+
+    context.state.filters.recognition_basis = "accrual";
+    await BaseerProfitLossReport.prototype.resetPeriodFilters.call(context);
+    expect(context.state.filters.period).toEqual({
+        kind: "month", anchor_date: "2026-10-15", direction: 0, date_from: "", date_to: "",
+    });
+    expect(context.state.filters.recognition_basis).toBe("payment");
+    expect(context.state.filters.comparison.kind).toBe("previous_period");
+    expect(context.state.filters.journal_ids).toEqual([3]);
+    expect(applyCount).toBe(3);
 });
 
 test("mounted Arabic report keeps backend values and exposes Arabic period filters", async () => {
@@ -712,14 +842,14 @@ test("mounted Arabic report keeps backend values and exposes Arabic period filte
     expect(document.querySelector(".o_baseer_pl_table thead th.is-share").textContent.trim()).toBe("% من الإيرادات");
     expect(document.querySelector('.o_baseer_pl_filter_chip[aria-label="المقارنة"]').textContent.includes("دون مقارنة") || document.querySelector('.o_baseer_pl_filter_chip[aria-label="المقارنة"]').textContent.includes("الفترة السابقة")).toBe(true);
     expect(document.querySelector(".o_baseer_pl_result .is-negative").textContent).toBe("-50.00");
-    expect(document.querySelector("[data-testid='recognition-basis-filter']").textContent.includes("تاريخ الدفع الفعلي")).toBe(true);
+    expect(document.querySelector("[data-testid='recognition-basis-filter']").textContent.includes("الأساس: الدفع الفعلي")).toBe(true);
 });
 
 test("recognition basis filter switches between payment and accrual and reference rows open dedicated drill kinds", async () => {
     patchWithCleanup(user, { lang: "en_US" });
     const calls = [];
     const dialogs = await mountReport(calls);
-    expect(document.querySelector("[data-testid='recognition-basis-filter']").textContent.includes("Payment date")).toBe(true);
+    expect(document.querySelector("[data-testid='recognition-basis-filter']").textContent.includes("Basis: Payment date")).toBe(true);
     await click("[data-testid='recognition-basis-filter']");
     await waitUntil(() => document.querySelector(".o_baseer_pl_basis_popover"));
     const items = document.querySelectorAll(".o_baseer_pl_basis_popover .dropdown-item");

@@ -162,7 +162,11 @@ test("isolated financial P&L warning is empty when reconciled and names the diff
 
 test("isolated financial P&L exposes recognition basis filter and reference row drill routing", async () => {
     const source = await isolatedTemplate();
-    expect(source.includes('data-testid="recognition-basis-filter"')).toBe(true);
+    expect(source.includes("<PeriodBasisFilters")).toBe(true);
+    const periodFiltersResponse = await withFetch(globals.fetch, () => fetch("/baseer_profit_loss_report/static/src/period_filters.xml"));
+    expect(periodFiltersResponse.ok).toBe(true);
+    const periodFiltersSource = await periodFiltersResponse.text();
+    expect(periodFiltersSource.includes('data-testid="recognition-basis-filter"')).toBe(true);
     expect(source.includes("openRowDrill(row,")).toBe(true);
     const arReport = isolatedReport("ar");
     expect(arReport.labels.basisPayment).toBe("تاريخ الدفع الفعلي");

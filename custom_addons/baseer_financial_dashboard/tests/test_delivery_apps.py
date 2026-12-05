@@ -230,8 +230,8 @@ class TestDeliveryAppsAnalysis(TransactionCase):
         self.assertEqual(apps['hunger']['received']['amount'], '155.00')
         self.assertEqual(apps['hunger']['fees']['amount'], '40.00')
         self.assertEqual(analysis['totals']['sales']['amount'], '500.00')
-        # Hunger wallet account is recognised through the «هنجر» keyword.
-        self.assertTrue(any(
+        # Wallets remain liquidity accounts, not app receivables.
+        self.assertFalse(any(
             account['id'] == hunger_wallet.id
             for account in apps['hunger']['mapping']['receivable_accounts']
         ))
@@ -242,6 +242,70 @@ class TestDeliveryAppsAnalysis(TransactionCase):
         self.assertEqual(drill['value'], '155.00')
         self.assertEqual([row['key'] for row in drill['rows']], [closing.id])
         self.assertEqual(drill['rows'][0]['cells']['amount'], '155.00')
+
+    def test_wallet_and_separate_pos_transfers(self):
+        Account = self.env['account.account'].with_company(self.company)
+        company_ids = [Command.set(self.company.ids)]
+        wallet = Account.create({
+            'code': '958871', 'name': 'كيتا محفظة',
+            'account_type': 'asset_cash', 'company_ids': company_ids,
+        })
+        app_rec = Account.create({
+            'code': '958872', 'name': 'كيتا تحويلات',
+            'account_type': 'asset_current', 'company_ids': company_ids,
+        })
+        pos_rec = Account.create({
+            'code': '958873', 'name': 'POS receivable',
+            'account_type': 'asset_receivable', 'reconcile': True, 'company_ids': company_ids,
+        })
+        self._entry('2048-05-02', [
+            {'name': 'Salary', 'account_id': self.bank.id, 'debit': 70},
+            {'name': 'Wallet', 'account_id': wallet.id, 'credit': 70},
+        ])
+        filters = dict(self.filters)
+        report = self.dashboard.get_dashboard_report(filters)
+        keeta = next(app for app in report['dashboard']['delivery_apps']['apps'] if app['key'] == 'keeta')
+        self.assertNotIn(wallet.id, [a['id'] for a in keeta['mapping']['receivable_accounts']])
+        self.assertEqual(keeta['received']['amount'], '0.00')
+
+        transfer = self._entry('2048-05-10', [
+            {'name': 'App', 'account_id': app_rec.id, 'debit': 300},
+            {'name': 'POS', 'account_id': pos_rec.id, 'credit': 300},
+        ])
+        refund = self._entry('2048-05-11', [
+            {'name': 'App refund', 'account_id': app_rec.id, 'credit': 20},
+            {'name': 'POS debit', 'account_id': pos_rec.id, 'debit': 40},
+            {'name': 'POS credit', 'account_id': pos_rec.id, 'credit': 20},
+        ])
+        self._entry('2048-06-01', [
+            {'name': 'App outside period', 'account_id': app_rec.id, 'debit': 90},
+            {'name': 'POS', 'account_id': pos_rec.id, 'credit': 90},
+        ])
+        settlement = self._entry('2048-05-20', [
+            {'name': 'Wallet', 'account_id': wallet.id, 'debit': 200},
+            {'name': 'App settlement', 'account_id': app_rec.id, 'credit': 200},
+        ])
+        report = self.dashboard.get_dashboard_report(filters)
+        keeta = next(app for app in report['dashboard']['delivery_apps']['apps'] if app['key'] == 'keeta')
+        self.assertEqual(keeta['sales']['amount'], '280.00')
+        self.assertEqual(keeta['received']['amount'], '200.00')
+        self.assertEqual(keeta['outstanding']['amount'], '80.00')
+        drill = self.env['baseer.report.drill'].get_drilldown(
+            'profit_loss', filters,
+            {'kind': 'delivery_app_sales', 'app_key': 'keeta', 'period_key': 'current'},
+        )
+        self.assertEqual(drill['value'], '280.00')
+        self.assertEqual({row['key'] for row in drill['rows']}, {transfer.id, refund.id})
+        received = self.env['baseer.report.drill'].get_drilldown(
+            'profit_loss', filters,
+            {'kind': 'delivery_app_received', 'app_key': 'keeta', 'period_key': 'current'},
+        )
+        self.assertEqual({row['key'] for row in received['rows']}, {settlement.id})
+        filtered = self.dashboard.get_dashboard_report(dict(filters, journal_ids=[self.bank_journal.id]))
+        filtered_keeta = next(
+            app for app in filtered['dashboard']['delivery_apps']['apps'] if app['key'] == 'keeta'
+        )
+        self.assertEqual(filtered_keeta['sales']['amount'], '0.00')
 
     def test_delivery_drills_match_dashboard_and_metrics_subset_skips_unused(self):
         sale = self.env['account.move'].with_company(self.company).create({

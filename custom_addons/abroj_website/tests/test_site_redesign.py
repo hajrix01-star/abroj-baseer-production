@@ -28,6 +28,18 @@ class TestSiteRedesignTemplate(TestCase):
         self.assertNotIn("baseer.abroj.sa/web/login", self.source)
         self.assertIn("تصور بصري توضيحي", self.source)
 
+    def test_homepage_has_bilingual_login_links(self):
+        home = self.template.xpath("//template[@id='home']")[0]
+        for location in ("abroj-v2__header-actions", "abroj-v2__mobile-menu"):
+            links = home.xpath(
+                ".//*[contains(concat(' ', normalize-space(@class), ' '), $location)]"
+                "//a[contains(concat(' ', normalize-space(@class), ' '), ' abroj-v2__login ') and @href='/web/login']",
+                location=" " + location + " ",
+            )
+            self.assertEqual(len(links), 1)
+            self.assertEqual(links[0].xpath("string(t[@t-if='is_ar'])"), "تسجيل الدخول")
+            self.assertEqual(links[0].xpath("string(t[@t-else])"), "Login")
+
     def test_site_copy_does_not_claim_unverified_history_or_guarantees(self):
         self.assertNotIn("2018", self.source)
         self.assertIn("Al Khobar, Dammam and surrounding areas", self.source)

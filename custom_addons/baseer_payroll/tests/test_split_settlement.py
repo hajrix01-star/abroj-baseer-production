@@ -116,6 +116,22 @@ class SplitSettlementFixture:
         return run, variable, fixed
 
 
+    def _draft_with_advances(self):
+        loans = self.payroll_env['baseer.hr.loan'].create([
+            {'name': 'Scheduled test advance', 'employee_id': self.employees[0].id,
+             'amount': 100, 'date': '2026-06-01', 'journal_id': self.primary.id,
+             'repayment_mode': 'scheduled', 'first_due_date': '2026-06-30'},
+            {'name': 'Flexible test advance', 'employee_id': self.employees[0].id,
+             'amount': 300, 'date': '2026-06-01', 'journal_id': self.primary.id,
+             'repayment_mode': 'flexible'},
+        ])
+        loans.action_disburse()
+        run = self.payroll_env['hr.payslip.run'].create({
+            'baseer_managed': True, 'baseer_month': '2026-06-01',
+        })
+        run.slip_ids.filtered(lambda slip: slip.employee_id not in self.employees).unlink()
+        return run, run.slip_ids.filtered(lambda slip: slip.employee_id == self.employees[0]).ensure_one()
+
     def _run(self):
         run = self.payroll_env['hr.payslip.run'].create({
             'baseer_managed': True,
@@ -129,6 +145,39 @@ class SplitSettlementFixture:
 
 @tagged('post_install', '-at_install')
 class PayrollSplitSettlementCase(SplitSettlementFixture, TransactionCase):
+    def test_live_advance_deduction_and_validation(self):
+        run, slip = self._draft_with_advances()
+        self.assertEqual(slip.baseer_loan_amount, 100)
+        original_net = slip.baseer_net
+        virtual = slip.new(origin=slip)
+        virtual.baseer_legacy_repayment = 80
+        self.assertFalse(virtual._onchange_baseer_loan_deduction())
+        self.assertEqual((virtual.baseer_loan_amount, virtual.baseer_net), (180, original_net - 80))
+        slip.invalidate_recordset()
+        self.assertEqual((slip.baseer_legacy_repayment, slip.baseer_loan_amount, slip.baseer_net),
+                         (0, 100, original_net))
+        virtual.baseer_defer_loan = True
+        virtual._onchange_baseer_loan_deduction()
+        self.assertEqual(virtual.baseer_loan_amount, 80)
+        virtual.baseer_defer_loan = False
+        virtual._onchange_baseer_loan_deduction()
+        self.assertEqual(virtual.baseer_loan_amount, 180)
+        for field, value in [('baseer_legacy_repayment', 301),
+                             ('baseer_legacy_repayment', -1),
+                             ('baseer_deduction', 2000)]:
+            virtual[field] = value
+            result = virtual._onchange_baseer_loan_deduction()
+            self.assertTrue(result['warning']['message'])
+            self.assertEqual((virtual.baseer_loan_amount, virtual.baseer_net), (100, original_net))
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            slip.write({'baseer_legacy_repayment': 1.234})
+        virtual.baseer_legacy_repayment = 80
+        virtual._onchange_baseer_loan_deduction()
+        expected = (virtual.baseer_loan_amount, virtual.baseer_net)
+        slip.write({'baseer_legacy_repayment': 80})
+        self.assertEqual((slip.baseer_loan_amount, slip.baseer_net), expected)
+        self.assertEqual(run.baseer_loan_amount, 180)
+
     def test_mixed_run_posts_entered_full_gross_and_deductions(self):
         run, variable, fixed = self._variable_draft_run()
         self.assertTrue(run.baseer_show_monthly_wage)

@@ -4526,3 +4526,14 @@ msgstr "أجر هذا الشهر يتجاوز الحد المسموح."
 #: code:addons/baseer_payroll/models/payroll.py:0
 msgid "A monthly wage can only be entered for a variable wage employee in a draft payroll."
 msgstr "يمكن إدخال أجر الشهر لموظف بأجر متغيّر في مسودة المسير فقط."
+
+#. module: baseer_payroll
+#: code:addons/baseer_payroll/models/payroll.py:0
+msgid "Invalid payroll deduction"
+msgstr "خصم راتب غير صالح"
+
+#. module: baseer_payroll
+#: code:addons/baseer_payroll/models/payroll.py:0
+#, python-format
+msgid "%(problem)s The deduction inputs were restored to their saved values."
+msgstr "%(problem)s تمت استعادة مدخلات الخصم إلى قيمها المحفوظة."

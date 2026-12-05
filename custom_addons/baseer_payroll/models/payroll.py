@@ -612,6 +612,43 @@ class Payslip(models.Model):
             raise UserError(_('Posted payroll cannot be deleted.'))
         return super(Payslip,self.with_context(baseer_payroll_internal=INTERNAL)).unlink()
 
+    def _baseer_loan_deduction(self, last, days, gross, defer, repayment, deduction, loans):
+        """Calculate the advance deduction without changing payroll records."""
+        repayment = validate_money(repayment)
+        available = loans._open_balance(last) if repayment else Decimal(0)
+        if repayment < 0 or repayment > available or (repayment and not days):
+            raise ValidationError(_('Open advance repayment exceeds the eligible balance.'))
+        loan = money((0 if defer or not days else loans._due_amount(last)) + repayment)
+        deduction = validate_money(deduction)
+        if loan + deduction > gross:
+            raise ValidationError(_('Deductions exceed the salary. Defer installments or adjust the deduction.'))
+        return loan
+
+    @api.onchange('baseer_legacy_repayment', 'baseer_deduction', 'baseer_defer_loan')
+    def _onchange_baseer_loan_deduction(self):
+        for slip in self:
+            if (not slip.baseer_managed or slip.state != 'draft' or slip.baseer_needs_refresh
+                    or not slip.employee_id or not slip.company_id or not slip.date_to):
+                continue
+            loans = self.env['baseer.hr.loan'].search([
+                ('employee_id', '=', slip.employee_id.id),
+                ('company_id', '=', slip.company_id.id), ('state', '=', 'running')])
+            try:
+                loan = slip._baseer_loan_deduction(
+                    slip.date_to, slip.baseer_days, decimal(slip.baseer_gross),
+                    slip.baseer_defer_loan, slip.baseer_legacy_repayment,
+                    slip.baseer_deduction, loans)
+            except ValidationError as error:
+                origin = slip._origin
+                slip.baseer_legacy_repayment = origin.baseer_legacy_repayment or 0
+                slip.baseer_deduction = origin.baseer_deduction or 0
+                slip.baseer_defer_loan = origin.baseer_defer_loan or False
+                slip.baseer_loan_amount = origin.baseer_loan_amount or 0
+                return {'warning': {'title': _('Invalid payroll deduction'),
+                    'message': _('%(problem)s The deduction inputs were restored to their saved values.',
+                                 problem=str(error))}}
+            slip.baseer_loan_amount = float(loan)
+
     def _refresh_amounts(self):
         for slip in self:
             if slip.state!='draft':
@@ -676,14 +713,9 @@ class Payslip(models.Model):
                     basic = money(version_basic * ratio)
                     overtime = money(gross - basic - allowance)
             loans=self.env['baseer.hr.loan'].search([('employee_id','=',slip.employee_id.id),('company_id','=',slip.company_id.id),('state','=','running')])
-            legacy_repayment = validate_money(slip.baseer_legacy_repayment)
-            legacy_available = loans._open_balance(last) if legacy_repayment else Decimal(0)
-            if legacy_repayment < 0 or legacy_repayment > legacy_available or (legacy_repayment and not days):
-                raise ValidationError(_('Open advance repayment exceeds the eligible balance.'))
-            loan=money((0 if slip.baseer_defer_loan or not days else loans._due_amount(last)) + legacy_repayment)
-            deduction=validate_money(slip.baseer_deduction)
-            if loan+deduction>gross:
-                raise ValidationError(_('Deductions exceed the salary. Defer installments or adjust the deduction.'))
+            loan = slip._baseer_loan_deduction(
+                last, days, gross, slip.baseer_defer_loan,
+                slip.baseer_legacy_repayment, slip.baseer_deduction, loans)
             slip.with_context(baseer_payroll_internal=INTERNAL).write({'baseer_needs_refresh':False,'baseer_gross':float(gross),'baseer_basic':float(basic),'baseer_allowance':float(allowance),'baseer_overtime':float(overtime),'baseer_days':days,'baseer_month_days':denom,'baseer_loan_amount':float(loan)})
 
     def compute_sheet(self):

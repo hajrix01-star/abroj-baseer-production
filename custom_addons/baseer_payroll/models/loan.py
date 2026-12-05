@@ -47,7 +47,7 @@ class BaseerLoan(models.Model):
     amount = fields.Monetary(required=True, tracking=True)
     date = fields.Date(required=True, default=fields.Date.context_today, tracking=True)
     repayment_mode = fields.Selection([('scheduled', 'Scheduled installments'), ('flexible', 'Flexible repayment')],
-                                      required=True, default='scheduled')
+                                      required=True, default='flexible')
     first_due_date = fields.Date(default=fields.Date.context_today)
     installment_count = fields.Integer(default=1, required=True)
     journal_id = fields.Many2one('account.journal', check_company=True,

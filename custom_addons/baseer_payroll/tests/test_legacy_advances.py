@@ -325,7 +325,7 @@ class LegacyAdvanceMigrationCase(TransactionCase):
                         'name': 'Regular remains available', 'company_id': self.company.id,
                         'employee_id': self.employee.id, 'amount': 50,
                         'date': '2026-06-01', 'first_due_date': '2026-06-30',
-                        'installment_count': 1, 'journal_id': self.bank.id,
+                        'installment_count': 1, 'repayment_mode': 'scheduled', 'journal_id': self.bank.id,
                     })
                     self.assertEqual(regular.source_type, 'regular')
                     raise RuntimeError('Restore the temporarily dropped test index')
@@ -590,7 +590,7 @@ class LegacyAdvanceMigrationCase(TransactionCase):
         regular = self.env['baseer.hr.loan'].create({
             'name': 'Ordinary advance in mixed payroll', 'company_id': self.company.id,
             'employee_id': self.employee.id, 'amount': 100, 'date': '2026-06-01',
-            'first_due_date': '2026-06-30', 'installment_count': 1, 'journal_id': self.bank.id,
+            'first_due_date': '2026-06-30', 'installment_count': 1, 'repayment_mode': 'scheduled', 'journal_id': self.bank.id,
         })
         regular.action_disburse()
         run, slip = self._run()
@@ -668,7 +668,7 @@ class LegacyAdvanceMigrationCase(TransactionCase):
             'name': 'Ordinary fictitious advance', 'company_id': self.company.id,
             'employee_id': self.employee.id, 'amount': 300,
             'date': '2026-06-01', 'first_due_date': '2026-06-30',
-            'installment_count': 1, 'journal_id': self.bank.id,
+            'installment_count': 1, 'repayment_mode': 'scheduled', 'journal_id': self.bank.id,
         })
         loan.action_disburse()
         self.assertEqual(loan.state, 'running')
@@ -712,6 +712,15 @@ class LegacyAdvanceMigrationCase(TransactionCase):
         self.assertFalse(first.allocation_ids.bridge_move_id)
         self.assertFalse(second.allocation_ids)
 
+    def test_new_advance_defaults_to_flexible(self):
+        loan = self.env['baseer.hr.loan'].create({
+            'employee_id': self.employee.id, 'amount': 300, 'date': '2026-06-01',
+            'first_due_date': '2026-06-30', 'installment_count': 2,
+        })
+        self.assertEqual(loan.repayment_mode, 'flexible')
+        self.assertEqual(loan.installment_count, 0)
+        self.assertFalse(loan.first_due_date or loan.line_ids)
+
     def test_new_flexible_advance_pays_partially_then_closes_directly(self):
         loan = self.env['baseer.hr.loan'].create({
             'name': 'Ordinary flexible fictitious advance', 'company_id': self.company.id,
@@ -744,7 +753,7 @@ class LegacyAdvanceMigrationCase(TransactionCase):
         common = {'employee_id': self.employee.id, 'amount': 100, 'date': '2026-06-01',
                   'journal_id': self.bank.id}
         scheduled, flexible = Loan.create([
-            dict(common, name='Scheduled', first_due_date='2026-06-30'),
+            dict(common, name='Scheduled', repayment_mode='scheduled', first_due_date='2026-06-30'),
             dict(common, name='Flexible', repayment_mode='flexible'),
         ])
         (scheduled | flexible).action_disburse()

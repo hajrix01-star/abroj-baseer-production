@@ -1272,6 +1272,12 @@ class BaseerProfitLossReport(models.AbstractModel):
         AML = self.env['account.move.line'].with_context(active_test=False)
         visible = AML.search(domain)
         self._verify_links(visible)
+        cache = self.env.context.get('_baseer_pl_payment_alloc')
+        memo_key = None
+        if cache is not None and noorix_sources is None and evidence_out is None:
+            memo_key = ('inclusive_adjustments_raw', tuple(sorted(visible.ids)))
+            if memo_key in cache:
+                return dict(cache[memo_key])
         if evidence_out is not None:
             evidence_out['line_ids'] = frozenset(visible.ids)
             evidence_out['noorix_sources'] = {}
@@ -1350,7 +1356,21 @@ class BaseerProfitLossReport(models.AbstractModel):
                         result[target] = result.get(target, Decimal('0')) + sign * self._decimal(tax_line.balance)
         if evidence_out is not None:
             evidence_out['adjustments'] = result
+        if memo_key is not None:
+            cache[memo_key] = dict(result)
         return result
+
+    def _check_read_once(self, record):
+        cache = self.env.context.get('_baseer_pl_payment_alloc')
+        if cache is None or len(record) != 1:
+            record.check_access('read')
+            return
+        checked = cache.setdefault('access_checked_read', set())
+        key = (record._name, record.id)
+        if key in checked:
+            return
+        record.check_access('read')
+        checked.add(key)
 
     def _native_invoice_tax_adjustments(self, move, entries, taxes):
         """Reconcile Odoo's rounded invoice tax details to every posted tax line."""
@@ -1400,7 +1420,7 @@ class BaseerProfitLossReport(models.AbstractModel):
                 tax = item.get('tax')
                 if not tax or tax.amount < 0:
                     raise ValidationError(error)
-                tax.check_access('read')
+                self._check_read_once(tax)
                 observed_taxes.add(tax.id)
                 amount = money(item.get('tax_amount'))
                 if amount and not line.balance:
@@ -1412,15 +1432,15 @@ class BaseerProfitLossReport(models.AbstractModel):
                     repartition, account = rep.get('tax_rep'), rep.get('account')
                     rep_amount = money(rep.get('tax_amount'))
                     if tax.amount > 0 and repartition and account:
-                        repartition.check_access('read')
-                        account.check_access('read')
+                        self._check_read_once(repartition)
+                        self._check_read_once(account)
                         valid_tax_keys.add((tax.id, repartition.id, account.id))
                     if not rep_amount:
                         continue
                     if not repartition or not account or tax.amount == 0:
                         raise ValidationError(error)
-                    repartition.check_access('read')
-                    account.check_access('read')
+                    self._check_read_once(repartition)
+                    self._check_read_once(account)
                     value = abs(rep_amount).copy_sign(self._decimal(line.balance))
                     key = (tax.id, repartition.id, account.id)
                     expected[key] = expected.get(key, Decimal('0')) + value

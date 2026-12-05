@@ -6,7 +6,8 @@ from unittest.mock import patch
 from lxml import html as lxml_html
 
 from odoo import Command
-from odoo.exceptions import ValidationError
+from odoo.exceptions import AccessError, ValidationError
+from odoo.fields import Domain
 from odoo.tests.common import TransactionCase, tagged
 
 from ..models.profit_loss import (
@@ -601,3 +602,150 @@ class TestPaymentBasisProfitLoss(TransactionCase):
             self.assertEqual(
                 self._row_map(nov_again)['expense']['amounts']['current']['amount'], '950.00',
             )
+
+    def test_payment_basis_inclusive_memo_matches_uncached_and_computes_once(self):
+        # Multi-account taxed invoice triggers _native_invoice_tax_adjustments;
+        # single-account bill exercises the direct tax path in the same request.
+        inv = self.env['account.move'].with_company(self.company).create({
+            'move_type': 'out_invoice',
+            'partner_id': self.partner.id,
+            'journal_id': self.sale_journal.id,
+            'invoice_date': '1998-10-15',
+            'date': '1998-10-15',
+            'invoice_line_ids': [
+                Command.create({
+                    'name': 'Customer invoice line 1',
+                    'quantity': 1,
+                    'price_unit': 100,
+                    'account_id': self.accounts['income'].id,
+                    'tax_ids': [Command.set(self.sale_tax.ids)],
+                }),
+                Command.create({
+                    'name': 'Customer invoice line 2',
+                    'quantity': 1,
+                    'price_unit': 200,
+                    'account_id': self.accounts['income_other'].id,
+                    'tax_ids': [Command.set(self.sale_tax.ids)],
+                }),
+            ],
+        })
+        inv.action_post()
+        self._pay_move(inv, 345, '1998-11-10')
+        bill = self._bill(50, '1998-10-20')
+        self._pay_move(bill, 57.50, '1998-11-12')
+
+        # Identical current & custom comparison periods force two
+        # _inclusive_adjustments calls with the exact same visible line set
+        # inside one get_report() request.
+        filters = self._filters(
+            '1998-11-01', '1998-11-30',
+            recognition_basis='payment',
+            comparison={
+                'kind': 'custom',
+                'date_from': '1998-11-01',
+                'date_to': '1998-11-30',
+            },
+        )
+        report_type = type(self.report)
+        with (
+            patch.object(
+                report_type, '_inclusive_adjustments',
+                autospec=True, wraps=report_type._inclusive_adjustments,
+            ) as inclusive_spy,
+            patch.object(
+                report_type, '_native_invoice_tax_adjustments',
+                autospec=True, wraps=report_type._native_invoice_tax_adjustments,
+            ) as native_spy,
+        ):
+            cached_report = self.report.get_report(filters)
+        self.assertEqual(inclusive_spy.call_count, 2)
+        self.assertEqual(native_spy.call_count, 1)
+
+        with (
+            patch.object(
+                report_type, '_with_payment_alloc_cache',
+                lambda model: model.with_context(_baseer_pl_payment_alloc=None),
+            ),
+            patch.object(
+                report_type, '_native_invoice_tax_adjustments',
+                autospec=True, wraps=report_type._native_invoice_tax_adjustments,
+            ) as uncached_native_spy,
+        ):
+            uncached_report = self.report.get_report(filters)
+        self.assertEqual(uncached_native_spy.call_count, 2)
+
+        self.assertEqual(cached_report['rows'], uncached_report['rows'])
+        self.assertEqual(cached_report['sections'], uncached_report['sections'])
+        self.assertEqual(cached_report['net_profit'], uncached_report['net_profit'])
+        self.assertTrue(cached_report['reconciliation']['ok'])
+        rows = self._row_map(cached_report)
+        self.assertEqual(rows['income']['amounts']['current']['amount'], '115.00')
+        self.assertEqual(rows['other_income']['amounts']['current']['amount'], '230.00')
+        self.assertEqual(rows['cost_of_sales']['amounts']['current']['amount'], '57.50')
+        self.assertEqual(rows['net_income']['amounts']['current']['amount'], '287.50')
+
+        # Memo returns a shallow copy and is bypassed when evidence_out or
+        # noorix_sources is requested.
+        engine = self.report.with_context(_baseer_pl_inclusive=True)._with_payment_alloc_cache()
+        inv_pnl_lines = inv.line_ids.filtered(lambda l: l.account_id.account_type in SECTION_KEYS)
+        inv_domain = Domain('id', 'in', inv_pnl_lines.ids)
+        with patch.object(
+            report_type, '_native_invoice_tax_adjustments',
+            autospec=True, wraps=report_type._native_invoice_tax_adjustments,
+        ) as direct_spy:
+            first = engine._inclusive_adjustments(inv_domain)
+            second = engine._inclusive_adjustments(inv_domain)
+            self.assertEqual(direct_spy.call_count, 1)
+            self.assertEqual(first, second)
+            self.assertIsNot(first, second)
+            evidence = {}
+            with_evidence = engine._inclusive_adjustments(inv_domain, evidence_out=evidence)
+            self.assertEqual(direct_spy.call_count, 2)
+            self.assertEqual(with_evidence, first)
+            self.assertEqual(evidence['line_ids'], frozenset(inv_pnl_lines.ids))
+            noorix_out = {}
+            with_noorix = engine._inclusive_adjustments(inv_domain, noorix_sources=noorix_out)
+            self.assertEqual(direct_spy.call_count, 3)
+            self.assertEqual(with_noorix, first)
+
+    def test_check_read_once_caches_per_request_and_propagates_errors(self):
+        tax = self.sale_tax
+        other_tax = self.purchase_tax
+        tax_type = type(tax)
+        engine = self.report._with_payment_alloc_cache()
+
+        with patch.object(
+            tax_type, 'check_access',
+            autospec=True, wraps=tax_type.check_access,
+        ) as check_spy:
+            engine._check_read_once(tax)
+            engine._check_read_once(tax)
+            self.assertEqual(check_spy.call_count, 1)
+
+            engine._check_read_once(other_tax)
+            engine._check_read_once(other_tax)
+            engine._check_read_once(tax)
+            self.assertEqual(check_spy.call_count, 2)
+
+            # A fresh request cache checks the record once again.
+            fresh_engine = self.report._with_payment_alloc_cache()
+            fresh_engine._check_read_once(tax)
+            fresh_engine._check_read_once(tax)
+            self.assertEqual(check_spy.call_count, 3)
+
+            # Without a request cache, check_access runs on every call.
+            self.report._check_read_once(tax)
+            self.report._check_read_once(tax)
+            self.assertEqual(check_spy.call_count, 5)
+
+        # Failed checks must raise and must never be cached.
+        failing_engine = self.report._with_payment_alloc_cache()
+        with patch.object(
+            tax_type, 'check_access',
+            side_effect=AccessError('denied'),
+        ) as fail_spy:
+            with self.assertRaises(AccessError):
+                failing_engine._check_read_once(tax)
+            with self.assertRaises(AccessError):
+                failing_engine._check_read_once(tax)
+        self.assertEqual(fail_spy.call_count, 2)

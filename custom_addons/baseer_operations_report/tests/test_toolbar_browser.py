@@ -80,7 +80,13 @@ class TestReportToolbarBrowser(HttpCase):
                     throw new Error(titles[index] + ': duplicate or reordered export buttons');
                 }
                 const first = filters.querySelector('button,summary,select,input');
-                if (!['الفترة', 'Period', 'حتى تاريخ', 'As of'].includes(first?.getAttribute('aria-label'))) {
+                const isProfitLoss = ['الربح والخسارة', 'Profit and Loss'].includes(titles[index]);
+                const periodGroup = first?.closest('.o_baseer_plf');
+                const firstIsPeriod = isProfitLoss
+                    ? first?.dataset.testid === 'period-kind-month' &&
+                        ['الفترة', 'Period'].includes(periodGroup?.getAttribute('aria-label'))
+                    : ['الفترة', 'Period', 'حتى تاريخ', 'As of'].includes(first?.getAttribute('aria-label'));
+                if (!firstIsPeriod) {
                     throw new Error(titles[index] + ': period/cutoff is not the first filter');
                 }
                 for (const el of [toolbar, exports, filters, selector, ...buttons,

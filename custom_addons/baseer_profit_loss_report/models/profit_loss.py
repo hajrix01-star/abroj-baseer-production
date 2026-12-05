@@ -814,10 +814,23 @@ class BaseerProfitLossReport(models.AbstractModel):
         the same additions as proving each slice separately.
         """
         cache = self.env.context.get('_baseer_pl_payment_alloc')
-        full = self._collect_payment_allocations(company, start, end, journal_ids)
         key = ('inclusive_adjustments', company.id, start, end, tuple(journal_ids or ()))
         scaled_all = cache.get(key) if cache is not None else None
+        if scaled_all is None and self.env.context.get('_baseer_pl_alloc_direct'):
+            if not alloc['lines']:
+                return {}
+            raw = self._inclusive_adjustments(Domain('id', 'in', alloc['lines'].ids))
+            currency = company.currency_id
+            ratio_by_line = alloc['ratio_by_line_id']
+            result = {}
+            for line, delta in raw.items():
+                num, den = ratio_by_line.get(line.id, (Decimal('1'), Decimal('1')))
+                scaled = self._scale_amount(delta, num, den, currency)
+                if scaled:
+                    result[line] = scaled
+            return result
         if scaled_all is None:
+            full = self._collect_payment_allocations(company, start, end, journal_ids)
             scaled_all = {}
             if full['lines']:
                 raw = self._inclusive_adjustments(Domain('id', 'in', full['lines'].ids))
@@ -850,13 +863,18 @@ class BaseerProfitLossReport(models.AbstractModel):
         repeating the settlement and classification work for every section.
         """
         cache = self.env.context.get('_baseer_pl_payment_alloc')
-        if derive and extra_domain is not None and cache is not None:
-            full = self._collect_payment_allocations(company, start, end, journal_ids)
-            return self._derive_payment_allocations(full, extra_domain)
+        journal_key = tuple(journal_ids or ())
         cache_key = (
-            company.id, start, end, tuple(journal_ids or ()),
+            company.id, start, end, journal_key,
             repr(extra_domain) if extra_domain is not None else None,
         )
+        if derive and extra_domain is not None and cache is not None:
+            if cache_key in cache:
+                return cache[cache_key]
+            unfiltered_key = (company.id, start, end, journal_key, None)
+            if not (self.env.context.get('_baseer_pl_alloc_direct') and unfiltered_key not in cache):
+                full = self._collect_payment_allocations(company, start, end, journal_ids)
+                return self._derive_payment_allocations(full, extra_domain)
         if cache is not None and cache_key in cache:
             return cache[cache_key]
         AML = self.env['account.move.line'].with_context(active_test=False)

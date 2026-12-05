@@ -62,9 +62,13 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
         )
         return payload
 
-    def _delivery_apps_analysis(self, company, journal_ids, period, income_total):
+    def _delivery_apps_analysis(self, company, journal_ids, period, income_total, metrics=None):
         if self.env.context.get('_baseer_delivery_contrib') is None:
             self = self.with_context(_baseer_delivery_contrib={})
+        requested = (
+            frozenset(('sales', 'received', 'fees'))
+            if metrics is None else frozenset(metrics)
+        )
         currency = company.currency_id
         apps, flags = self._discover_delivery_apps(company)
         result_apps = []
@@ -73,21 +77,23 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
             'received': defaultdict(list),
             'fees': defaultdict(list),
         }
+        sales, received, fees, unallocated_fees = {}, {}, {}, Decimal('0')
         if apps:
-            sales = self._delivery_app_sales(company, journal_ids, period, apps, contribution['sales'])
-            received = self._delivery_app_received(company, journal_ids, period, apps, contribution['received'])
-            fees, unallocated_fees = self._delivery_app_fees(
-                company, journal_ids, period, apps, contribution['fees'],
-            )
-            if unallocated_fees:
-                flags.append({
-                    'severity': 'warning',
-                    'code': 'unallocated_fees',
-                    'message': _('App commission entries of %s could not be assigned to one app.',
-                                 self._format_money(unallocated_fees, currency)),
-                })
-        else:
-            sales, received, fees, unallocated_fees = {}, {}, {}, Decimal('0')
+            if 'sales' in requested:
+                sales = self._delivery_app_sales(company, journal_ids, period, apps, contribution['sales'])
+            if 'received' in requested:
+                received = self._delivery_app_received(company, journal_ids, period, apps, contribution['received'])
+            if 'fees' in requested:
+                fees, unallocated_fees = self._delivery_app_fees(
+                    company, journal_ids, period, apps, contribution['fees'],
+                )
+                if unallocated_fees:
+                    flags.append({
+                        'severity': 'warning',
+                        'code': 'unallocated_fees',
+                        'message': _('App commission entries of %s could not be assigned to one app.',
+                                     self._format_money(unallocated_fees, currency)),
+                    })
 
         arabic = (self.env.lang or '').startswith('ar')
         for app in apps:
@@ -317,9 +323,14 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
     def _period_basis(self, period):
         return period.get('_basis') or self._default_recognition_basis()
 
-    def _inclusive_typed_amounts(self, company, journal_ids, period, account_types):
+    def _inclusive_typed_amounts(self, company, journal_ids, period, account_types, account_ids=None,
+                                 move_account_ids=None):
         """VAT-inclusive signed amounts (debit-credit for expenses, credit-debit for income)."""
         extra = Domain('account_id.account_type', 'in', list(account_types))
+        if account_ids is not None:
+            extra &= Domain('account_id', 'in', sorted(account_ids))
+        if move_account_ids is not None and self.env.context.get('_baseer_pl_alloc_direct'):
+            extra &= Domain('move_id.line_ids.account_id', 'in', sorted(move_account_ids))
         basis = self._period_basis(period)
         start, end = period['_start'], period['_end']
         domain = period['domain'] & extra
@@ -369,14 +380,19 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
         the share of the entry's income that its own receivable funded:
         app net debit / net debit of all non-P&L, non-tax lines.
         """
-        amounts = self._inclusive_typed_amounts(company, journal_ids, period, INCOME_TYPES)
-        if not amounts:
-            return {}
         receivable_to_app = {}
         for app in apps:
             for account in app['receivables']:
                 if account.account_type != 'asset_cash':
                     receivable_to_app[account.id] = app['key']
+        if not receivable_to_app:
+            return {}
+        amounts = self._inclusive_typed_amounts(
+            company, journal_ids, period, INCOME_TYPES,
+            move_account_ids=receivable_to_app.keys(),
+        )
+        if not amounts:
+            return {}
         totals = defaultdict(lambda: Decimal('0'))
         currency = company.currency_id
         pnl_types = set(INCOME_TYPES) | set(FEE_TYPES)
@@ -461,8 +477,10 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
             fee_accounts |= app['fee_accounts']
         if not fee_accounts:
             return {}, Decimal('0')
-        amounts = self._inclusive_typed_amounts(company, journal_ids, period, FEE_TYPES)
         fee_ids = set(fee_accounts.ids)
+        amounts = self._inclusive_typed_amounts(
+            company, journal_ids, period, FEE_TYPES, account_ids=fee_ids,
+        )
         receivable_to_app = {
             account.id: app['key'] for app in apps for account in app['receivables']
         }
@@ -550,7 +568,10 @@ class ProfitLossDeliveryAppsDrill(models.AbstractModel):
         self = self._with_payment_alloc_cache()
         if kind not in DELIVERY_DRILL_KINDS:
             return super()._drill_rows(filters, selector)
-        self = self.with_context(_baseer_pl_inclusive=self._tax_inclusive_display(filters))
+        self = self.with_context(
+            _baseer_pl_alloc_direct=True,
+            _baseer_pl_inclusive=self._tax_inclusive_display(filters),
+        )
         company, domain, scope_info = self._drill_scope(filters, selector)
         currency = company.currency_id
         ar = (self.env.lang or '').startswith('ar')
@@ -567,10 +588,10 @@ class ProfitLossDeliveryAppsDrill(models.AbstractModel):
         dashboard = self.env['baseer.financial.dashboard.report']
         apps, _flags = dashboard._discover_delivery_apps(company)
         income = Decimal('0')
-        analysis = dashboard._delivery_apps_analysis(
-            company, scope_info['journal_ids'], period, income,
-        )
         metric = kind.rsplit('_', 1)[-1]  # sales / received / fees
+        analysis = dashboard._delivery_apps_analysis(
+            company, scope_info['journal_ids'], period, income, metrics=(metric,),
+        )
         if kind.startswith('delivery_apps_'):
             title = analysis['totals']['name']
             value = analysis['totals'][metric]['amount']

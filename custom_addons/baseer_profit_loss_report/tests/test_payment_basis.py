@@ -749,3 +749,131 @@ class TestPaymentBasisProfitLoss(TransactionCase):
             with self.assertRaises(AccessError):
                 failing_engine._check_read_once(tax)
         self.assertEqual(fail_spy.call_count, 2)
+
+    @staticmethod
+    def _call_extra_domain(call):
+        if 'extra_domain' in call.kwargs:
+            return call.kwargs['extra_domain']
+        return call.args[5] if len(call.args) > 5 else None
+
+    def test_payment_row_drills_match_report_without_unfiltered_allocations(self):
+        inv = self._invoice(200, '1998-10-10')
+        cos_bill = self._bill(100, '1998-10-11', account=self.accounts['expense_direct_cost'])
+        exp_bill = self._bill(50, '1998-10-12', account=self.accounts['expense'])
+        self._pay_move(inv, 230, '1998-11-05')
+        self._pay_move(cos_bill, 115, '1998-11-06')
+        self._pay_move(exp_bill, 57.50, '1998-11-07')
+
+        nov_filters = self._filters('1998-11-01', '1998-11-30', recognition_basis='payment')
+        report_rows = self._row_map(self.report.get_report(nov_filters))
+        report_type = type(self.report)
+        for row_key in ('income', 'cost_of_sales', 'expense'):
+            with patch.object(
+                report_type, '_collect_payment_allocations',
+                autospec=True, wraps=report_type._collect_payment_allocations,
+            ) as alloc_spy:
+                drilled = self.drill.get_drilldown(
+                    'profit_loss', nov_filters,
+                    {'kind': 'row', 'row_key': row_key, 'period_key': 'current'},
+                )
+            self.assertEqual(drilled['value'], report_rows[row_key]['amounts']['current']['amount'])
+            self.assertGreater(alloc_spy.call_count, 0)
+            for call in alloc_spy.call_args_list:
+                self.assertIsNotNone(self._call_extra_domain(call))
+
+    def test_analytic_line_drill_and_direct_flag_avoid_unfiltered_allocations(self):
+        from datetime import date
+        plan = self.env['account.analytic.plan'].create({'name': 'Direct Plan'})
+        analytic = self.env['account.analytic.account'].with_company(self.company).create({
+            'name': 'Direct Branch', 'plan_id': plan.id, 'company_id': self.company.id,
+        })
+        inv = self._invoice(300, '1998-10-05')
+        exp_bill = self._bill(
+            200, '1998-10-06', account=self.accounts['expense'],
+            analytic={str(analytic.id): 100},
+        )
+        self._pay_move(inv, 345, '1998-11-05')
+        self._pay_move(exp_bill, 115, '1998-11-09')
+
+        nov_filters = self._filters('1998-11-01', '1998-11-30', recognition_basis='payment')
+        report_type = type(self.report)
+        with patch.object(
+            report_type, '_collect_payment_allocations',
+            autospec=True, wraps=report_type._collect_payment_allocations,
+        ) as drill_spy:
+            drilled = self.drill.get_drilldown(
+                'profit_loss', nov_filters,
+                {
+                    'kind': 'expense_line',
+                    'category_key': f'plan:{plan.id}',
+                    'line_key': f'analytic:{analytic.id}',
+                    'period_key': 'current',
+                },
+            )
+        self.assertEqual(drilled['value'], '115.00')
+        self.assertEqual(len(drilled['rows']), 1)
+        self.assertGreater(drill_spy.call_count, 0)
+        for call in drill_spy.call_args_list:
+            self.assertIsNotNone(self._call_extra_domain(call))
+
+        start, end = date(1998, 11, 1), date(1998, 11, 30)
+        extra = Domain('account_id.account_type', 'in', ['expense', 'expense_depreciation'])
+        direct_engine = self.report.with_context(
+            _baseer_pl_inclusive=True, _baseer_pl_alloc_direct=True,
+        )._with_payment_alloc_cache()
+        derived_engine = self.report.with_context(
+            _baseer_pl_inclusive=True,
+        )._with_payment_alloc_cache()
+
+        with patch.object(
+            report_type, '_collect_payment_allocations',
+            autospec=True, wraps=report_type._collect_payment_allocations,
+        ) as direct_spy:
+            direct_alloc = direct_engine._collect_payment_allocations(
+                self.company, start, end, [], extra_domain=extra, derive=True,
+            )
+            direct_adj = direct_engine._shared_payment_adjustments(
+                self.company, start, end, [], direct_alloc,
+            )
+        for call in direct_spy.call_args_list:
+            self.assertIsNotNone(self._call_extra_domain(call))
+
+        derived_alloc = derived_engine._collect_payment_allocations(
+            self.company, start, end, [], extra_domain=extra, derive=True,
+        )
+        derived_adj = derived_engine._shared_payment_adjustments(
+            self.company, start, end, [], derived_alloc,
+        )
+        self.assertEqual(direct_alloc['lines'].ids, derived_alloc['lines'].ids)
+        self.assertEqual(direct_alloc['ratio_by_line_id'], derived_alloc['ratio_by_line_id'])
+        self.assertEqual(direct_alloc['ratio_by_move_id'], derived_alloc['ratio_by_move_id'])
+        self.assertEqual(
+            [(line.id, ratio) for line, ratio in direct_alloc['line_ratios']],
+            [(line.id, ratio) for line, ratio in derived_alloc['line_ratios']],
+        )
+        self.assertTrue(direct_adj)
+        self.assertEqual(direct_adj, derived_adj)
+
+    def test_cached_exact_allocation_returned_by_derive_without_full_pass(self):
+        from datetime import date
+        bill = self._bill(100, '1998-10-05', account=self.accounts['expense'])
+        self._pay_move(bill, 115, '1998-11-10')
+
+        start, end = date(1998, 11, 1), date(1998, 11, 30)
+        extra = Domain('account_id.account_type', 'in', ['expense', 'expense_depreciation'])
+        engine = self.report._with_payment_alloc_cache()
+        cached = engine._collect_payment_allocations(
+            self.company, start, end, [], extra_domain=extra,
+        )
+        report_type = type(self.report)
+        with patch.object(
+            report_type, '_collect_payment_allocations',
+            autospec=True, wraps=report_type._collect_payment_allocations,
+        ) as alloc_spy:
+            reused = engine._collect_payment_allocations(
+                self.company, start, end, [], extra_domain=extra, derive=True,
+            )
+        self.assertIs(reused, cached)
+        self.assertEqual(alloc_spy.call_count, 1)
+        for call in alloc_spy.call_args_list:
+            self.assertIsNotNone(self._call_extra_domain(call))

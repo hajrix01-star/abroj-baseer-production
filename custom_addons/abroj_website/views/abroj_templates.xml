@@ -25,6 +25,7 @@
             <div class="abroj-v2__header-actions">
               <a class="abroj-v2__phone" href="tel:+966533507223" dir="ltr">0533507223</a>
               <a class="abroj-v2__language" t-att-href="'/website/lang/en?r=/' if is_ar else '/website/lang/ar?r=/'" t-att-title="'Switch to English' if is_ar else 'التبديل إلى العربية'"><t t-if="is_ar">EN</t><t t-else="">العربية</t></a>
+              <a class="abroj-v2__login" href="/web/login"><t t-if="is_ar">تسجيل الدخول</t><t t-else="">Login</t></a>
               <a class="abroj-v2__header-cta" href="#contact"><t t-if="is_ar">اطلب عرض سعر</t><t t-else="">Request a quote</t><span aria-hidden="true">←</span></a>
             </div>
             <details class="abroj-v2__mobile-menu">
@@ -32,6 +33,7 @@
               <nav t-att-aria-label="'التنقل في الموقع' if is_ar else 'Mobile navigation'">
                 <img class="abroj-v2__mobile-logo" src="/abroj_website/static/src/img/abroj-logo-core-white-20261004.svg" alt="Abroj"/>
                 <a href="#home"><t t-if="is_ar">الرئيسية</t><t t-else="">Home</t></a><a href="#services"><t t-if="is_ar">خدماتنا</t><t t-else="">Services</t></a><a href="#projects"><t t-if="is_ar">تصفح مشاريعنا</t><t t-else="">Browse our projects</t></a><a href="#approach"><t t-if="is_ar">منهجنا</t><t t-else="">Approach</t></a><a href="#contact"><t t-if="is_ar">تواصل معنا</t><t t-else="">Contact</t></a>
+                <a class="abroj-v2__login" href="/web/login"><t t-if="is_ar">تسجيل الدخول</t><t t-else="">Login</t></a>
                 <a class="abroj-v2__mobile-cta" href="#contact"><t t-if="is_ar">اطلب عرض سعر</t><t t-else="">Request a quote</t><span aria-hidden="true">←</span></a>
               </nav>
             </details>

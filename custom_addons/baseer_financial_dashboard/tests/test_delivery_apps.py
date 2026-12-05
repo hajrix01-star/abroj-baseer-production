@@ -1,5 +1,6 @@
 """Delivery-app analysis on the isolated financial dashboard."""
 from decimal import Decimal
+import re
 from unittest.mock import patch
 
 from odoo import Command
@@ -73,6 +74,10 @@ class TestDeliveryAppsAnalysis(TransactionCase):
                 'company_id': self.company.id,
                 'outstanding_account_id': self.receivable.id,
             })
+        if 'baseer.dashboard2.settings' in self.env:
+            self.env['baseer.dashboard2.settings'].sudo().search([
+                ('company_id', '=', self.company.id),
+            ]).write({'pos_cutover_date': False})
         self.dashboard = self.env['baseer.financial.dashboard.report']
         self.filters = {
             'company_id': self.company.id,
@@ -287,15 +292,15 @@ class TestDeliveryAppsAnalysis(TransactionCase):
         ])
         report = self.dashboard.get_dashboard_report(filters)
         keeta = next(app for app in report['dashboard']['delivery_apps']['apps'] if app['key'] == 'keeta')
-        self.assertEqual(keeta['sales']['amount'], '280.00')
+        self.assertEqual(keeta['sales']['amount'], '0.00')
         self.assertEqual(keeta['received']['amount'], '200.00')
-        self.assertEqual(keeta['outstanding']['amount'], '80.00')
+        self.assertEqual(keeta['outstanding']['amount'], '-200.00')
         drill = self.env['baseer.report.drill'].get_drilldown(
             'profit_loss', filters,
             {'kind': 'delivery_app_sales', 'app_key': 'keeta', 'period_key': 'current'},
         )
-        self.assertEqual(drill['value'], '280.00')
-        self.assertEqual({row['key'] for row in drill['rows']}, {transfer.id, refund.id})
+        self.assertEqual(drill['value'], '0.00')
+        self.assertFalse(drill['rows'])
         received = self.env['baseer.report.drill'].get_drilldown(
             'profit_loss', filters,
             {'kind': 'delivery_app_received', 'app_key': 'keeta', 'period_key': 'current'},
@@ -408,3 +413,113 @@ class TestDeliveryAppsAnalysis(TransactionCase):
             company, journal_ids, period, Decimal('0'), metrics=('sales',),
         )
         self.assertFalse(any(flag['code'] == 'unallocated_fees' for flag in sales_only['flags']))
+
+    def test_pos_cutover_dates_split_refund_and_drill(self):
+        if 'pos.order' not in self.env or 'baseer.dashboard2.settings' not in self.env:
+            self.skipTest('POS and dashboard settings are required')
+        settings = self.env['baseer.dashboard2.settings'].sudo().search([
+            ('company_id', '=', self.company.id),
+        ], limit=1) or self.env['baseer.dashboard2.settings'].sudo().create({'company_id': self.company.id})
+        settings.pos_cutover_date = '2048-05-15'
+        app_method = self.env['pos.payment.method'].search([
+            ('company_id', '=', self.company.id), ('name', '=', 'كيتا'),
+        ], limit=1)
+        cash_method = self.env['pos.payment.method'].create({'name': 'Cash test', 'company_id': self.company.id})
+        mapped_method = self.env['pos.payment.method'].create({'name': 'Mapped test', 'company_id': self.company.id})
+        if 'baseer.dashboard2.channel.map' in self.env:
+            self.env['baseer.dashboard2.channel.map'].sudo().create({
+                'company_id': self.company.id, 'settings_id': settings.id, 'kind': 'app',
+                'source': 'pos_method', 'pos_payment_method_id': mapped_method.id,
+                'channel_id': self.env.ref('baseer_dashboard2.channel_keeta').id,
+            })
+        config = self.env['pos.config'].create({
+            'name': 'Delivery test POS', 'company_id': self.company.id, 'journal_id': self.sale_journal.id,
+            'payment_method_ids': [Command.set((app_method | cash_method | mapped_method).ids)],
+        })
+        session = self.env['pos.session'].create({'config_id': config.id})
+
+        def order(amount, invoice=None, method=None, state='paid'):
+            record = self.env['pos.order'].create({
+                'company_id': self.company.id, 'session_id': session.id,
+                'date_order': '2048-05-31 21:30:00', 'state': state,
+                'amount_tax': 0, 'amount_total': amount, 'amount_paid': amount, 'amount_return': 0,
+                **({'account_move': invoice.id} if invoice else {}),
+            })
+            self.env['pos.payment'].create({
+                'pos_order_id': record.id, 'payment_method_id': (method or app_method).id,
+                'amount': amount, 'payment_date': '2048-05-31 21:30:00',
+            })
+            return record
+
+        late = order(100)
+        refund = order(-20)
+        split = order(30)
+        self.env['pos.payment'].create({
+            'pos_order_id': split.id, 'payment_method_id': cash_method.id,
+            'amount': 70, 'payment_date': '2048-05-31 21:30:00',
+        })
+        invoice = self.env['account.move'].with_company(self.company).create({
+            'move_type': 'out_invoice', 'partner_id': self.partner.id, 'journal_id': self.sale_journal.id,
+            'invoice_date': '2048-05-31', 'date': '2048-05-31',
+            'invoice_line_ids': [Command.create({'name': 'Sale', 'quantity': 1, 'price_unit': 40,
+                                               'account_id': self.income.id, 'tax_ids': [Command.clear()]})],
+        })
+        invoice.action_post()
+        order(40, invoice=invoice)
+        order(999, state='draft')
+        mapped = order(10, method=mapped_method) if 'baseer.dashboard2.channel.map' in self.env else False
+        self._entry('2048-05-10', [
+            {'name': 'App', 'account_id': self.receivable.id, 'debit': 50},
+            {'name': 'Sale', 'account_id': self.income.id, 'credit': 50},
+        ])
+        self._entry('2048-05-20', [
+            {'name': 'App', 'account_id': self.receivable.id, 'debit': 90},
+            {'name': 'Sale', 'account_id': self.income.id, 'credit': 90},
+        ])
+        june = dict(self.filters, date_from='2048-06-01', date_to='2048-06-30')
+        def sales(filters):
+            analysis = self.dashboard.get_dashboard_report(filters)['dashboard']['delivery_apps']
+            return next(app for app in analysis['apps'] if app['key'] == 'keeta')['sales']['amount']
+        self.assertEqual(sales(self.filters), '90.00')
+        self.assertEqual(sales(june), '120.00' if mapped else '110.00')
+        self.assertEqual(sales(dict(self.filters, journal_ids=[self.sale_journal.id])), '40.00')
+        self.assertEqual(sales(dict(june, journal_ids=[self.sale_journal.id])), '0.00')
+        selector = {'kind': 'delivery_app_sales', 'app_key': 'keeta', 'period_key': 'current'}
+        may_drill = self.env['baseer.report.drill'].get_drilldown('profit_loss', self.filters, selector)
+        self.assertEqual(may_drill['value'], '90.00')
+        self.assertIn(invoice.id, {row['key'] for row in may_drill['rows']})
+        june_drill = self.env['baseer.report.drill'].get_drilldown('profit_loss', june, selector)
+        self.assertEqual(june_drill['value'], sales(june))
+        self.assertEqual(sum(Decimal(row['cells']['amount'].replace(',', '')) for row in june_drill['rows']),
+                         Decimal(june_drill['value'].replace(',', '')))
+        self.assertTrue({'pos_%s' % rec.id for rec in (late | refund | split)} <=
+                        {row['key'] for row in june_drill['rows']})
+        self.assertTrue(all('source' not in row for row in june_drill['rows']))
+        settings.pos_cutover_date = False
+        self.assertEqual(sales(self.filters), '180.00')
+        self.assertEqual(sales(june), '0.00')
+
+    def test_wallet_mapping_has_no_mismatch_and_flags_are_arabic(self):
+        if 'baseer.dashboard2.channel.map' not in self.env:
+            self.skipTest('Dashboard mappings are required')
+        settings = self.env['baseer.dashboard2.settings'].sudo().search([
+            ('company_id', '=', self.company.id),
+        ], limit=1) or self.env['baseer.dashboard2.settings'].sudo().create({'company_id': self.company.id})
+        wallet = self.env['account.account'].with_company(self.company).create({
+            'code': '958899', 'name': 'محفظة كيتا', 'account_type': 'asset_cash',
+            'company_ids': [Command.set(self.company.ids)],
+        })
+        apps, _ = self.dashboard._discover_delivery_apps(self.company)
+        before = self.dashboard._delivery_app_dashboard2_flags(self.company, apps)
+        self.env['baseer.dashboard2.channel.map'].sudo().create({
+            'company_id': self.company.id, 'settings_id': settings.id, 'kind': 'app',
+            'source': 'account', 'account_id': wallet.id,
+            'channel_id': self.env.ref('baseer_dashboard2.channel_keeta').id,
+        })
+        for lang in ('en_US', 'ar_001'):
+            dashboard = self.dashboard.with_context(lang=lang)
+            apps, flags = dashboard._discover_delivery_apps(self.company)
+            after = dashboard._delivery_app_dashboard2_flags(self.company, apps)
+            self.assertEqual(sum(f['code'] == 'dashboard2_account_mismatch' for f in before),
+                             sum(f['code'] == 'dashboard2_account_mismatch' for f in after))
+            self.assertFalse(any(re.search(r'[A-Za-z]{3,}', flag['message']) for flag in flags))

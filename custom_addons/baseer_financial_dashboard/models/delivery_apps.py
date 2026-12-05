@@ -1,6 +1,10 @@
 """Delivery-app sales, bank receipts, fees and outstanding on the financial dashboard."""
+import logging
 from collections import defaultdict
+from datetime import datetime, time, timedelta
 from decimal import Decimal
+
+import pytz
 
 from odoo import _, api, models
 from odoo.exceptions import AccessError, ValidationError
@@ -32,6 +36,9 @@ DELIVERY_DRILL_KINDS = frozenset((
     'delivery_app_sales', 'delivery_app_received', 'delivery_app_fees',
     'delivery_apps_sales', 'delivery_apps_received', 'delivery_apps_fees',
 ))
+_logger = logging.getLogger(__name__)
+_RIYADH = pytz.timezone('Asia/Riyadh')
+
 _APP_KEY_RE = __import__('re').compile(r'[a-z][a-z0-9_]{0,30}')
 
 
@@ -88,10 +95,11 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
                     company, journal_ids, period, apps, contribution['fees'],
                 )
                 if unallocated_fees:
+                    _logger.info('Unallocated delivery app commission: %s', unallocated_fees)
                     flags.append({
                         'severity': 'warning',
                         'code': 'unallocated_fees',
-                        'message': _('App commission entries of %s could not be assigned to one app.',
+                        'message': _('تعذر إسناد قيود عمولات التطبيقات بمبلغ %s إلى تطبيق محدد.',
                                      self._format_money(unallocated_fees, currency)),
                     })
 
@@ -165,7 +173,7 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
             (key, name_ar, name_en, keywords, ()) for key, name_ar, name_en, keywords in OTHER_APPS
         ]
         Account = self.env['account.account'].with_company(company).with_context(active_test=False)
-        methods = self.env['pos.payment.method']
+        methods = self.env['account.account'].browse()  # empty recordset when POS is not installed
         if 'pos.payment.method' in self.env:
             # Dashboard readers may lack POS ACLs; discovery is company-scoped after report access.
             methods = self.env['pos.payment.method'].sudo().with_context(active_test=False).search([
@@ -175,7 +183,7 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
             flags.append({
                 'severity': 'info',
                 'code': 'no_pos',
-                'message': _('POS payment methods are not installed, so app sales were matched from receivable accounts only.'),
+                'message': _('طرق دفع نقاط البيع غير مثبتة، لذلك طابقت المبيعات حسابات الذمم فقط.'),
             })
 
         commission_accounts = Account.search([
@@ -204,7 +212,7 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
             flags.append({
                 'severity': 'warning',
                 'code': 'missing_fee_account',
-                'message': _('No app commission account was found (documented code %s, or an expense named commission).', COMMISSION_CODE),
+                'message': _('لم يُعثر على حساب عمولات التطبيقات بالرمز %s أو باسم يدل على العمولة.', COMMISSION_CODE),
             })
 
         liquidity_defaults = self.env['account.journal'].sudo().search([
@@ -217,18 +225,18 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
             normalized = tuple(_norm(keyword) for keyword in keywords)
             matched_methods = methods.filtered(
                 lambda method, kws=normalized: _matches(method.name, kws) and method.id not in used_method_ids
-            )
+            ) if methods else methods
             receivables = Account.browse()
             for method in matched_methods:
                 account = method.outstanding_account_id or method.receivable_account_id
                 if account and company in account.company_ids:
                     receivables |= account
                 elif not account:
+                    _logger.info('Payment method %s matched %s but has no receivable account', method.display_name, key)
                     flags.append({
                         'severity': 'warning',
                         'code': 'method_without_receivable',
-                        'message': _('Payment method “%s” looks like %s but has no outstanding or receivable account.',
-                                     method.display_name, name_ar),
+                        'message': _('طريقة دفع مرتبطة بتطبيق %s ليس لها حساب مستحقات أو ذمم.', name_ar),
                     })
             for code in codes:
                 coded = Account.search([
@@ -240,7 +248,7 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
                     flags.append({
                         'severity': 'info',
                         'code': 'missing_documented_code',
-                        'message': _('Documented receivable code %s for %s is not on this company.',
+                        'message': _('رمز حساب الذمم الموثق %s لتطبيق %s غير موجود في هذه الشركة.',
                                      code, name_ar),
                     })
             named_receivables = Account.search(Domain.AND([
@@ -279,12 +287,14 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
                     flags.append({
                         'severity': 'warning',
                         'code': 'app_without_receivable',
-                        'message': _('No receivable account could be mapped for %s.', name_ar),
+                        'message': _('تعذر ربط حساب ذمم بتطبيق %s.', name_ar),
                     })
 
         # dashboard2 maps, when installed, are an explicit confirmation — never a guess.
         # If they disagree with the discovery above, flag the difference.
         flags.extend(self._delivery_app_dashboard2_flags(company, apps))
+        for flag in flags:
+            _logger.info('Delivery app discovery flag: %s', flag['code'])
         return apps, flags
 
     def _delivery_app_dashboard2_flags(self, company, apps):
@@ -297,32 +307,37 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
             return []
         discovered = {app['key']: app for app in apps}
         flags = []
+        liquidity_defaults = self.env['account.journal'].sudo().search([
+            ('company_id', '=', company.id), ('type', 'in', ('bank', 'cash')),
+        ]).mapped('default_account_id')
         for mapping in maps:
             key = mapping.channel_id.key
             if key == 'other_app':
+                _logger.info('Dashboard 2 other app map was not auto-classified: %s', mapping.display_name)
                 flags.append({
                     'severity': 'info',
                     'code': 'other_app_map',
-                    'message': _('A dashboard map exists for an “other app” source (%s) and was not auto-classified.',
-                                 mapping.display_name),
+                    'message': _('يوجد ربط لمصدر تطبيق آخر لم يُصنف تلقائياً.'),
                 })
                 continue
             app = discovered.get(key)
             if mapping.source == 'pos_method' and mapping.pos_payment_method_id:
                 if not app or mapping.pos_payment_method_id not in app['methods']:
+                    _logger.info('Dashboard 2 method map mismatch: %s to %s', mapping.pos_payment_method_id.display_name, key)
                     flags.append({
                         'severity': 'warning',
                         'code': 'dashboard2_method_mismatch',
-                        'message': _('Dashboard 2 maps payment method “%s” to %s, which this report did not attach from the method name or receivable.',
-                                     mapping.pos_payment_method_id.display_name, mapping.channel_id.name),
+                        'message': _('يوجد اختلاف في ربط طريقة دفع بأحد التطبيقات.'),
                     })
             if mapping.source == 'account' and mapping.account_id:
+                if mapping.account_id.account_type == 'asset_cash' or mapping.account_id in liquidity_defaults:
+                    continue
                 if not app or mapping.account_id not in app['receivables']:
+                    _logger.info('Dashboard 2 account map mismatch: %s to %s', mapping.account_id.display_name, key)
                     flags.append({
                         'severity': 'warning',
                         'code': 'dashboard2_account_mismatch',
-                        'message': _('Dashboard 2 maps account %s to %s, which this report did not attach from a documented code or name.',
-                                     mapping.account_id.display_name, mapping.channel_id.name),
+                        'message': _('يوجد اختلاف في ربط حساب بأحد التطبيقات.'),
                     })
         return flags
 
@@ -391,12 +406,20 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
             for account in app['receivables']:
                 if account.account_type != 'asset_cash':
                     receivable_to_app[account.id] = app['key']
-        if not receivable_to_app:
-            return {}
-        amounts = self._inclusive_typed_amounts(
-            company, journal_ids, period, INCOME_TYPES,
-            move_account_ids=receivable_to_app.keys(),
-        )
+        cutover = False
+        if 'baseer.dashboard2.settings' in self.env:
+            settings = self.env['baseer.dashboard2.settings'].sudo().search([
+                ('company_id', '=', company.id),
+            ], limit=1)
+            cutover = settings.pos_cutover_date
+        amounts = {}
+        if receivable_to_app:
+            amounts = self._inclusive_typed_amounts(
+                company, journal_ids, period, INCOME_TYPES,
+                move_account_ids=receivable_to_app.keys(),
+            )
+            if cutover:
+                amounts = {line: amount for line, amount in amounts.items() if line.date < cutover}
         totals = defaultdict(lambda: Decimal('0'))
         currency = company.currency_id
         pnl_types = set(INCOME_TYPES) | set(FEE_TYPES)
@@ -424,33 +447,49 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
                         totals[key] += part
                         contrib[key].append((line, part))
 
-        domain = [
-            ('company_id', '=', company.id),
-            ('parent_state', '=', 'posted'),
-            ('date', '>=', period['_start']),
-            ('date', '<=', period['_end']),
-            ('account_id', 'in', list(receivable_to_app)),
-            ('display_type', 'not in', ('line_section', 'line_note')),
-        ]
-        if journal_ids:
-            domain.append(('journal_id', 'in', list(journal_ids)))
-        lines = self.env['account.move.line'].with_context(active_test=False).search(domain)
-        self._verify_links(lines)
-        eligible_moves = set()
-        for move in self._moves_for_lines(lines):
-            if (not any(line.account_id.account_type in pnl_types for line in move.line_ids)
-                    and any(line.account_id.account_type == 'asset_receivable' and line.credit > 0
-                            and line.account_id.id not in receivable_to_app
-                            for line in move.line_ids)):
-                eligible_moves.add(move.id)
-        for line in lines:
-            if line.move_id.id in eligible_moves:
-                amount = self._decimal(line.debit) - self._decimal(line.credit)
-                if amount:
-                    key = receivable_to_app[line.account_id.id]
-                    totals[key] += amount
-                    contrib[key].append((line, amount))
+        if cutover and 'pos.payment' in self.env:
+            method_apps = defaultdict(set)
+            for app in apps:
+                for method in app['methods']:
+                    method_apps[method.id].add(app['key'])
+            if 'baseer.dashboard2.channel.map' in self.env:
+                maps = self.env['baseer.dashboard2.channel.map'].sudo().search([
+                    ('company_id', '=', company.id), ('kind', '=', 'app'),
+                    ('active', '=', True), ('source', '=', 'pos_method'),
+                    ('channel_id.key', 'in', [app['key'] for app in apps]),
+                ])
+                for mapping in maps:
+                    if mapping.pos_payment_method_id:
+                        method_apps[mapping.pos_payment_method_id.id].add(mapping.channel_id.key)
+            if method_apps:
+                start = datetime.combine(period['_start'] - timedelta(days=7), time.min)
+                end = datetime.combine(period['_end'] + timedelta(days=7), time.max)
+                payments = self.env['pos.payment'].sudo().search([
+                    ('company_id', '=', company.id),
+                    ('payment_method_id', 'in', list(method_apps)),
+                    ('payment_date', '>=', start), ('payment_date', '<=', end),
+                    ('pos_order_id.state', 'in', ('paid', 'done', 'invoiced')),
+                ])
+                for payment in payments:
+                    order = payment.pos_order_id
+                    invoice = order.account_move if order.account_move.state == 'posted' else False
+                    if journal_ids and (not invoice or invoice.journal_id.id not in journal_ids):
+                        continue
+                    day = self._delivery_pos_date(order)
+                    if day and cutover <= day and period['_start'] <= day <= period['_end']:
+                        amount = self._decimal(payment.amount)
+                        for key in method_apps[payment.payment_method_id.id]:
+                            totals[key] += amount
+                            contrib[key].append((payment, amount))
         return totals
+
+    def _delivery_pos_date(self, order):
+        invoice = order.account_move
+        if invoice and invoice.state == 'posted':
+            return invoice.date
+        if order.date_order:
+            return pytz.UTC.localize(order.date_order).astimezone(_RIYADH).date()
+        return False
 
     def _liquidity_account_ids(self, company):
         accounts = self.env['account.account'].with_company(company).with_context(active_test=False).search([
@@ -654,25 +693,36 @@ class ProfitLossDeliveryAppsDrill(models.AbstractModel):
             {'key': 'amount', 'label': metric_label, 'type': 'money'},
         ]
         rows = []
-        by_move = defaultdict(lambda: Decimal('0'))
-        move_by_id = {}
-        for line, amount in lines:
-            move_by_id[line.move_id.id] = line.move_id
-            by_move[line.move_id.id] += amount
-        # Prefer the already VAT-inclusive analysis total via formatted value;
-        # row amounts use line math plus any tax already baked into contrib.
+        by_row = defaultdict(lambda: Decimal('0'))
+        row_details = {}
+        for item, amount in lines:
+            if item._name == 'pos.payment':
+                order = item.pos_order_id
+                move = order.account_move if order.account_move.state == 'posted' else False
+                key = move.id if move else 'pos_%s' % order.id
+                day = dashboard._delivery_pos_date(order)
+                label = move.name if move else (order.pos_reference or order.name)
+            else:
+                move = item.move_id
+                key = move.id
+                day = move.date
+                label = move.name
+            by_row[key] += amount
+            row_details[key] = (day, label, move.id if move else False)
         fmt = lambda amount: self._format_money(amount, currency)
-        for move_id, amount in sorted(by_move.items(), key=lambda item: (move_by_id[item[0]].date, item[0])):
-            move = move_by_id[move_id]
-            rows.append({
-                'key': move_id,
+        for key in sorted(by_row, key=lambda k: (row_details[k][0] or period['_start'], isinstance(k, str), k)):
+            day, label, move_id = row_details[key]
+            row = {
+                'key': key,
                 'cells': {
-                    'date': move.date.isoformat() if move.date else '',
-                    'label': move.name or '',
-                    'amount': fmt(amount),
+                    'date': day.isoformat() if day else '',
+                    'label': label or '',
+                    'amount': fmt(by_row[key]),
                 },
-                'source': {'kind': 'channel_source', 'parent': dict(selector), 'move_id': move_id},
-            })
+            }
+            if move_id:
+                row['source'] = {'kind': 'channel_source', 'parent': dict(selector), 'move_id': move_id}
+            rows.append(row)
         basis_text = (
             ('تاريخ الدفع الفعلي' if scope_info['basis'] == 'payment' else 'الأساس المحاسبي')
             if ar else

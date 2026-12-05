@@ -7,7 +7,7 @@
         <field name="arch" type="xml">
             <xpath expr="//list/field[@name='state']" position="attributes"><attribute name="column_invisible">1</attribute></xpath>
             <xpath expr="//list/field[@name='name']" position="after">
-                <field name="baseer_payment_state" widget="badge" decoration-success="baseer_payment_state == 'paid'" decoration-warning="baseer_payment_state == 'partial'" decoration-info="baseer_payment_state == 'awaiting'"/>
+                <field name="baseer_payment_state" widget="badge" decoration-success="baseer_payment_state in ('paid','settled')" decoration-warning="baseer_payment_state == 'partial'" decoration-info="baseer_payment_state == 'awaiting'"/>
             </xpath>
             <xpath expr="//list/field[@name='baseer_residual']" position="before"><field name="baseer_paid" sum="Total paid"/><field name="baseer_pending" optional="show"/><field name="baseer_settled" optional="hide"/></xpath>
         </field>
@@ -32,7 +32,7 @@
                 </div>
             </xpath>
             <xpath expr="//field[@name='slip_ids']/list/field[@name='employee_id']" position="after">
-                <field name="baseer_payment_state" widget="badge" readonly="1" optional="show"/>
+                <field name="baseer_payment_state" widget="badge" readonly="1" optional="show" decoration-success="baseer_payment_state in ('paid','settled')" decoration-warning="baseer_payment_state == 'partial'" decoration-info="baseer_payment_state == 'awaiting'"/>
             </xpath>
             <xpath expr="//field[@name='slip_ids']/list/field[@name='baseer_residual']" position="attributes"><attribute name="optional">show</attribute></xpath>
             <xpath expr="//field[@name='slip_ids']/list/field[@name='baseer_residual']" position="before"><field name="baseer_paid" readonly="1" optional="show"/><field name="baseer_pending" readonly="1" optional="show"/><field name="baseer_settled" readonly="1" optional="hide"/></xpath>
@@ -80,7 +80,7 @@
                             <field name="currency_id" column_invisible="1"/>
                             <field name="date_from" widget="baseer_latin_date"/><field name="date_to" widget="baseer_latin_date" optional="hide"/>
                             <field name="payslip_run_id" options="{'no_open':True}"/>
-                            <field name="baseer_payment_state" widget="badge" decoration-success="baseer_payment_state == 'paid'"/>
+                            <field name="baseer_payment_state" widget="badge" decoration-success="baseer_payment_state in ('paid','settled')"/>
                             <field name="baseer_gross" sum="Total salaries"/>
                             <field name="baseer_deduction" sum="Other deductions"/>
                             <field name="baseer_loan_amount" sum="Loan deductions"/>
@@ -93,7 +93,7 @@
                         </list>
                         <kanban class="o_kanban_mobile" create="0" edit="0" delete="0">
                             <templates><t t-name="card">
-                                <div class="d-flex justify-content-between mb-2"><strong><field name="date_from" widget="baseer_latin_date"/></strong><field name="baseer_payment_state" widget="badge"/></div>
+                                <div class="d-flex justify-content-between mb-2"><strong><field name="date_from" widget="baseer_latin_date"/></strong><field name="baseer_payment_state" widget="badge" decoration-success="baseer_payment_state in ('paid','settled')" decoration-warning="baseer_payment_state == 'partial'" decoration-info="baseer_payment_state == 'awaiting'"/></div>
                                 <div class="mb-2"><field name="payslip_run_id"/></div>
                                 <div class="d-flex justify-content-between"><span t-translation="on">Net salary</span><field name="baseer_net"/></div>
                                 <div class="d-flex justify-content-between"><span t-translation="on">Paid</span><field name="baseer_paid"/></div>

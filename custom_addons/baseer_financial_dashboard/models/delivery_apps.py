@@ -207,6 +207,9 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
                 'message': _('No app commission account was found (documented code %s, or an expense named commission).', COMMISSION_CODE),
             })
 
+        liquidity_defaults = self.env['account.journal'].sudo().search([
+            ('company_id', '=', company.id), ('type', 'in', ('bank', 'cash')),
+        ]).mapped('default_account_id')
         used_method_ids = set()
         used_account_ids = set()
         apps = []
@@ -242,7 +245,7 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
                     })
             named_receivables = Account.search(Domain.AND([
                 Domain('company_ids', 'in', company.id),
-                Domain('account_type', 'in', ('asset_receivable', 'asset_current', 'asset_cash')),
+                Domain('account_type', 'in', ('asset_receivable', 'asset_current')),
                 Domain.OR([Domain('name', 'ilike', word) for word in keywords]
                           + [Domain('name', 'ilike', name_ar), Domain('name', 'ilike', name_en)]),
             ]))
@@ -251,7 +254,10 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
                 lambda account, kws=normalized: _matches(f'{account.code or ""} {account.name or ""}', kws)
             )
             receivables |= named_receivables
-            receivables = receivables.filtered(lambda account: account.id not in used_account_ids)
+            receivables = receivables.filtered(
+                lambda account: account.account_type != 'asset_cash'
+                and account not in liquidity_defaults and account.id not in used_account_ids
+            )
             app_fees = (commission_accounts | named_fee_accounts.filtered(
                 lambda account, kws=normalized: _matches(f'{account.code or ""} {account.name or ""}', kws)
             ))
@@ -391,8 +397,6 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
             company, journal_ids, period, INCOME_TYPES,
             move_account_ids=receivable_to_app.keys(),
         )
-        if not amounts:
-            return {}
         totals = defaultdict(lambda: Decimal('0'))
         currency = company.currency_id
         pnl_types = set(INCOME_TYPES) | set(FEE_TYPES)
@@ -419,6 +423,33 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
                     if part:
                         totals[key] += part
                         contrib[key].append((line, part))
+
+        domain = [
+            ('company_id', '=', company.id),
+            ('parent_state', '=', 'posted'),
+            ('date', '>=', period['_start']),
+            ('date', '<=', period['_end']),
+            ('account_id', 'in', list(receivable_to_app)),
+            ('display_type', 'not in', ('line_section', 'line_note')),
+        ]
+        if journal_ids:
+            domain.append(('journal_id', 'in', list(journal_ids)))
+        lines = self.env['account.move.line'].with_context(active_test=False).search(domain)
+        self._verify_links(lines)
+        eligible_moves = set()
+        for move in self._moves_for_lines(lines):
+            if (not any(line.account_id.account_type in pnl_types for line in move.line_ids)
+                    and any(line.account_id.account_type == 'asset_receivable' and line.credit > 0
+                            and line.account_id.id not in receivable_to_app
+                            for line in move.line_ids)):
+                eligible_moves.add(move.id)
+        for line in lines:
+            if line.move_id.id in eligible_moves:
+                amount = self._decimal(line.debit) - self._decimal(line.credit)
+                if amount:
+                    key = receivable_to_app[line.account_id.id]
+                    totals[key] += amount
+                    contrib[key].append((line, amount))
         return totals
 
     def _liquidity_account_ids(self, company):

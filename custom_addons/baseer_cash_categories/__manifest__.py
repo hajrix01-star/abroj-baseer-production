@@ -1,10 +1,10 @@
 {
     "name": "Baseer Cash Movement by Category",
     "summary": "Monthly cash receipts, categorized payments and VAT view",
-    "version": "19.0.1.3.4",
+    "version": "19.0.1.3.5",
     "author": "Baseer",
     "license": "LGPL-3",
-    "depends": ["baseer_report_layout", "baseer_arabic_ui", "eh_account_base", "eh_account_dynamic_reports"],
+    "depends": ["baseer_cash_engine", "baseer_report_layout", "baseer_arabic_ui", "eh_account_base", "eh_account_dynamic_reports"],
     "data": ["data/report.xml", "report/report_note.xml"],
     "assets": {
         "web.assets_backend": [

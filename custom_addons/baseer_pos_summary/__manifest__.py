@@ -1,11 +1,11 @@
 {
     'name': 'Baseer POS Sales Summaries',
     'author': 'Baseer',
-    'version': '19.0.1.7.0',
+    'version': '19.0.1.7.1',
     'summary': 'External sales summaries with native POS accounting and manual WhatsApp sharing',
     'category': 'Sales/Point of Sale',
     'license': 'LGPL-3',
-    'depends': ['point_of_sale', 'baseer_cash_categories', 'baseer_company_setup'],
+    'depends': ['point_of_sale', 'baseer_cash_engine', 'baseer_company_setup'],
     'external_dependencies': {'python': ['xlsxwriter']},
     'data': [
         'security/security.xml',

@@ -410,11 +410,6 @@ msgid "Baseer Summary"
 msgstr "ملخص بصير"
 
 #. module: baseer_pos_summary
-#: model:ir.model,name:baseer_pos_summary.model_eh_account_dynamic_report_handler_baseer_cash_categories
-msgid "Baseer cash movement by category"
-msgstr "الحركة النقدية حسب الفئة — بصير"
-
-#. module: baseer_pos_summary
 #. odoo-python
 #: code:addons/baseer_pos_summary/models/day_entry.py:0
 msgid ""
@@ -1056,7 +1051,6 @@ msgstr ""
 #: model:ir.model.fields,field_description:baseer_pos_summary.field_baseer_pos_summary__display_name
 #: model:ir.model.fields,field_description:baseer_pos_summary.field_baseer_pos_summary_allocation__display_name
 #: model:ir.model.fields,field_description:baseer_pos_summary.field_baseer_pos_summary_correction__display_name
-#: model:ir.model.fields,field_description:baseer_pos_summary.field_eh_account_dynamic_report_handler_baseer_cash_categories__display_name
 #: model:ir.model.fields,field_description:baseer_pos_summary.field_pos_config__display_name
 #: model:ir.model.fields,field_description:baseer_pos_summary.field_pos_order__display_name
 #: model:ir.model.fields,field_description:baseer_pos_summary.field_pos_order_line__display_name
@@ -1418,7 +1412,6 @@ msgstr "إجازة"
 #: model:ir.model.fields,field_description:baseer_pos_summary.field_baseer_pos_summary__id
 #: model:ir.model.fields,field_description:baseer_pos_summary.field_baseer_pos_summary_allocation__id
 #: model:ir.model.fields,field_description:baseer_pos_summary.field_baseer_pos_summary_correction__id
-#: model:ir.model.fields,field_description:baseer_pos_summary.field_eh_account_dynamic_report_handler_baseer_cash_categories__id
 #: model:ir.model.fields,field_description:baseer_pos_summary.field_pos_config__id
 #: model:ir.model.fields,field_description:baseer_pos_summary.field_pos_order__id
 #: model:ir.model.fields,field_description:baseer_pos_summary.field_pos_order_line__id

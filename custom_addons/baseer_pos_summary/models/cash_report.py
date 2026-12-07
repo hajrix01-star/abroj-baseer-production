@@ -9,13 +9,13 @@ from decimal import Decimal, localcontext, ROUND_HALF_UP
 
 from odoo import _, models
 from odoo.exceptions import AccessError
-from odoo.addons.baseer_cash_categories.models.cash_categories import (
+from odoo.addons.baseer_cash_engine.models.cash_engine import (
     CENT, ZERO, allocate, money,
 )
 
 
 class PosSummaryCashReport(models.AbstractModel):
-    _inherit = 'eh.account.dynamic.report.handler.baseer_cash_categories'
+    _inherit = 'baseer.cash.movement.engine'
 
     @staticmethod
     def _baseer_native_pos_rounded_net(gross, tax, line_net, line_gross, rounding):

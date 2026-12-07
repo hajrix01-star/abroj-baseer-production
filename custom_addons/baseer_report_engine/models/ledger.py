@@ -6,7 +6,7 @@ from odoo.exceptions import AccessError, ValidationError
 from odoo.tools.misc import format_date, format_amount
 from odoo.tools import SQL
 
-from .engine import _analytic_share, _zeros
+from .engine import _analytic_share, _analytic_share_sql, _zeros
 
 
 def _item_labels(move_name, line_name):
@@ -238,13 +238,7 @@ class BaseerLedgerEngine(models.AbstractModel):
         result_rows = self.env.execute_query(SQL('SELECT id, account_id, company_id, total FROM (%s) AS ranked WHERE rn > %s AND rn <= %s ORDER BY rn', ranked, offset, upper))
         previous_balances = {}
         if offset:
-            share = SQL('1')
-            if options['analytic_account_ids']:
-                share = SQL("""COALESCE((SELECT LEAST(100, GREATEST(0, SUM(value::numeric))) / 100
-                    FROM jsonb_each_text(account_move_line.analytic_distribution)
-                    WHERE CASE WHEN key ~ '^\\s*[+-]?[0-9]+\\s*$' THEN key::numeric = ANY(%s) ELSE FALSE END
-                      AND value ~ '^\\s*[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)([eE][+-]?[0-9]+)?\\s*$'), 0)""",
-                    options['analytic_account_ids'])
+            share = _analytic_share_sql(SQL('account_move_line.analytic_distribution'), options['analytic_account_ids'])
             previous = query.select(SQL('account_move_line.account_id'), SQL('account_move_line.company_id'),
                 SQL('account_move_line.balance * (%s) AS weighted_balance', share),
                 SQL('ROW_NUMBER() OVER (PARTITION BY account_move_line.account_id, account_move_line.company_id ORDER BY account_move_line.date, account_move_line.move_name, account_move_line.id) AS rn'))

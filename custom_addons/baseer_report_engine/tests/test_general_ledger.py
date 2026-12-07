@@ -123,6 +123,8 @@ class TestGeneralLedger(EngineCase):
         engine = self.env['baseer.report.engine'].with_company(first).with_context(allowed_company_ids=[first.id, second.id], baseer_gl_page_size=2)
         plan = self.env['account.analytic.plan'].create({'name': 'Ledger plan'})
         analytic = self.env['account.analytic.account'].create({'name': 'Ledger analytic', 'plan_id': plan.id, 'company_id': first.id})
+        second_plan = self.env['account.analytic.plan'].create({'name': 'Ledger channel'})
+        channel = self.env['account.analytic.account'].create({'name': 'Ledger channel', 'plan_id': second_plan.id, 'company_id': first.id})
         for company, code in [(first, 'GLA'), (second, 'GLB')]:
             journal = self._journal(company, code)
             cash = self._account(company, '1000', 'asset_cash')
@@ -130,7 +132,8 @@ class TestGeneralLedger(EngineCase):
             if company == first:
                 first_cash = cash
                 for day in range(1, 5):
-                    self._entry(company, journal, '2041-04-%02d' % day, cash, income, 10, analytic={str(analytic.id): 50})
+                    self._entry(company, journal, '2041-04-%02d' % day, cash, income, 10,
+                                analytic={f'{analytic.id},{channel.id}': 50})
             else:
                 self._entry(company, journal, '2041-04-01', cash, income, 10)
         options = self._options(date_from='2041-04-01', date_to='2041-04-30')

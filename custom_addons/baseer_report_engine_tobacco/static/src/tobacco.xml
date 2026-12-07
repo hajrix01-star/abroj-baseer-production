@@ -3,9 +3,7 @@
 <t t-name="baseer_report_engine_tobacco.Report" t-inherit="baseer_report_engine.Report" t-inherit-mode="extension">
     <xpath expr="//Dropdown[@menuClass=&quot;'o_bre_dropdown o_bre_date_menu'&quot;]" position="attributes"><attribute name="t-if">!isTobacco</attribute></xpath>
     <xpath expr="//Dropdown[@menuClass=&quot;'o_bre_dropdown o_bre_date_menu'&quot;]" position="before"><input t-if="isTobacco" type="month" class="form-control o_bre_tobacco_month" t-att-aria-label="tobaccoLabels.month" t-att-value="(state.options.date_from || '').slice(0, 7)" t-on-change="tobaccoChooseMonth"/></xpath>
-    <xpath expr="//Dropdown[@t-if='!isLedger &amp;&amp; !isCashFlow']" position="attributes"><attribute name="t-if">!isLedger &amp;&amp; !isCashFlow &amp;&amp; !isTobacco</attribute></xpath>
     <xpath expr="//Dropdown[@t-if='!isPartnerLedger'][1]" position="attributes"><attribute name="t-if">!isPartnerLedger &amp;&amp; !isTobacco</attribute></xpath>
-    <xpath expr="//Dropdown[@t-if='state.analyticEnabled &amp;&amp; !isPartnerLedger &amp;&amp; !isCashFlow']" position="attributes"><attribute name="t-if">state.analyticEnabled &amp;&amp; !isPartnerLedger &amp;&amp; !isCashFlow &amp;&amp; !isTobacco</attribute></xpath>
     <xpath expr="//label[input[@disabled='disabled']]" position="before"><label t-if="isTobacco"><input type="checkbox" t-att-checked="state.options.show_products" t-on-change="(event) => state.options.show_products = event.target.checked"/> <t t-esc="tobaccoLabels.show"/></label></xpath>
     <xpath expr="//t[@t-if='isLedger || isCashFlow']" position="attributes"><attribute name="t-if">isLedger || isCashFlow || isTobacco</attribute></xpath>
     <xpath expr="//table[@t-if='isAged']" position="before">

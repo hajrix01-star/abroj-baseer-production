@@ -1134,3 +1134,7 @@ Custom daily purchase report for direct and batch-generated posted vendor bills;
 # INDEPENDENT-REPRESENTATIVE-CUSTODY-20261122 — local candidate
 
 ARCHITECTURAL delta from `official/main` `c8fa9bef7`: independent representative funding and receipt confirmation; server-computed monthly opening, funding, purchases, returns, closing and computed carryover history; a bounded daily activity view. Native journal entries and company/representative balances remain authoritative. Isolated focused tests, concurrency proof and a single synthetic historical-funding upgrade comparison are recorded in [build contract](../../build-governance/INDEPENDENT-REPRESENTATIVE-CUSTODY-20261122.md). Local candidate only: production data upgrade, the complete Arabic/mobile entry journey, CI and deployment are not verified.
+
+## ACCOUNTING-REPORT-RUNTIME-20261207
+
+تغيير مضبوط انطلاقًا من `0b46daf4ad` لإصلاح لوحة المحاسبة ومحرك التقارير الجديد. تظهر مجموعة «النسخة الجديدة» تحت «التقارير»، وتستعمل اللوحة شجرة قوائم أودو الفعلية للتحقق من اختصاراتها. محرك التقارير يحتسب نسبة التوزيع التحليلي المركب مرة واحدة في الملخص والتفاصيل. إضافتا الضريبة والتبغ تستخدمان شروط فلاتر قابلة للدمج. سجل التبغ يوضح اشتراط صلاحيات قراءة نقاط البيع ويطبّق صلاحيات أودو وعزل الشركات. لا ترحيل للقيود أو تعديل لقواعد تصنيف التدفق النقدي. اختبارات المرشح تغطي الأدوار، عزل الشركات، النسب، ترقيم صفحات الأستاذ، وتفاصيل أعمار الديون. النشر وتغيير تبعيات Heritage خارج هذا المرشح.

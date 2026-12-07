@@ -1,6 +1,9 @@
+from odoo import Command
 from odoo.addons.baseer_report_engine.tests.common import EngineCase
 from odoo.addons.point_of_sale.tests.common import CommonPosTest
+from odoo.exceptions import AccessError
 from odoo.tests import tagged
+from odoo.tests.common import new_test_user
 
 
 class TobaccoReportCase(EngineCase):
@@ -89,6 +92,41 @@ class TobaccoReportCase(EngineCase):
         sections = engine.with_context(allowed_company_ids=[company.id, second.id]).get_report(
             'tobacco_service_fee', self._options())['tobacco_sections']
         self.assertEqual({section['company_id'] for section in sections}, {company.id, second.id})
+
+    def test_configured_register_checks_native_pos_access(self):
+        company = self.company
+        accountant = new_test_user(
+            self.env, login='tobacco_accountant', groups='account.group_account_user',
+            company_id=company.id, company_ids=[Command.set(company.ids)],
+        )
+        engine = self._engine(company).with_user(accountant)
+        options = self._options()
+        code = 'tobacco_service_fee'
+        self.assertFalse(engine.env['pos.order'].has_access('read'))
+        self.assertEqual(engine.get_report(code, options)['tobacco_sections'], [])
+
+        fee = self._account(company, '201021', 'liability_current')
+        pdf = self.env['ir.actions.report'].with_env(engine.env)
+        definition = engine._definition(code)
+        calls = (
+            (engine.get_report, (code, options)),
+            (engine.get_tobacco_day, (options, company.id, fee.id, '2041-02-01')),
+            (engine.get_tobacco_source_action, (options, 'pos.order', 1)),
+            (engine.get_tobacco_ledger_action, (options, fee.id, company.id)),
+            (engine.export_xlsx, (code, options)),
+            (pdf._render_qweb_html, ('baseer_report_engine.report_pdf', definition.ids,
+                                     {'report_code': code, 'options': options})),
+        )
+        for call, args in calls:
+            with self.subTest(method=call.__name__), self.assertRaisesRegex(
+                AccessError, 'This report requires access to point-of-sale records',
+            ):
+                call(*args)
+
+        accountant.group_ids = [Command.link(self.env.ref('point_of_sale.group_pos_user').id)]
+        sections = engine.get_report(code, options)['tobacco_sections']
+        self.assertEqual([(section['company_id'], section['account_id']) for section in sections],
+                         [(company.id, fee.id)])
 
 
 class TobaccoPosCase(EngineCase):

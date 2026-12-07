@@ -2,12 +2,58 @@ import json
 import re
 from pathlib import Path
 
+from odoo import Command
+from odoo.exceptions import AccessError
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase, new_test_user
 
 
 @tagged('post_install', '-at_install')
 class TestDashboard(TransactionCase):
+    def test_report_shortcuts_follow_native_menu_access(self):
+        manager = new_test_user(self.env, login='dashboard_manager_links', groups='account.group_account_manager')
+        reader = new_test_user(self.env, login='dashboard_reader_links', groups='account.group_account_readonly')
+        billing = new_test_user(self.env, login='dashboard_billing_links', groups='account.group_account_invoice')
+        dashboard = self.env['baseer.accounting.dashboard']
+        action_xmlid = 'baseer_report_engine.action_profit_and_loss'
+        menu = self.env.ref('baseer_report_engine.menu_profit_and_loss')
+        action = self.env.ref(action_xmlid)
+        core = {
+            'balance_sheet', 'profit_and_loss', 'trial_balance', 'general_ledger',
+            'partner_ledger', 'aged_receivable', 'aged_payable', 'cash_flow',
+        }
+
+        for user in manager | reader:
+            with self.subTest(user=user.login):
+                self.assertFalse(action.with_user(user).has_access('read'))
+                reports = dashboard.with_user(user).get_dashboard({})['reports']
+                self.assertTrue({f'baseer_report_engine.action_{name}' for name in core}
+                                <= {report['xmlid'] for report in reports})
+        with self.assertRaises(AccessError):
+            dashboard.with_user(billing).get_dashboard({})
+
+        menu.group_ids = [Command.set(self.env.ref('account.group_account_manager').ids)]
+        reports = dashboard.with_user(reader).get_dashboard({})['reports']
+        self.assertNotIn(action_xmlid, {report['xmlid'] for report in reports})
+        reports = dashboard.with_user(manager).get_dashboard({})['reports']
+        self.assertIn(action_xmlid, {report['xmlid'] for report in reports})
+
+    def test_report_shortcut_requires_its_expected_action(self):
+        menu = self.env.ref('baseer_report_engine.menu_profit_and_loss')
+        other = self.env.ref('baseer_report_engine.action_trial_balance')
+        menu.action = f'{other._name},{other.id}'
+        reports = self.env['baseer.accounting.dashboard'].get_dashboard({})['reports']
+        action_ids = {report['xmlid'] for report in reports}
+        self.assertNotIn('baseer_report_engine.action_profit_and_loss', action_ids)
+        self.assertIn('baseer_report_engine.action_trial_balance', action_ids)
+
+    def test_report_shortcuts_hide_with_restricted_parent_menu(self):
+        reader = new_test_user(self.env, login='dashboard_reader_restricted_parent', groups='account.group_account_readonly')
+        parent = self.env.ref('baseer_report_engine.menu_new_version')
+        parent.group_ids = [Command.set(self.env.ref('account.group_account_manager').ids)]
+        reports = self.env['baseer.accounting.dashboard'].with_user(reader).get_dashboard({})['reports']
+        self.assertFalse(reports)
+
     def test_create_new_action_requires_view_normalization(self):
         journals = self.env['account.journal'].create([
             {'name': 'New sale', 'code': 'DNSL', 'type': 'sale'},

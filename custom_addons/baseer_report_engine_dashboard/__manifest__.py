@@ -1,6 +1,6 @@
 {
     'name': 'Baseer Accounting Dashboard',
-    'version': '19.0.1.0.0',
+    'version': '19.0.1.0.1',
     'author': 'Baseer',
     'license': 'LGPL-3',
     'depends': ['baseer_report_engine', 'account'],

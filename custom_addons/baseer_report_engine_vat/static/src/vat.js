@@ -4,6 +4,12 @@ import { _t } from "@web/core/l10n/translation";
 import { BaseerReportEngine } from "@baseer_report_engine/report_engine";
 
 patch(BaseerReportEngine.prototype, {
+    get showComparisonFilter() {
+        return super.showComparisonFilter && this.reportCode !== "saudi_vat";
+    },
+    get showAnalyticFilter() {
+        return super.showAnalyticFilter && this.reportCode !== "saudi_vat";
+    },
     plainOptions(direction = 0) {
         return { ...super.plainOptions(direction), ...(this.reportCode === "saudi_vat" ? { tax_grouping: this.state.options.tax_grouping || "grid" } : {}) };
     },

@@ -36,21 +36,29 @@ class AccountingDashboard(models.AbstractModel):
                 'is_empty': not journal.has_entries,
             })
         report_specs = [
-            ('baseer_report_engine.action_balance_sheet', _('Balance Sheet')),
-            ('baseer_report_engine.action_profit_and_loss', _('Profit and Loss')),
-            ('baseer_report_engine.action_trial_balance', _('Trial Balance')),
-            ('baseer_report_engine.action_general_ledger', _('General Ledger')),
-            ('baseer_report_engine.action_partner_ledger', _('Partner Ledger')),
-            ('baseer_report_engine.action_aged_receivable', _('Aged Receivable')),
-            ('baseer_report_engine.action_aged_payable', _('Aged Payable')),
-            ('baseer_report_engine.action_cash_flow', _('Cash Flow Statement')),
-            ('baseer_report_engine_tobacco.action_tobacco', _('Tobacco Service Fee')),
-            ('baseer_report_engine_vat.action_vat', _('Tax Report')),
+            ('baseer_report_engine', 'balance_sheet', _('Balance Sheet')),
+            ('baseer_report_engine', 'profit_and_loss', _('Profit and Loss')),
+            ('baseer_report_engine', 'trial_balance', _('Trial Balance')),
+            ('baseer_report_engine', 'general_ledger', _('General Ledger')),
+            ('baseer_report_engine', 'partner_ledger', _('Partner Ledger')),
+            ('baseer_report_engine', 'aged_receivable', _('Aged Receivable')),
+            ('baseer_report_engine', 'aged_payable', _('Aged Payable')),
+            ('baseer_report_engine', 'cash_flow', _('Cash Flow Statement')),
+            ('baseer_report_engine_tobacco', 'tobacco', _('Tobacco Service Fee')),
+            ('baseer_report_engine_vat', 'vat', _('Tax Report')),
         ]
+        # Odoo loads client actions for menu users without exposing their
+        # configuration records. Apply the same menu eligibility to shortcuts.
+        visible_menus = self.env['ir.ui.menu'].load_menus(False)
         reports = []
-        for xmlid, label in report_specs:
+        for module, key, label in report_specs:
+            menu_record = self.env.ref(f'{module}.menu_{key}', raise_if_not_found=False)
+            menu = visible_menus.get(menu_record.id) if menu_record else None
+            if not menu:
+                continue
+            xmlid = f'{module}.action_{key}'
             action = self.env.ref(xmlid, raise_if_not_found=False)
-            if action and action.has_access('read'):
+            if action and menu['action_model'] == action._name and menu['action_id'] == action.id:
                 reports.append({'xmlid': xmlid, 'label': label})
         return {'journals': cards, 'reports': reports,
                 'is_manager': self.env.user.has_group('account.group_account_manager'),

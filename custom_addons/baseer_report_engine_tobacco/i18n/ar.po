@@ -28,6 +28,12 @@ msgstr "يتطلب هذا السجل أن تكون عملة الشركة الر�
 
 #. module: baseer_report_engine_tobacco
 #. odoo-python
+#: code:addons/baseer_report_engine_tobacco/models/tobacco.py:0
+msgid "This report requires access to point-of-sale records. Ask your administrator to review your permissions."
+msgstr "يتطلب هذا التقرير صلاحية الاطلاع على سجلات نقاط البيع. اطلب من مسؤول النظام مراجعة صلاحياتك."
+
+#. module: baseer_report_engine_tobacco
+#. odoo-python
 #. odoo-javascript
 #: code:addons/baseer_report_engine_tobacco/models/tobacco.py:0
 msgid "Refund"

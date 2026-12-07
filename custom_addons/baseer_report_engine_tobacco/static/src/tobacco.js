@@ -5,6 +5,12 @@ import { BaseerReportEngine } from "@baseer_report_engine/report_engine";
 
 patch(BaseerReportEngine.prototype, {
     get isTobacco() { return this.reportCode === "tobacco_service_fee"; },
+    get showComparisonFilter() {
+        return super.showComparisonFilter && !this.isTobacco;
+    },
+    get showAnalyticFilter() {
+        return super.showAnalyticFilter && !this.isTobacco;
+    },
     get tobaccoLabels() { return { date: _t("Date and Time"), document: _t("Document"), product: _t("Product and Quantity"), type: _t("Type"), debit: _t("Debit"), credit: _t("Credit"), net: _t("Net"), netPeriod: _t("Net for period"), total: _t("Total for period"), show: _t("Show products"), month: _t("Month") }; },
     plainOptions(direction = 0) { return { ...super.plainOptions(direction), ...(this.isTobacco ? {show_products: !!this.state.options.show_products} : {}) }; },
     async loadReport(direction = 0) {

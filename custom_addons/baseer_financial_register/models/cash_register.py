@@ -16,7 +16,7 @@ _PLATFORM_CAPTURE = ContextVar('baseer_register_platform_capture', default=None)
 
 
 class CashReportCapture(models.AbstractModel):
-    _inherit = 'eh.account.dynamic.report.handler.baseer_cash_categories'
+    _inherit = 'baseer.cash.movement.engine'
 
     def _trace(self, line, amount, state, visited=frozenset(), depth=0):
         fragments = super()._trace(line, amount, state, visited, depth)
@@ -92,7 +92,7 @@ class CashFinancialRegister(models.Model):
         company.check_access('read')
         options = {'company_ids': [company.id], 'posted_only': True, 'baseer_include_tax': True,
                    'date': {'mode': 'range', 'date_from': start.isoformat(), 'date_to': end.isoformat()}}
-        handler = self.env['eh.account.dynamic.report.handler.baseer_cash_categories']
+        handler = self.env['baseer.cash.movement.engine']
         handler = handler._authorized_report_handler(options)
         platform = self._register_platform_origins(company, start, end)
         capture = {'baseer_register_capture': True}

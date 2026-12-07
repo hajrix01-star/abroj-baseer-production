@@ -17,7 +17,7 @@ from odoo.tests.common import TransactionCase, tagged
 class TestOperationsPosNativeSourceContract(TransactionCase):
 
     def test_cash_evidence_header_cent_settlement_is_bounded(self):
-        handler = self.env['eh.account.dynamic.report.handler.baseer_cash_categories']
+        handler = self.env['baseer.cash.movement.engine']
         settled = handler._baseer_native_pos_rounded_net
         D = Decimal
         self.assertEqual(settled(D('53'), D('6.91'), D('46.08'), D('53'), D('.01')), D('46.09'))
@@ -207,7 +207,7 @@ class TestOperationsPosNativeSourceContract(TransactionCase):
         self.assertFalse(session.move_id.line_ids.filtered(
             lambda line: line.account_id == original_income,
         ))
-        cash_reader = self.env['eh.account.dynamic.report.handler.baseer_cash_categories']
+        cash_reader = self.env['baseer.cash.movement.engine']
         evidence = cash_reader._baseer_native_pos_evidence(session, {
             'company_id': company.id, 'date_to': fields.Date.context_today(session) + timedelta(days=1),
             'visits': 0, 'budget': None,

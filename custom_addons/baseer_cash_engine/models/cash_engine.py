@@ -407,6 +407,8 @@ class BaseerCashMovementEngine(models.AbstractModel):
         for move in cash.move_id.sorted('id'):
             treasury = cash.filtered(lambda line: line.move_id == move)
             net_cash = sum((money(row.balance) for row in treasury), ZERO)
+            if not net_cash and not any(money(row.balance) for row in treasury):
+                continue  # Entries with only zero-valued liquidity lines have no cash movement.
             counterparts = move.line_ids.filtered(lambda row: row.account_id.account_type != 'asset_cash' and row.balance).sorted('id')
             if not counterparts and not net_cash:
                 continue  # pure same-entry treasury transfer; equal legs cancel

@@ -46,6 +46,25 @@ class BaseerFinancialRegisterCashEngineCase(TransactionCase):
         entry('2041-04-18', cash, bank, 10)
         entry('2041-04-25', bank, income, 200, posted=False)
 
+        def post_lines(day, lines):
+            move = env['account.move'].create({
+                'company_id': company.id, 'journal_id': journal.id, 'date': day,
+                'line_ids': [Command.create(dict(values, account_id=account.id)) for account, values in lines],
+            })
+            move._post(soft=False)
+            return move
+
+        noncash = post_lines('2041-04-14', [
+            (bank, {'debit': 0, 'credit': 0}),
+            (expense, {'debit': 7}),
+            (income, {'credit': 7}),
+        ])
+        self.assertEqual(noncash.line_ids.filtered(lambda line: line.account_id == bank).mapped('balance'), [0])
+        offsetting_cash = post_lines('2041-04-16', [
+            (bank, {'debit': 12}), (cash, {'credit': 12}),
+            (expense, {'debit': 12}), (income, {'credit': 12}),
+        ])
+
         accountant = env['res.users'].with_context(no_reset_password=True).create({
             'name': 'Register cash accountant', 'login': 'register_cash_engine_accountant',
             'company_id': company.id, 'company_ids': [Command.set(company.ids)],
@@ -58,9 +77,10 @@ class BaseerFinancialRegisterCashEngineCase(TransactionCase):
         self.assertEqual(rows, {
             receipt.id: {'receipts': Decimal('40'), 'payments': Decimal('0'), 'net': Decimal('40')},
             payment.id: {'receipts': Decimal('0'), 'payments': Decimal('-15'), 'net': Decimal('-15')},
+            offsetting_cash.id: {'receipts': Decimal('12'), 'payments': Decimal('-12'), 'net': Decimal('0')},
         })
         expected_totals = {
-            'opening_cash_balance': '100.00', 'receipts': '40.00', 'payments': '-15.00',
+            'opening_cash_balance': '100.00', 'receipts': '52.00', 'payments': '-27.00',
             'actual_net_movement': '25.00', 'closing_cash_balance': '125.00', 'balance_check': '0.00',
         }
         totals = payload['meta']['exact_totals']

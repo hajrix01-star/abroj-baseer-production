@@ -16,6 +16,27 @@ from odoo.addons.baseer_report_engine.tests.common import EngineCase
 
 @tagged('post_install', '-at_install')
 class TestReportEngine(EngineCase):
+    def test_combined_analytic_key_is_counted_once(self):
+        company = self._company('Combined analytic revenue')
+        engine = self._engine(company)
+        journal = self._journal(company, 'CAR')
+        cash = self._account(company, '1000', 'asset_cash')
+        income = self._account(company, '4000', 'income')
+        plans = self.env['account.analytic.plan'].create([{'name': 'Branch'}, {'name': 'Channel'}])
+        accounts = self.env['account.analytic.account'].create([
+            {'name': plan.name, 'plan_id': plan.id, 'company_id': company.id} for plan in plans
+        ])
+        self._entry(company, journal, '2041-04-10', cash, income, 100,
+                    analytic={','.join(map(str, accounts.ids)): 60})
+        self._entry(company, journal, '2041-04-11', cash, income, 20)
+        self.assertEqual(self._value(engine.get_report('profit_and_loss', self._options()), 'REV'), '120.00')
+        for selected in ([accounts[0].id], [accounts[1].id], accounts.ids):
+            with self.subTest(selected=selected):
+                options = self._options(analytic_account_ids=selected)
+                self.assertEqual(self._value(engine.get_report('profit_and_loss', options), 'REV'), '60.00')
+                action = engine.get_move_line_action('profit_and_loss', options, 'REV', 'c0')
+                self.assertEqual(self.env['account.move.line'].search(action['domain']).mapped('credit'), [100])
+
     def test_formula_parser_precedence_and_errors(self):
         variables = {'A': Decimal('2'), 'B': Decimal('3'), 'C': Decimal('4')}
         self.assertEqual(evaluate_formula('A + B * C', variables), Decimal('14'))

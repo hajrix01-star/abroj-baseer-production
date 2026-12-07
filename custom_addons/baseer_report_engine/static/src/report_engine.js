@@ -67,6 +67,8 @@ export class BaseerReportEngine extends Component {
     get isPartnerLedger() { return this.reportCode === "partner_ledger" || this.isAged; }
     get isLedger() { return ["ledger", "partner_ledger", "aged"].includes(this.state.payload?.report.report_kind); }
     get isCashFlow() { return this.state.payload?.report.report_kind === "cash_flow"; }
+    get showComparisonFilter() { return !this.isLedger && !this.isCashFlow; }
+    get showAnalyticFilter() { return this.state.analyticEnabled && !this.isPartnerLedger && !this.isCashFlow; }
     get isGrid() { return ["account_grid", "ledger", "partner_ledger", "aged"].includes(this.state.payload?.report.report_kind); }
 
     get lines() {

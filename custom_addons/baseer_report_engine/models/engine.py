@@ -1,6 +1,7 @@
 """Compute a declarative report from account.move.line for the active companies."""
 
 import ast
+import re
 
 from datetime import timedelta
 from decimal import Decimal
@@ -22,6 +23,8 @@ ACCOUNTING_GROUPS = (
     'account.group_account_user',
     'account.group_account_manager',
 )
+_ANALYTIC_ACCOUNT_ID = r'^[+-]?[0-9]+$'
+_ANALYTIC_PERCENT = r'^\s*[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?\s*$'
 
 
 class BaseerReportEngine(models.AbstractModel):
@@ -1114,13 +1117,31 @@ def _analytic_share(distribution, selected_ids):
         return Decimal('0')
     total = Decimal('0')
     for key, value in distribution.items():
-        try:
-            if int(key) in selected_ids:
+        account_ids = (
+            int(token) for part in key.split(',') if re.fullmatch(_ANALYTIC_ACCOUNT_ID, token := part.strip())
+        )
+        if any(account_id in selected_ids for account_id in account_ids):
+            try:
+                if value is None or not re.fullmatch(_ANALYTIC_PERCENT, str(value)):
+                    continue
                 total += Decimal(str(value))
-        except (TypeError, ValueError, ArithmeticError):
-            continue
-    if total <= 0:
-        return Decimal('0')
-    if total > 100:
-        total = Decimal('100')
-    return total / Decimal('100')
+            except ArithmeticError:
+                continue
+    return min(Decimal(100), max(Decimal(0), total)) / Decimal(100)
+
+
+def _analytic_share_sql(distribution, selected_ids):
+    if not selected_ids:
+        return SQL('1')
+    # A distribution key contains one or more plan accounts. Count its percentage once.
+    return SQL("""
+        COALESCE((SELECT LEAST(100, GREATEST(0, SUM(value::numeric))) / 100
+          FROM jsonb_each_text(%s) AS distribution(key, value)
+         WHERE value ~ %s
+           AND EXISTS (
+                SELECT 1 FROM unnest(string_to_array(key, ',')) AS part(account_id)
+                 WHERE CASE WHEN btrim(account_id) ~ %s
+                            THEN btrim(account_id)::numeric = ANY(%s)
+                            ELSE FALSE END
+           )), 0)
+    """, distribution, _ANALYTIC_PERCENT, _ANALYTIC_ACCOUNT_ID, selected_ids)

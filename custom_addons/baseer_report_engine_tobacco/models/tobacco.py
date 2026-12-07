@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 import re
 
 from odoo import _, api, fields, models
-from odoo.exceptions import ValidationError
+from odoo.exceptions import AccessError, ValidationError
 
 RIYADH = ZoneInfo('Asia/Riyadh')
 
@@ -55,6 +55,22 @@ class TobaccoEngine(models.AbstractModel):
         return accounts.filtered(lambda a: company in a.company_ids)
 
     @api.model
+    def _tobacco_company_accounts(self):
+        for company in self.env.companies:
+            if company.currency_id.name != 'SAR' or company.currency_id.decimal_places != 2:
+                raise ValidationError(_('This register requires a company currency of SAR with two decimal places.'))
+            accounts = self._tobacco_accounts(company)
+            if not accounts:
+                continue
+            if not all(self.env[model].has_access('read') for model in (
+                'pos.order', 'pos.order.line', 'pos.session', 'pos.config',
+            )):
+                raise AccessError(_(
+                    'This report requires access to point-of-sale records. Ask your administrator to review your permissions.'
+                ))
+            yield company, accounts
+
+    @api.model
     def _tobacco_order_fees(self, order, account_ids):
         tax = self.env['account.tax'].with_company(order.company_id)
         bases = order.lines.sorted('id')._prepare_tax_base_line_values()
@@ -82,12 +98,7 @@ class TobaccoEngine(models.AbstractModel):
         utc_start = datetime.combine(start, time.min, tzinfo=RIYADH).astimezone(timezone.utc).replace(tzinfo=None)
         utc_end = datetime.combine(end + timedelta(days=1), time.min, tzinfo=RIYADH).astimezone(timezone.utc).replace(tzinfo=None)
         sections = []
-        for company in self.env.companies:
-            if company.currency_id.name != 'SAR' or company.currency_id.decimal_places != 2:
-                raise ValidationError(_('This register requires a company currency of SAR with two decimal places.'))
-            accounts = self._tobacco_accounts(company)
-            if not accounts:
-                continue
+        for company, accounts in self._tobacco_company_accounts():
             domain = [('company_id', '=', company.id), ('account_id', 'in', accounts.ids),
                       ('parent_state', 'in', ['posted'] if options['posted_only'] else ['posted', 'draft'])]
             lines = self.env['account.move.line'].search(domain + [('date', '<=', end)])
@@ -177,12 +188,7 @@ class TobaccoEngine(models.AbstractModel):
         utc_start = datetime.combine(start, time.min, tzinfo=RIYADH).astimezone(timezone.utc).replace(tzinfo=None)
         utc_end = datetime.combine(end + timedelta(days=1), time.min, tzinfo=RIYADH).astimezone(timezone.utc).replace(tzinfo=None)
         sections = []
-        for company in self.env.companies:
-            if company.currency_id.name != 'SAR' or company.currency_id.decimal_places != 2:
-                raise ValidationError(_('This register requires a company currency of SAR with two decimal places.'))
-            accounts = self._tobacco_accounts(company)
-            if not accounts:
-                continue
+        for company, accounts in self._tobacco_company_accounts():
             domain = [('company_id', '=', company.id), ('account_id', 'in', accounts.ids),
                       ('parent_state', 'in', ['posted'] if options['posted_only'] else ['posted', 'draft'])]
             lines = self.env['account.move.line'].search(domain + [('date', '>=', start), ('date', '<=', end)])

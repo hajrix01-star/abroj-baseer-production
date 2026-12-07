@@ -7,7 +7,7 @@ from odoo.exceptions import AccessError, ValidationError
 from odoo.tools.misc import format_date
 from odoo.tools import SQL
 
-from .engine import _analytic_share
+from .engine import _analytic_share, _analytic_share_sql
 from .ledger import _item_labels
 
 
@@ -138,10 +138,7 @@ class BaseerAgedEngine(models.AbstractModel):
         date = fields.Date.to_date(options['date_to'])
         keys = self._aged_selected_keys(options)
         basis = SQL('COALESCE(a.date_maturity, a.date)') if options['aging_basis'] == 'due_date' else SQL('COALESCE(move.invoice_date, a.date)')
-        analytic = options['analytic_account_ids']
-        share = SQL("""COALESCE((SELECT LEAST(100, GREATEST(0, SUM(value::numeric))) / 100
-                    FROM jsonb_each_text(a.analytic_distribution) j(key, value)
-                    WHERE CASE WHEN btrim(key) ~ '^[+-]?[0-9]+$' THEN btrim(key)::numeric = ANY(%s) ELSE FALSE END), 0)""", analytic) if analytic else SQL('1')
+        share = _analytic_share_sql(SQL('a.analytic_distribution'), options['analytic_account_ids'])
         result = self.env.execute_query(SQL("""
             %s, values_by_line AS (
                 SELECT a.pid, a.company_id, a.amount * (%s) AS amount,

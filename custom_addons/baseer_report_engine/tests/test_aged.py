@@ -17,6 +17,21 @@ class TestAged(EngineCase):
         self.other = self._account(self.company, 'OT001', 'asset_current')
         self.journal = self._journal(self.company, 'AGE')
 
+    def test_combined_analytic_aging_totals_match_details(self):
+        plans = self.env['account.analytic.plan'].create([{'name': 'Aging branch'}, {'name': 'Aging channel'}])
+        accounts = self.env['account.analytic.account'].create([
+            {'name': plan.name, 'plan_id': plan.id, 'company_id': self.company.id} for plan in plans
+        ])
+        partner = self.env['res.partner'].create({'name': 'Analytic aging customer'})
+        move = self._entry(self.company, self.journal, '2041-05-01', self.receivable, self.other, 100,
+                           analytic={','.join(map(str, accounts.ids)): 40})
+        move.line_ids.filtered(lambda line: line.account_id == self.receivable).partner_id = partner
+        options = self._options(analytic_account_ids=accounts.ids)
+        data = self.engine.get_report('aged_receivable', options)
+        self.assertEqual(self._value(data, 'total', 'total'), '40.00')
+        page = self.engine.get_ledger_lines('aged_receivable', options, partner.id)
+        self.assertEqual(page['rows'][0]['amounts'][-1]['value'], '40.00')
+
     def test_buckets_and_payable_sign(self):
         asof = date(2041, 6, 30)
         for days in (-3, 0, 1, 30, 31, 120, 121):

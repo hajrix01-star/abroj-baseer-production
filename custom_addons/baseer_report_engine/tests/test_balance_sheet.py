@@ -206,7 +206,7 @@ class TestBalanceSheet(EngineCase):
         menu = self.env.ref('baseer_report_engine.menu_new_version')
         child = self.env.ref('baseer_report_engine.menu_balance_sheet')
         action = self.env.ref('baseer_report_engine.action_balance_sheet')
-        self.assertEqual(menu.parent_id, self.env.ref('account.menu_finance_entries'))
+        self.assertEqual(menu.parent_id, self.env.ref('account.menu_finance_reports'))
         self.assertEqual(menu.sequence, 100)
         self.assertEqual(menu.name, 'New Version')
         self.assertEqual(child.parent_id, menu)

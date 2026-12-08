@@ -93,23 +93,27 @@ def _archive_file(archive, source, original, existing, model):
             raise ValidationError(f"Historical file {original.id} was not stored with its original bytes.")
 
 
-def import_report_executions(env, report_codes):
-    """Copy finalized rows and directly owned binaries into the native read-only archive."""
+def import_report_executions(env, report_codes=None):
+    """Copy finalized Heritage runs and binaries, optionally for selected report codes."""
     if not env.su:
         raise AccessError("Only an authorized server-side migration can import report evidence.")
     counts = {"executions": 0, "files": 0}
     if _LEGACY_EXECUTION not in env:
+        if env["ir.module.module"].search_count([
+            ("name", "=", "eh_account_base"), ("state", "in", ("installed", "to upgrade")),
+        ]):
+            raise ValidationError("The installed Heritage report audit model is unavailable to the archive migration.")
         return counts
-    if not isinstance(report_codes, (tuple, list)) or not report_codes or any(
+    if report_codes is not None and (not isinstance(report_codes, (tuple, list)) or not report_codes or any(
         not isinstance(code, str) or not code for code in report_codes
-    ):
+    )):
         raise ValidationError("Explicit report codes are required for this migration.")
 
     source_model = env[_LEGACY_EXECUTION].with_context(bin_size=False)
     attachment_model = env["ir.attachment"].with_context(bin_size=False, skip_res_field_check=True)
     execution_model = env[_ARCHIVE_EXECUTION]
     file_model = env[_ARCHIVE_FILE].with_context(bin_size=False)
-    domain = [("report_code", "in", list(report_codes))]
+    domain = [("report_code", "in", list(report_codes))] if report_codes is not None else []
     last_id = 0
     while sources := source_model.search([*domain, ("id", ">", last_id)], order="id", limit=_BATCH_SIZE):
         last_id = sources[-1].id

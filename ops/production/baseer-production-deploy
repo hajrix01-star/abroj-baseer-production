@@ -494,7 +494,9 @@ rollback() {
     if [ "${release_switched:-0}" -eq 1 ] && [ "${#compose[@]}" -gt 0 ]; then
         "${compose[@]}" stop odoo >/dev/null 2>&1 || rollback_failed=1
     fi
-    stop_heritage_runner || rollback_failed=1
+    if [ -n "${heritage_container:-}" ]; then
+        stop_heritage_runner || rollback_failed=1
+    fi
     if [ "${database_mutated:-0}" -eq 1 ] && { [ -z "${heritage_container:-}" ] || [ "$rollback_failed" -eq 0 ]; }; then
         # Do not place this strict subshell in an OR/if list: Bash would disable
         # errexit inside restore_pair and could conceal an earlier restore error.

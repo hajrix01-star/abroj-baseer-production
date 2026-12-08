@@ -459,7 +459,9 @@ rollback() {
     if [ "${release_switched:-0}" -eq 1 ]; then
         compose_cmd stop "$ODOO_SERVICE" >/dev/null 2>&1 || { rollback_failed=1; stop_failed=1; }
     fi
-    stop_heritage_runner || rollback_failed=1
+    if [ -n "${heritage_container:-}" ]; then
+        stop_heritage_runner || rollback_failed=1
+    fi
     if [ "${database_mutated:-0}" -eq 1 ] && [ "$rollback_failed" -eq 0 ]; then
         restore_pair >/dev/null 2>&1 || rollback_failed=1
     fi

@@ -163,6 +163,54 @@ class TestPartnerLedgerGrouping(EngineCase):
         with self.assertRaises(AccessError):
             engine.with_user(user).get_report('partner_ledger', options)
 
+    def test_restricted_contacts_do_not_hide_accessible_accounting_amounts(self):
+        from odoo import Command
+        from odoo.exceptions import AccessError
+
+        company, engine, journal, receivable, _pay, _nontrade, income, partners = self._fixture()
+        hidden, visible = partners
+        hidden_move = self._partner_entry(company, journal, '2041-04-04', receivable, income, 75, hidden)
+        self._partner_entry(company, journal, '2041-04-05', receivable, income, 25, visible)
+        user = self.env['res.users'].create({
+            'name': 'Scoped partner report reader', 'login': 'scoped_partner_report_reader',
+            'company_id': company.id, 'company_ids': [Command.set(company.ids)],
+            'group_ids': [Command.set([
+                self.env.ref('base.group_user').id, self.env.ref('account.group_account_readonly').id,
+            ])],
+        })
+        self.env['ir.rule'].create({
+            'name': 'Restrict one historic report contact',
+            'model_id': self.env['ir.model']._get_id('res.partner'),
+            'domain_force': repr([('id', '!=', hidden.id)]),
+        })
+        scoped = engine.with_user(user)
+        options = self._options(date_from='2041-04-01', date_to='2041-04-30', as_of='2041-04-30')
+        for code in ('partner_ledger', 'aged_receivable'):
+            lines = scoped.get_report(code, options)['lines']
+            summary = {line['code']: line for line in lines}
+            restricted = summary['restricted_partners']
+            self.assertNotIn(f'partner_{hidden.id}', summary)
+            self.assertNotIn('partner_id', restricted)
+            self.assertFalse(restricted['foldable'])
+            self.assertEqual(float(restricted['amounts'][-1]['value']), 75.0)
+            self.assertEqual(float(summary[f'partner_{visible.id}']['amounts'][-1]['value']), 25.0)
+            self.assertEqual(float(summary['total']['amounts'][-1]['value']), 100.0)
+            self.assertEqual(set(scoped.get_partner_items_batch(code, options)), {visible.id})
+            self.assertTrue(scoped.export_xlsx(code, dict(options, unfold_all=True))['content'])
+            with self.assertRaises(AccessError):
+                scoped.get_ledger_lines(code, options, hidden.id)
+        with self.assertRaises(AccessError):
+            scoped.get_partner_action(hidden.id)
+        with self.assertRaises(AccessError) as denied:
+            scoped.get_move_line_action('aged_receivable', options, f'partner_{hidden.id}', 'total', hidden.id)
+        self.assertNotIn('Alpha ledger', str(denied.exception))
+        with self.assertRaises(AccessError):
+            scoped.get_report('partner_ledger', dict(options, partner_ids=hidden.ids))
+
+        general = scoped.get_ledger_lines('general_ledger', options, receivable.id, company.id)['rows']
+        hidden_line = hidden_move.line_ids.filtered(lambda line: line.account_id == receivable)
+        self.assertEqual(next(row for row in general if row.get('id') == hidden_line.id)['partner'], '')
+
     def test_rpc_validation_and_arabic_names(self):
         from odoo.exceptions import AccessError, ValidationError
         from odoo.service.model import call_kw

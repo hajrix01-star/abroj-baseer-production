@@ -164,14 +164,23 @@ class BaseerAgedEngine(models.AbstractModel):
     @api.model
     def _build_aged(self, report, options):
         grouped = self._aged_grouped(options)
-        partners = self.env['res.partner'].browse([pid for pid in grouped if pid]).exists()
-        names = {partner.id: partner.display_name for partner in partners}
+        names = self._report_partner_names(grouped)
+        restricted_ids = grouped.keys() - names.keys() - {0}
         rows = [{'code': 'header', 'name': report.name, 'level': 0, 'display': 'section', 'foldable': False, 'has_accounts': False, 'amounts': self._aged_amounts([0] * 7)}]
         totals = [Decimal(0)] * 7
+        restricted_totals = [Decimal(0)] * 7
         for pid in sorted(grouped, key=lambda x: (not bool(x), names.get(x, '').casefold(), x)):
             values = grouped[pid]
             totals = [a + b for a, b in zip(totals, values)]
+            if pid in restricted_ids:
+                restricted_totals = [a + b for a, b in zip(restricted_totals, values)]
+                continue
             rows.append({'id': pid, 'partner_id': pid, 'code': 'partner_%s' % pid, 'name': names.get(pid) or _('Unknown Partner'), 'level': 0, 'display': 'line', 'foldable': True, 'has_accounts': True, 'amounts': self._aged_amounts(values, True)})
+        if restricted_ids:
+            rows.append({
+                'code': 'restricted_partners', 'name': _('Restricted Partners'), 'level': 0, 'display': 'line',
+                'foldable': False, 'has_accounts': False, 'amounts': self._aged_amounts(restricted_totals),
+            })
         total_name = _('Total Aged Payable') if options['aged_payable'] else _('Total Aged Receivable')
         rows.append({'code': 'total', 'name': total_name, 'level': 0, 'display': 'total', 'foldable': False, 'has_accounts': False, 'amounts': self._aged_amounts(totals)})
         payload = self._build(report, options)
@@ -191,6 +200,8 @@ class BaseerAgedEngine(models.AbstractModel):
         keys = available if partner_keys is None else set(partner_keys)
         if not keys <= available:
             raise AccessError(_('Choose an account from this line.'))
+        if partner_keys is None:
+            keys = keys & (self._report_partner_names(keys).keys() | {0})
         if not keys:
             return {}
         partners = self.env['res.partner'].browse([key for key in keys if key]).exists()
@@ -221,6 +232,10 @@ class BaseerAgedEngine(models.AbstractModel):
     @api.model
     def _aged_page(self, options, partner_id, offset, limit):
         if type(partner_id) is not int or partner_id < 0:
+            raise AccessError(_('Choose an account from this line.'))
+        if partner_id and not self.env['res.partner'].with_context(active_test=False).search_count(
+            [('id', '=', partner_id)], limit=1,
+        ):
             raise AccessError(_('Choose an account from this line.'))
         date = fields.Date.to_date(options['date_to'])
         unfiltered = dict(options, partner_ids=[], partner_category_ids=[], unreconciled=False)
@@ -302,6 +317,10 @@ class BaseerAgedEngine(models.AbstractModel):
         keys = ('at_date', 'period1', 'period2', 'period3', 'period4', 'older')
         if type(partner_id) is not int or partner_id < 0 or line_code != 'partner_%s' % partner_id or column_key not in keys + ('total', 'end'):
             raise ValidationError(_('The report options are not valid.'))
+        if partner_id and not self.env['res.partner'].with_context(active_test=False).search_count(
+            [('id', '=', partner_id)], limit=1,
+        ):
+            raise AccessError(_('Choose an account from this line.'))
         entries = self._aged_entries(options)
         if not any(pid == partner_id for pid, _line, _bucket, _value in entries):
             raise AccessError(_('Choose an account from this line.'))

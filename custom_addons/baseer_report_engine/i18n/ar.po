@@ -1086,6 +1086,13 @@ msgstr "شريك غير معروف"
 
 #. module: baseer_report_engine
 #. odoo-python
+#: code:addons/baseer_report_engine/models/aged.py:0
+#: code:addons/baseer_report_engine/models/ledger.py:0
+msgid "Restricted Partners"
+msgstr "جهات اتصال غير متاحة"
+
+#. module: baseer_report_engine
+#. odoo-python
 #: code:addons/baseer_report_engine/models/ledger.py:0
 msgid "Receivable"
 msgstr "المدين"

@@ -2,7 +2,7 @@
 
 import { Component, onWillStart, useState } from "@odoo/owl";
 import { registry } from "@web/core/registry";
-import { user } from "@web/core/user";
+import { user, userBus } from "@web/core/user";
 import { useBus, useService } from "@web/core/utils/hooks";
 import { useSetupAction } from "@web/search/action_hook";
 import { ReportSelector } from "@baseer_reports_menu/report_selector";
@@ -53,10 +53,14 @@ export function initialReportKey(options) {
     return options.find((option) => option.key === "profit_loss")?.key || options[0]?.key || "";
 }
 
-export function reportsWithoutAccountingDuplicates(reports, menus) {
+export function reportsWithoutAccountingDuplicates(reports, menus, activeCompanyCount) {
     const visibleActions = new Set(menus.filter((menu) => menu.actionID && menu.xmlid).map((menu) => menu.xmlid));
     return reports
-        .filter((report) => !visibleActions.has(accountingMenus[report.key]))
+        .filter((report) => {
+            // The accounting VAT report requires one active company.
+            if (report.key === "vat" && activeCompanyCount !== 1) { return true; }
+            return !visibleActions.has(accountingMenus[report.key]);
+        })
         .map((report) => {
             if (report.key === "profit_loss" && visibleActions.has("baseer_report_engine.menu_profit_and_loss")) {
                 return { ...report, label: {
@@ -79,11 +83,13 @@ export class BaseerReportsHub extends Component {
         this.permittedReports = [];
         this.state = useState({ ready: false, options: [], selectedKey: "", error: "" });
         useSetupAction({ getLocalState: () => ({ baseerReportsHubKey: this.state.selectedKey }) });
-        useBus(this.env.bus, "MENUS:APP-CHANGED", () => {
+        const refreshOptions = () => {
             if (this.state.ready && !this.state.error) {
                 this.updateOptions(this.state.selectedKey);
             }
-        });
+        };
+        useBus(this.env.bus, "MENUS:APP-CHANGED", refreshOptions);
+        useBus(userBus, "ACTIVE_COMPANIES_CHANGED", refreshOptions);
         onWillStart(async () => {
             try {
                 const definitions = registry.category("baseer_reports").getAll();
@@ -98,7 +104,7 @@ export class BaseerReportsHub extends Component {
     }
 
     updateOptions(previousKey) {
-        const options = reportsWithoutAccountingDuplicates(this.permittedReports, this.menu.getAll());
+        const options = reportsWithoutAccountingDuplicates(this.permittedReports, this.menu.getAll(), user.activeCompanies.length);
         this.state.options = options;
         this.state.selectedKey = options.some((option) => option.key === previousKey)
             ? previousKey : initialReportKey(options);

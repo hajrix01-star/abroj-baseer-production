@@ -18,12 +18,20 @@ test("only reports with a visible accounting action disappear from the hub", () 
         { xmlid: "baseer_report_engine_vat.menu_vat", actionID: false },
     ];
 
-    expect(reportsWithoutAccountingDuplicates(reports, [])).toEqual(reports);
-    const visible = reportsWithoutAccountingDuplicates(reports, menus);
+    expect(reportsWithoutAccountingDuplicates(reports, [], 1)).toEqual(reports);
+    const visible = reportsWithoutAccountingDuplicates(reports, menus, 1);
     expect(visible.map((report) => report.key)).toEqual(["profit_loss", "account_activity", "vat"]);
     expect(visible[0].label.ar).toBe("الربح والخسارة شامل الضريبة");
     expect(visible[0].label.en).toBe("Profit and Loss (VAT Inclusive)");
     expect(profit.label.en).toBe("Profit and Loss");
+});
+
+test("VAT stays available from the hub when the accounting report cannot use the active companies", () => {
+    const reports = [{ key: "vat" }];
+    const menus = [{ xmlid: "baseer_report_engine_vat.menu_vat", actionID: 12 }];
+
+    expect(reportsWithoutAccountingDuplicates(reports, menus, 1)).toEqual([]);
+    expect(reportsWithoutAccountingDuplicates(reports, menus, 2)).toEqual(reports);
 });
 
 test("profit and loss opens first when permitted, otherwise the first permitted report opens", async () => {

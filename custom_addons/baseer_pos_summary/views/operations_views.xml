@@ -44,5 +44,6 @@
     <record id="action_pos_closure" model="ir.actions.act_window">
         <field name="name">Operating closures</field><field name="res_model">baseer.pos.closure</field><field name="view_mode">list,form</field>
     </record>
-    <menuitem id="menu_pos_closure" name="Operating closures" parent="point_of_sale.menu_point_root" action="action_pos_closure" sequence="3" groups="point_of_sale.group_pos_user"/>
+    <menuitem id="menu_pos_closure" name="Operating closures" parent="point_of_sale.menu_point_root"
+        action="action_pos_closure" sequence="3" groups="point_of_sale.group_pos_user" active="False"/>
 </odoo>

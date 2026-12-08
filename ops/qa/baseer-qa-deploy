@@ -942,6 +942,7 @@ if [ -n "$addon_retirement" ]; then
         dashboard2) removed_modules=baseer_dashboard2 ;;
         bwork) removed_modules=baseer_bwork,baseer_bwork_admin,baseer_bwork_dashboard,baseer_bwork_procurement ;;
         spreadsheet_plus) removed_modules=baseer_spreadsheet_dashboards_plus ;;
+        legacy_reports) removed_modules=baseer_trial_balance_report,baseer_balance_sheet_report,baseer_aged_payable_report ;;
     esac
     printf '%s_RETIREMENT=GO\nREMOVED_MODULES=%s\n' "${addon_retirement^^}" "$removed_modules" | tee -a "$backup/result.env"
 fi

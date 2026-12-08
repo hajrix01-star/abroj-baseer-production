@@ -51,8 +51,9 @@ third_party_module_path() {
 
 parse_policy() {
     local policy=$1 key value seen_release=0 seen_commit=0 seen_modules_field=0 seen_third_party_modules_field=0 seen_zatca_bootstrap=0
-    local seen_heritage_retirement=0
+    local seen_heritage_retirement=0 seen_dashboard2_retirement=0
     heritage_retirement=0
+    dashboard2_retirement=0
     while IFS='=' read -r key value || [ -n "$key" ]; do
         case "$key" in
             RELEASE_ID) [ "$seen_release" -eq 0 ] || die 'duplicate policy release id'; policy_release_id=$value; seen_release=1 ;;
@@ -61,6 +62,7 @@ parse_policy() {
             THIRD_PARTY_MODULES) [ "$seen_third_party_modules_field" -eq 0 ] || die 'duplicate policy third-party modules'; policy_third_party_modules=$value; seen_third_party_modules_field=1 ;;
             ZATCA_BOOTSTRAP_RECOMPUTE) [ "$seen_zatca_bootstrap" -eq 0 ] || die 'duplicate ZATCA bootstrap policy'; zatca_bootstrap_recompute=$value; seen_zatca_bootstrap=1 ;;
             HERITAGE_RETIREMENT) [ "$seen_heritage_retirement" -eq 0 ] || die 'duplicate Heritage retirement policy'; heritage_retirement=$value; seen_heritage_retirement=1 ;;
+            DASHBOARD2_RETIREMENT) [ "$seen_dashboard2_retirement" -eq 0 ] || die 'duplicate Dashboard 2 retirement policy'; dashboard2_retirement=$value; seen_dashboard2_retirement=1 ;;
             ''|'#'*) ;;
             *) die 'policy has an unknown key' ;;
         esac
@@ -107,6 +109,17 @@ parse_policy() {
             && [ "$policy_modules" = baseer_cash_report ] && [ "$seen_third_party_modules_field" -eq 0 ] \
             && [ "$seen_zatca_bootstrap" -eq 0 ] || die 'invalid Heritage retirement policy'
     fi
+    if [ "$release_id" = baseer-dashboard2-retirement-prod ] || [ "$seen_dashboard2_retirement" -eq 1 ]; then
+        [ "$release_id" = baseer-dashboard2-retirement-prod ] && [ "$dashboard2_retirement" = 1 ] \
+            && [ "$policy_modules" = baseer_financial_dashboard,baseer_pos_summary ] \
+            && [ "$seen_third_party_modules_field" -eq 0 ] && [ "$seen_zatca_bootstrap" -eq 0 ] \
+            && [ "$seen_heritage_retirement" -eq 0 ] || die 'invalid Dashboard 2 retirement policy'
+    fi
+}
+
+require_dashboard2_retirement_helper() {
+    [ "$(git -C "$1" ls-tree "$2" -- ops/shared/dashboard2-retirement.py | awk '{print $1}')" = 100644 ] \
+        || die 'Dashboard 2 retirement helper is missing or unsafe'
 }
 
 require_root
@@ -138,6 +151,9 @@ if [ "$heritage_retirement" -eq 1 ]; then
     [ "$(git -C "$fetch_repo" ls-tree "$commit" -- ops/shared/heritage-retirement.py | awk '{print $1}')" = 100644 ] \
         || die 'Heritage retirement helper is missing or unsafe'
 fi
+if [ "$dashboard2_retirement" -eq 1 ]; then
+    require_dashboard2_retirement_helper "$fetch_repo" "$commit"
+fi
 for module in "${modules[@]}"; do
     git -C "$fetch_repo" cat-file -e "$commit:custom_addons/$module/__manifest__.py" || die "policy module is absent from commit: $module"
 done
@@ -157,6 +173,7 @@ fi
     [ -z "${policy_third_party_modules:-}" ] || printf 'THIRD_PARTY_MODULES=%s\n' "$policy_third_party_modules"
     [ "${zatca_bootstrap_recompute:-0}" != 1 ] || printf 'ZATCA_BOOTSTRAP_RECOMPUTE=1\n'
     [ "${heritage_retirement:-0}" != 1 ] || printf 'HERITAGE_RETIREMENT=1\n'
+    [ "${dashboard2_retirement:-0}" != 1 ] || printf 'DASHBOARD2_RETIREMENT=1\n'
     printf 'POLICY_REVISION=%s\nAPPROVED_RUN_ID=%s\n' "$policy_revision" "$run_id"
 } > "$candidate.canonical"
 mv "$candidate.canonical" "$candidate"

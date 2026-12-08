@@ -29,6 +29,9 @@ dms_new_compose_files=()
 dms_runtime_required=0
 zatca_bootstrap_recompute_requested=0
 heritage_retirement=0
+dashboard2_retirement=0
+dashboard2_container=''
+dashboard2_admitted_traffic=0
 die() {
     printf 'DEPLOY=FAILED\nREASON=%s\n' "$*" >&2
     # Explicit policy/acceptance failures may sit on the right of an OR list,
@@ -198,6 +201,8 @@ print(paths[0])
 load_policy() {
     local policy key value seen_release=0 seen_commit=0 seen_modules_field=0 seen_third_party_modules_field=0 seen_revision=0 seen_approval_run=0 seen_zatca_bootstrap=0 seen_heritage_retirement=0
     heritage_retirement=0
+    local seen_dashboard2_retirement=0
+    dashboard2_retirement=0
     policy="$POLICY_DIR/$release_id.env"
     [ -f "$policy" ] && [ ! -L "$policy" ] || die 'release policy is missing or unsafe'
     [ "$(stat -c '%U:%G:%a' -- "$policy")" = 'root:root:600' ] || die 'release policy ownership or mode is unsafe'
@@ -210,6 +215,7 @@ load_policy() {
             THIRD_PARTY_MODULES) [ "$seen_third_party_modules_field" -eq 0 ] || die 'duplicate policy third-party modules'; policy_third_party_modules=$value; seen_third_party_modules_field=1 ;;
             ZATCA_BOOTSTRAP_RECOMPUTE) [ "$seen_zatca_bootstrap" -eq 0 ] || die 'duplicate ZATCA bootstrap policy'; zatca_bootstrap_recompute=$value; seen_zatca_bootstrap=1 ;;
             HERITAGE_RETIREMENT) [ "$seen_heritage_retirement" -eq 0 ] || die 'duplicate Heritage retirement policy'; heritage_retirement=$value; seen_heritage_retirement=1 ;;
+            DASHBOARD2_RETIREMENT) [ "$seen_dashboard2_retirement" -eq 0 ] || die 'duplicate Dashboard 2 retirement policy'; dashboard2_retirement=$value; seen_dashboard2_retirement=1 ;;
             POLICY_REVISION) [ "$seen_revision" -eq 0 ] || die 'duplicate policy revision'; policy_revision=$value; seen_revision=1 ;;
             APPROVED_RUN_ID) [ "$seen_approval_run" -eq 0 ] || die 'duplicate policy approval run'; approved_run_id=$value; seen_approval_run=1 ;;
             ''|'#'*) ;;
@@ -262,6 +268,17 @@ load_policy() {
             && [ "$policy_modules" = baseer_cash_report ] && [ "$seen_third_party_modules_field" -eq 0 ] \
             && [ "$seen_zatca_bootstrap" -eq 0 ] || die 'invalid Heritage retirement policy'
     fi
+    if [ "$release_id" = baseer-dashboard2-retirement-prod ] || [ "$seen_dashboard2_retirement" -eq 1 ]; then
+        [ "$release_id" = baseer-dashboard2-retirement-prod ] && [ "$dashboard2_retirement" = 1 ] \
+            && [ "$policy_modules" = baseer_financial_dashboard,baseer_pos_summary ] \
+            && [ "$seen_third_party_modules_field" -eq 0 ] && [ "$seen_zatca_bootstrap" -eq 0 ] \
+            && [ "$seen_heritage_retirement" -eq 0 ] || die 'invalid Dashboard 2 retirement policy'
+    fi
+}
+
+require_dashboard2_retirement_helper() {
+    [ "$(git -C "$1" ls-tree "$2" -- ops/shared/dashboard2-retirement.py | awk '{print $1}')" = 100644 ] \
+        || die 'Dashboard 2 retirement helper is missing or unsafe'
 }
 
 fetch_reviewed_source() {
@@ -289,7 +306,7 @@ fetch_reviewed_source() {
     cp -a -- "$old_release/." "$stage/source/"
     rm -f -- "$stage/source/.env" "$stage/source/config/odoo.conf"
     for approved_module in "${APPROVED_MODULES[@]}"; do
-        [ "$heritage_retirement" -eq 0 ] || continue
+        [ "$heritage_retirement" -eq 0 ] && [ "$dashboard2_retirement" -eq 0 ] || continue
         if git -C "$fetch_repo" ls-tree -r "$commit" -- "custom_addons/$approved_module" | awk '$1 == "120000" { found = 1 } END { exit !found }'; then
             die "approved module contains a symbolic link: $approved_module"
         fi
@@ -319,6 +336,14 @@ fetch_reviewed_source() {
         [ "$(git -C "$fetch_repo" ls-tree "$commit" -- "$source_path" | awk '{print $1}')" = 100644 ] \
             || die 'Heritage retirement helper is missing or unsafe'
         git -C "$fetch_repo" show "$commit:$source_path" > "$stage/heritage-retirement.py"
+    fi
+    if [ "$dashboard2_retirement" -eq 1 ]; then
+        require_dashboard2_retirement_helper "$fetch_repo" "$commit"
+        for approved_module in "${APPROVED_MODULES[@]}"; do
+            git -C "$fetch_repo" cat-file -e "$commit:custom_addons/$approved_module/__manifest__.py" \
+                || die "Dashboard 2 replacement module absent from candidate: $approved_module"
+        done
+        git -C "$fetch_repo" show "$commit:ops/shared/dashboard2-retirement.py" > "$stage/dashboard2-retirement.py"
     fi
     bwork_source_guard "$stage/source" "$fetch_repo"
     if [ -n "$bwork_requested" ]; then bwork_recovery_source_guard "$fetch_repo"; fi
@@ -475,6 +500,18 @@ stop_heritage_runner() {
     [ -z "$runner" ]
 }
 
+stop_dashboard2_runner() {
+    [ -n "${dashboard2_container:-}" ] || return 0
+    [ "$dashboard2_container" = "baseer-dashboard2-retirement-prod-$run_id" ] || return 1
+    local runner
+    runner="$(docker ps -aq --filter "name=^/$dashboard2_container$")" || return 1
+    [ -n "$runner" ] || return 0
+    [ "$(docker inspect -f '{{index .Config.Labels "com.baseer.dashboard2-retirement"}}' "$runner")" = "$run_id" ] || return 1
+    docker rm --force "$runner" >/dev/null || return 1
+    runner="$(docker ps -aq --filter "name=^/$dashboard2_container$")" || return 1
+    [ -z "$runner" ]
+}
+
 rollback() {
     local status=${1:-$?}
     local rollback_failed=0 restore_status
@@ -484,6 +521,11 @@ rollback() {
         # Clients may have written after restart. Do not restore over those writes.
         printf 'LIVE=HERITAGE_POST_RESTART_CHECK_FAILED\n' > "$backup/result.env"
         printf 'LIVE=HERITAGE_POST_RESTART_CHECK_FAILED\n' >&2
+        exit 70
+    fi
+    if [ "${dashboard2_admitted_traffic:-0}" -eq 1 ]; then
+        printf 'LIVE=DASHBOARD2_POST_RESTART_CHECK_FAILED\n' > "$backup/result.env"
+        printf 'LIVE=DASHBOARD2_POST_RESTART_CHECK_FAILED\n' >&2
         exit 70
     fi
 
@@ -497,7 +539,12 @@ rollback() {
     if [ -n "${heritage_container:-}" ]; then
         stop_heritage_runner || rollback_failed=1
     fi
-    if [ "${database_mutated:-0}" -eq 1 ] && { [ -z "${heritage_container:-}" ] || [ "$rollback_failed" -eq 0 ]; }; then
+    if [ -n "${dashboard2_container:-}" ]; then
+        stop_dashboard2_runner || rollback_failed=1
+    fi
+    if [ "${database_mutated:-0}" -eq 1 ] && {
+        { [ -z "${heritage_container:-}" ] && [ -z "${dashboard2_container:-}" ]; } || [ "$rollback_failed" -eq 0 ];
+    }; then
         # Do not place this strict subshell in an OR/if list: Bash would disable
         # errexit inside restore_pair and could conceal an earlier restore error.
         restore_pair > "$backup/restore-pair.log" 2>&1
@@ -1033,7 +1080,7 @@ database_mutated=0
 service_quiesced=0
 compose=()
 trap rollback ERR
-if [ "$heritage_retirement" -eq 1 ]; then
+if [ "$heritage_retirement" -eq 1 ] || [ "$dashboard2_retirement" -eq 1 ]; then
     trap 'rollback 129' HUP
     trap 'rollback 130' INT
     trap 'rollback 143' TERM
@@ -1052,6 +1099,11 @@ fi
 if [ "$heritage_retirement" -eq 1 ]; then
     install -o root -g root -m 0600 "$stage/heritage-retirement.py" "$backup/heritage-retirement.py"
     rm -- "$stage/heritage-retirement.py"
+fi
+if [ "$dashboard2_retirement" -eq 1 ]; then
+    install -o root -g root -m 0600 "$stage/dashboard2-retirement.py" "$backup/dashboard2-retirement.py"
+    rm -- "$stage/dashboard2-retirement.py"
+    install -o root -g root -m 0600 /dev/null "$backup/dashboard2-retirement.log"
 fi
 rmdir "$stage"
 printf '%s\n' "$commit" > "$release/RELEASE_COMMIT"
@@ -1103,6 +1155,10 @@ for approved_module in "${APPROVED_MODULES[@]}" "${APPROVED_THIRD_PARTY_MODULES[
         [ "$module_state" = installed ] || die 'native cash viewer must already be installed'
         continue
     fi
+    if [ "$dashboard2_retirement" -eq 1 ]; then
+        [ "$module_state" = installed ] || die "Dashboard 2 replacement module must already be installed: $approved_module"
+        continue
+    fi
     case "${BWORK_MODULE_MODE[$approved_module]:-}" in
         UPGRADE) upgrade_modules+=("$approved_module"); continue ;;
         INSTALL) install_modules+=("$approved_module"); continue ;;
@@ -1147,6 +1203,13 @@ if [ "$heritage_retirement" -eq 1 ]; then
     [ -z "$existing_runner" ] || die 'Heritage retirement container name is already in use'
     heritage_container=$runner_name
 fi
+if [ "$dashboard2_retirement" -eq 1 ]; then
+    sha256sum -c "$backup/recovery.sha256" > "$backup/dashboard2-recovery-check.log"
+    runner_name="baseer-dashboard2-retirement-prod-$run_id"
+    existing_runner="$(docker ps -aq --filter "name=^/$runner_name$")" || die 'cannot verify the Dashboard 2 retirement container name'
+    [ -z "$existing_runner" ] || die 'Dashboard 2 retirement container name is already in use'
+    dashboard2_container=$runner_name
+fi
 database_mutated=1
 if [ "$heritage_retirement" -eq 1 ]; then
     "${compose[@]}" run --rm --no-deps -T --name "$heritage_container" --label "com.baseer.heritage-retirement=$run_id" \
@@ -1154,6 +1217,12 @@ if [ "$heritage_retirement" -eq 1 ]; then
         -e BASEER_HERITAGE_DATABASE=baseer_prod --entrypoint sh odoo -lc "$heritage_shell_command" \
         < "$backup/heritage-retirement.py" > "$backup/heritage-retirement.log" 2>&1
     grep -Fxq 'HERITAGE_RETIREMENT=GO' "$backup/heritage-retirement.log" || die 'Heritage retirement checks did not pass'
+elif [ "$dashboard2_retirement" -eq 1 ]; then
+    "${compose[@]}" run --rm --no-deps -T --name "$dashboard2_container" --label "com.baseer.dashboard2-retirement=$run_id" \
+        -e "DMS_ADDONS_PATH=${dms_addons_path:-}" \
+        -e BASEER_DASHBOARD2_RETIREMENT_DB=baseer_prod --entrypoint sh odoo -lc "$heritage_shell_command" \
+        < "$backup/dashboard2-retirement.py" > "$backup/dashboard2-retirement.log" 2>&1
+    grep -Fxq 'DASHBOARD2_RETIREMENT=GO' "$backup/dashboard2-retirement.log" || die 'Dashboard 2 retirement checks did not pass'
 else
     "${compose[@]}" run --rm --no-deps -e "DMS_ADDONS_PATH=${dms_addons_path:-}" --entrypoint sh odoo -lc "$odoo_command" > "$backup/module-upgrade.log" 2>&1
 fi
@@ -1177,6 +1246,7 @@ else
 fi
 wait_for_data_init
 if [ "$heritage_retirement" -eq 1 ]; then heritage_admitted_traffic=1; fi
+if [ "$dashboard2_retirement" -eq 1 ]; then dashboard2_admitted_traffic=1; fi
 "${compose[@]}" up -d odoo
 wait_for_login
 
@@ -1190,5 +1260,8 @@ done
 printf 'LIVE=GO\nRELEASE_ID=%s\nRELEASE=%s\nBACKUP=%s\nCOMMIT=%s\nMODULES=%s\nTHIRD_PARTY_MODULES=%s\nPOLICY_REVISION=%s\nAPPROVED_RUN_ID=%s\n' "$release_id" "$release" "$backup" "$commit" "${APPROVED_MODULES[*]}" "${APPROVED_THIRD_PARTY_MODULES[*]}" "$policy_revision" "$approved_run_id" > "$backup/result.env"
 if [ "$heritage_retirement" -eq 1 ]; then
     printf 'HERITAGE_RETIREMENT=GO\nREMOVED_MODULES=baseer_arabic_ui,baseer_cash_categories,eh_account_base,eh_account_dynamic_reports\n' | tee -a "$backup/result.env"
+fi
+if [ "$dashboard2_retirement" -eq 1 ]; then
+    printf 'DASHBOARD2_RETIREMENT=GO\nREMOVED_MODULES=baseer_dashboard2\n' | tee -a "$backup/result.env"
 fi
 printf 'LIVE=GO\nRELEASE=%s\nBACKUP=%s\n' "$release" "$backup"

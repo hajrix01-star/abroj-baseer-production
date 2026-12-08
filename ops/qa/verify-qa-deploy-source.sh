@@ -9,6 +9,8 @@ cd "$repo_root"
 for script in \
     ops/qa/baseer-qa-approve-release \
     ops/qa/baseer-qa-deploy \
+    ops/production/baseer-production-approve-release \
+    ops/production/baseer-production-deploy \
     ops/qa/baseer-qa-release-poller \
     ops/qa/install-qa-release-poller.sh \
     ops/qa/test-qa-deploy-guard.sh; do
@@ -17,11 +19,12 @@ done
 
 bash ops/qa/test-qa-deploy-guard.sh
 python3 -c 'from pathlib import Path; path = Path("ops/shared/heritage-retirement.py"); compile(path.read_bytes(), str(path), "exec")'
+python3 -c 'from pathlib import Path; path = Path("ops/shared/dashboard2-retirement.py"); compile(path.read_bytes(), str(path), "exec")'
 
 for policy in ops/qa/release-policies/*.env; do
     [ -f "$policy" ] || continue
     awk -F= '
-        BEGIN { release=commit=modules=third_party=retirement=0; valid=1; custom=""; external="" }
+        BEGIN { release=commit=modules=third_party=retirement=dashboard2_retirement=0; valid=1; custom=""; external="" }
         /^[[:space:]]*($|#)/ { next }
         NF != 2 { valid=0; next }
         $1 == "RELEASE_ID" { release++; release_id=$2; if ($2 !~ /^[a-z0-9][a-z0-9-]{2,63}$/) valid=0; next }
@@ -45,11 +48,15 @@ for policy in ops/qa/release-policies/*.env; do
             next
         }
         $1 == "HERITAGE_RETIREMENT" { retirement++; if ($2 != "1") valid=0; next }
+        $1 == "DASHBOARD2_RETIREMENT" { dashboard2_retirement++; if ($2 != "1") valid=0; next }
         { valid=0 }
         END {
             if (release_id == "baseer-heritage-retirement-qa") {
                 if (retirement != 1 || custom != "baseer_cash_report" || third_party != 0) valid=0
             } else if (retirement != 0) valid=0
+            if (release_id == "baseer-dashboard2-retirement-qa") {
+                if (dashboard2_retirement != 1 || custom != "baseer_financial_dashboard,baseer_pos_summary" || third_party != 0) valid=0
+            } else if (dashboard2_retirement != 0) valid=0
             exit !(valid && release == 1 && commit == 1 && modules == 1 && third_party <= 1 && (custom != "" || external != ""))
         }
     ' "$policy" || { printf 'invalid QA release policy: %s\n' "$policy" >&2; exit 1; }

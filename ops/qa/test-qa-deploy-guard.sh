@@ -65,13 +65,13 @@ policy_case() (
 )
 
 # A retirement policy must never be handled as an ordinary module upgrade.
-heritage_policy_case() (
+retirement_policy_case() (
     local wrapper=$1 target=$2 marker=$3 modules=$4 extra=${5:-}
     local environment function_name
     environment=${wrapper#baseer-}
     environment=${environment%%-*}
     release_id=$target run_id=123
-    POLICY_DIR="$(mktemp -d "$test_dir/heritage-policy.XXXXXXXX")"
+    POLICY_DIR="$(mktemp -d "$test_dir/retirement-policy.XXXXXXXX")"
     local fixture="$POLICY_DIR/$release_id.env"
     printf 'RELEASE_ID=%s\nCOMMIT=%040d\nMODULES=%s\n' "$release_id" 1 "$modules" > "$fixture"
     if [ -n "$marker" ]; then printf '%s\n' "$marker" >> "$fixture"; fi
@@ -89,48 +89,109 @@ heritage_policy_case() (
     fi
     source <(sed -n "/^$function_name() {/,/^}/p" "$script_dir/../$environment/$wrapper")
     "$function_name" "$fixture"
-    if [ -n "$marker" ]; then [ "$heritage_retirement" = 1 ]; else [ "$heritage_retirement" = 0 ]; fi
+    case "$marker" in
+        HERITAGE_RETIREMENT=1) [ "$heritage_retirement:$dashboard2_retirement" = 1:0 ] ;;
+        DASHBOARD2_RETIREMENT=1) [ "$heritage_retirement:$dashboard2_retirement" = 0:1 ] ;;
+        *) [ "$heritage_retirement:$dashboard2_retirement" = 0:0 ] ;;
+    esac
 )
 
 for environment in qa production; do
     target="baseer-heritage-retirement-${environment/production/prod}"
     for action in approve-release deploy; do
         wrapper="baseer-$environment-$action"
-        heritage_policy_case "$wrapper" "$target" HERITAGE_RETIREMENT=1 baseer_cash_report
-        heritage_policy_case "$wrapper" baseer-ordinary-test '' baseer_cash_report
+        retirement_policy_case "$wrapper" "$target" HERITAGE_RETIREMENT=1 baseer_cash_report
+        retirement_policy_case "$wrapper" baseer-ordinary-test '' baseer_cash_report
         expect_failed "$wrapper-retire-missing" 'invalid Heritage retirement policy' \
-            heritage_policy_case "$wrapper" "$target" '' baseer_cash_report
+            retirement_policy_case "$wrapper" "$target" '' baseer_cash_report
         expect_failed "$wrapper-retire-other-id" 'invalid Heritage retirement policy' \
-            heritage_policy_case "$wrapper" baseer-other-test HERITAGE_RETIREMENT=1 baseer_cash_report
+            retirement_policy_case "$wrapper" baseer-other-test HERITAGE_RETIREMENT=1 baseer_cash_report
         expect_failed "$wrapper-retire-wrong-scope" 'invalid Heritage retirement policy' \
-            heritage_policy_case "$wrapper" "$target" HERITAGE_RETIREMENT=1 baseer_cash_report,baseer_reports_menu
+            retirement_policy_case "$wrapper" "$target" HERITAGE_RETIREMENT=1 baseer_cash_report,baseer_reports_menu
         expect_failed "$wrapper-retire-third-party" 'invalid Heritage retirement policy' \
-            heritage_policy_case "$wrapper" "$target" HERITAGE_RETIREMENT=1 baseer_cash_report THIRD_PARTY_MODULES=eh_account_dynamic_reports
+            retirement_policy_case "$wrapper" "$target" HERITAGE_RETIREMENT=1 baseer_cash_report THIRD_PARTY_MODULES=eh_account_dynamic_reports
     done
 done
 
-heritage_rollback_case() (
-    local environment=$1 mode=$2 fixture="$test_dir/heritage-rollback-$1-$2"
+dashboard2_helper_case() (
+    local wrapper=$1 mode=$2 environment=${1#baseer-}
+    environment=${environment%%-*}
+    source <(sed -n '/^require_dashboard2_retirement_helper() {/,/^}/p' "$script_dir/../$environment/$wrapper")
+    die() { printf '%s\n' "$*" >&2; exit 1; }
+    git() {
+        [ "$*" = '-C fixture ls-tree approved-commit -- ops/shared/dashboard2-retirement.py' ] || return 1
+        [ "$mode" = missing ] || printf '%s blob fixture\tops/shared/dashboard2-retirement.py\n' "$mode"
+    }
+    require_dashboard2_retirement_helper fixture approved-commit
+)
+
+for environment in qa production; do
+    target="baseer-dashboard2-retirement-${environment/production/prod}"
+    scope=baseer_financial_dashboard,baseer_pos_summary
+    for action in approve-release deploy; do
+        wrapper="baseer-$environment-$action"
+        retirement_policy_case "$wrapper" "$target" DASHBOARD2_RETIREMENT=1 "$scope"
+        expect_failed "$wrapper-dashboard2-missing" 'invalid Dashboard 2 retirement policy' \
+            retirement_policy_case "$wrapper" "$target" '' "$scope"
+        expect_failed "$wrapper-dashboard2-other-id" 'invalid Dashboard 2 retirement policy' \
+            retirement_policy_case "$wrapper" baseer-other-test DASHBOARD2_RETIREMENT=1 "$scope"
+        expect_failed "$wrapper-dashboard2-invalid-flag" 'invalid Dashboard 2 retirement policy' \
+            retirement_policy_case "$wrapper" "$target" DASHBOARD2_RETIREMENT=0 "$scope"
+        expect_failed "$wrapper-dashboard2-duplicate-flag" 'duplicate Dashboard 2 retirement policy' \
+            retirement_policy_case "$wrapper" "$target" DASHBOARD2_RETIREMENT=1 "$scope" DASHBOARD2_RETIREMENT=1
+        expect_failed "$wrapper-dashboard2-wrong-scope" 'invalid Dashboard 2 retirement policy' \
+            retirement_policy_case "$wrapper" "$target" DASHBOARD2_RETIREMENT=1 "$scope,baseer_dashboard2"
+        expect_failed "$wrapper-dashboard2-third-party" 'invalid Dashboard 2 retirement policy' \
+            retirement_policy_case "$wrapper" "$target" DASHBOARD2_RETIREMENT=1 "$scope" THIRD_PARTY_MODULES=eh_account_dynamic_reports
+        expect_failed "$wrapper-dashboard2-heritage-mode" 'invalid Dashboard 2 retirement policy' \
+            retirement_policy_case "$wrapper" "baseer-heritage-retirement-${environment/production/prod}" \
+                HERITAGE_RETIREMENT=1 baseer_cash_report DASHBOARD2_RETIREMENT=1
+        if [ "$environment" = production ]; then
+            expect_failed "$wrapper-dashboard2-zatca-mode" 'invalid Dashboard 2 retirement policy' \
+                retirement_policy_case "$wrapper" baseer-zatca-test ZATCA_BOOTSTRAP_RECOMPUTE=1 \
+                    baseer_zatca_pos_scope DASHBOARD2_RETIREMENT=1
+        fi
+        dashboard2_helper_case "$wrapper" 100644
+        expect_failed "$wrapper-dashboard2-missing-helper" 'Dashboard 2 retirement helper is missing or unsafe' \
+            dashboard2_helper_case "$wrapper" missing
+        expect_failed "$wrapper-dashboard2-symlink-helper" 'Dashboard 2 retirement helper is missing or unsafe' \
+            dashboard2_helper_case "$wrapper" 120000
+    done
+done
+
+retirement_rollback_case() (
+    local environment=$1 mode=$2 family=${3:-heritage}
+    local fixture="$test_dir/$family-rollback-$1-$2"
     local wrapper="$script_dir/../$environment/baseer-$environment-deploy"
-    source <(sed -n '/^stop_heritage_runner() {/,/^}/p; /^rollback() {/,/^}/p' "$wrapper")
+    source <(sed -n '/^stop_heritage_runner() {/,/^}/p; /^stop_dashboard2_runner() {/,/^}/p; /^rollback() {/,/^}/p' "$wrapper")
     mkdir -p "$fixture"
     backup=$fixture
     old_release="$fixture/old"
     BASE=$fixture
     CURRENT="$BASE/current"
     run_id=123
-    heritage_container="baseer-heritage-retirement-$environment-$run_id"
+    local runner_name="baseer-$family-retirement-${environment/production/prod}-$run_id"
+    if [ "$family" = heritage ]; then
+        heritage_container=$runner_name
+        if [ "$mode" = after-restart ]; then heritage_admitted_traffic=1; fi
+    else
+        dashboard2_container=$runner_name
+        if [ "$mode" = after-restart ]; then dashboard2_admitted_traffic=1; fi
+        if [ "$mode" = wrong-name ]; then dashboard2_container="unrelated-$run_id"; fi
+    fi
     service_quiesced=1 release_switched=1 database_mutated=1 ODOO_SERVICE=odoo target=primary
     compose=(mock_compose) compose_old=(mock_compose)
-    if [ "$mode" = after-restart ]; then heritage_admitted_traffic=1; fi
     mock_compose() { :; }
     compose_cmd() { :; }
     wait_for_login() { :; }
     start_qa_app() { :; }
     docker() {
         case "$1" in
-            ps) if [ ! -f "$fixture/removed" ]; then printf 'fixture-runner\n'; fi ;;
-            inspect) if [ "$mode" = unowned ]; then printf '999\n'; else printf '123\n'; fi ;;
+            ps) [ "$*" = "ps -aq --filter name=^/$runner_name\$" ] || return 1
+                if [ ! -f "$fixture/removed" ]; then printf 'fixture-runner\n'; fi ;;
+            inspect) [ "$2" = -f ] && [ "$3" = "{{index .Config.Labels \"com.baseer.$family-retirement\"}}" ] \
+                && [ "$4" = fixture-runner ] || return 1
+                if [ "$mode" = unowned ]; then printf '999\n'; else printf '123\n'; fi ;;
             rm) [ "$2" = --force ] && [ "$3" = fixture-runner ] || return 1
                 touch "$fixture/removed"
                 printf 'runner-stopped\n' >> "$fixture/trace" ;;
@@ -142,13 +203,22 @@ heritage_rollback_case() (
 )
 
 for environment in qa production; do
-    expect_failed "$environment-retire-interrupt" '' heritage_rollback_case "$environment" interrupted
+    expect_failed "$environment-retire-interrupt" '' retirement_rollback_case "$environment" interrupted
     [ "$(cat "$test_dir/heritage-rollback-$environment-interrupted/trace")" = $'runner-stopped\nrestore' ]
-    expect_failed "$environment-retire-unowned" 'ROLLBACK_FAILED' heritage_rollback_case "$environment" unowned
+    expect_failed "$environment-retire-unowned" 'ROLLBACK_FAILED' retirement_rollback_case "$environment" unowned
     ! test -e "$test_dir/heritage-rollback-$environment-unowned/trace"
     expect_failed "$environment-retire-after-restart" 'HERITAGE_POST_RESTART_CHECK_FAILED' \
-        heritage_rollback_case "$environment" after-restart
+        retirement_rollback_case "$environment" after-restart
     ! test -e "$test_dir/heritage-rollback-$environment-after-restart/trace"
+    expect_failed "$environment-dashboard2-interrupt" '' retirement_rollback_case "$environment" interrupted dashboard2
+    [ "$(cat "$test_dir/dashboard2-rollback-$environment-interrupted/trace")" = $'runner-stopped\nrestore' ]
+    expect_failed "$environment-dashboard2-unowned" 'ROLLBACK_FAILED' retirement_rollback_case "$environment" unowned dashboard2
+    ! test -e "$test_dir/dashboard2-rollback-$environment-unowned/trace"
+    expect_failed "$environment-dashboard2-wrong-name" 'ROLLBACK_FAILED' retirement_rollback_case "$environment" wrong-name dashboard2
+    ! test -e "$test_dir/dashboard2-rollback-$environment-wrong-name/trace"
+    expect_failed "$environment-dashboard2-after-restart" 'DASHBOARD2_POST_RESTART_CHECK_FAILED' \
+        retirement_rollback_case "$environment" after-restart dashboard2
+    ! test -e "$test_dir/dashboard2-rollback-$environment-after-restart/trace"
 done
 
 dms_runtime_path() (
@@ -518,5 +588,15 @@ record_line="$(grep -n '^record_promoted_release$' "$deploy" | cut -d: -f1)"
 go_line="$(grep -n "^printf 'QA_DEPLOY=GO" "$deploy" | head -n1 | cut -d: -f1)"
 (( smoke_line < record_line && record_line < go_line ))
 grep -Fq 'compose_cmd logs --since "$smoke_since" --no-color --tail=300' "$deploy"
+
+for environment in qa production; do
+    wrapper="$script_dir/../$environment/baseer-$environment-deploy"
+    checksum_line="$(grep -n 'dashboard2-recovery-check.log' "$wrapper" | cut -d: -f1)"
+    runner_line="$(grep -n 'run --rm --no-deps -T --name "$dashboard2_container"' "$wrapper" | cut -d: -f1)"
+    receipt_line="$(grep -n "grep -Fxq 'DASHBOARD2_RETIREMENT=GO'" "$wrapper" | cut -d: -f1)"
+    traffic_line="$(grep -n 'then dashboard2_admitted_traffic=1; fi' "$wrapper" | cut -d: -f1)"
+    (( checksum_line < runner_line && runner_line < receipt_line && receipt_line < traffic_line ))
+    grep -Fq 'require_dashboard2_retirement_helper ' "$wrapper"
+done
 
 printf 'QA_DEPLOY_GUARD_TESTS=PASS\n'

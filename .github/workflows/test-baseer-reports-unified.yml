@@ -8,7 +8,6 @@ on:
       - custom_addons/baseer_operations_report/**
       - custom_addons/baseer_account_activity/**
       - custom_addons/baseer_general_ledger_report/**
-      - custom_addons/baseer_trial_balance_report/**
       - custom_addons/baseer_balance_sheet_report/**
       - custom_addons/baseer_profit_loss_report/**
       - custom_addons/baseer_aged_receivable_report/**
@@ -29,7 +28,7 @@ permissions:
 
 jobs:
   unified-export-tests:
-    name: Odoo 19 ten-provider exports and details
+    name: Odoo 19 unified report exports and details
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
@@ -72,7 +71,7 @@ jobs:
           set -Eeuo pipefail
           modules=(
             baseer_operations_report baseer_account_activity
-            baseer_general_ledger_report baseer_trial_balance_report
+            baseer_general_ledger_report
             baseer_balance_sheet_report baseer_profit_loss_report
             baseer_aged_receivable_report baseer_aged_payable_report
             baseer_tax_report baseer_pos_tobacco_report
@@ -99,7 +98,7 @@ jobs:
           for module in "${modules[@]}"; do
             grep -F "$module.tests." "$log" | grep 'Starting ' > /dev/null
           done
-          for provider in owner activity general_ledger trial_balance balance_sheet profit_loss aged_receivable aged_payable vat tobacco; do
+          for provider in owner activity general_ledger balance_sheet profit_loss aged_receivable aged_payable vat tobacco; do
             for format in xlsx pdf; do
               test -s "$RUNNER_TEMP/baseer-unified-exports/files/$provider-export-ar.$format"
             done

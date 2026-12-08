@@ -24,7 +24,6 @@ class BaseerReportExport(models.AbstractModel):
             'operations_gross': 'baseer.operations.report',
             'activity': 'baseer.account.activity',
             'general_ledger': 'baseer.general.ledger.report',
-            'trial_balance': 'baseer.trial.balance.report',
             'balance_sheet': 'baseer.balance.sheet.report',
             'profit_loss': 'baseer.profit.loss.report',
             'aged_receivable': 'baseer.aged.receivable.report',

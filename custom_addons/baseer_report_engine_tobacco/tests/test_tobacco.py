@@ -60,7 +60,24 @@ class TobaccoReportCase(EngineCase):
         self.env['res.lang']._activate_lang('ar_001')
         self.env['ir.module.module']._load_module_terms(['baseer_report_engine_tobacco'], ['ar_001'], overwrite=True)
         menu = self.env.ref('baseer_report_engine_tobacco.menu_tobacco')
+        action = self.env.ref('baseer_report_engine_tobacco.action_tobacco')
         self.assertEqual(menu.with_context(lang='ar_001').name, 'رسوم خدمة التبغ')
+        self.assertEqual(menu.parent_id, self.env.ref('account.menu_finance_reports'))
+        self.assertEqual(menu.action, action)
+        self.assertEqual(action.tag, 'baseer_accounting_tobacco_register')
+        self.assertIn('tobacco_service_fee', action.context)
+
+    def test_reporting_menu_preserves_detailed_and_accounting_access(self):
+        menu_id = self.env.ref('baseer_report_engine_tobacco.menu_tobacco').id
+        for label, groups, expected in (
+            ('accounting', 'account.group_account_readonly', True),
+            ('invoice_pos', 'account.group_account_invoice,point_of_sale.group_pos_user', True),
+            ('invoice_only', 'account.group_account_invoice', False),
+        ):
+            with self.subTest(role=label):
+                user = new_test_user(self.env, login=f'tobacco_menu_{label}', groups=groups)
+                visible = self.env['ir.ui.menu'].with_user(user)._visible_menu_ids()
+                self.assertEqual(menu_id in visible, expected)
 
     def test_account_discovery_and_company_sections(self):
         from odoo import Command

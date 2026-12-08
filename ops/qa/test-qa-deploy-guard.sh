@@ -93,6 +93,7 @@ retirement_policy_case() (
         HERITAGE_RETIREMENT=1) [ "$heritage_retirement:$addon_retirement" = 1: ] ;;
         DASHBOARD2_RETIREMENT=1) [ "$heritage_retirement:$addon_retirement" = 0:dashboard2 ] ;;
         BWORK_RETIREMENT=1) [ "$heritage_retirement:$addon_retirement" = 0:bwork ] ;;
+        SPREADSHEET_PLUS_RETIREMENT=1) [ "$heritage_retirement:$addon_retirement" = 0:spreadsheet_plus ] ;;
         *) [ "$heritage_retirement:$addon_retirement" = 0: ] ;;
     esac
 )
@@ -152,7 +153,7 @@ for environment in qa production; do
                 retirement_policy_case "$wrapper" baseer-zatca-test ZATCA_BOOTSTRAP_RECOMPUTE=1 \
                     baseer_zatca_pos_scope DASHBOARD2_RETIREMENT=1
         fi
-        for family in dashboard2 bwork; do
+        for family in dashboard2 bwork spreadsheet_plus; do
             addon_retirement_helper_case "$wrapper" 100644 "$family"
             expect_failed "$wrapper-$family-missing-helper" 'addon retirement helper is missing or unsafe' \
                 addon_retirement_helper_case "$wrapper" missing "$family"
@@ -170,6 +171,16 @@ for environment in qa production; do
             retirement_policy_case "$wrapper" "$bwork_target" BWORK_RETIREMENT=1 baseer_bwork
         expect_failed "$wrapper-bwork-other-mode" 'invalid Dashboard 2 retirement policy' \
             retirement_policy_case "$wrapper" "$bwork_target" BWORK_RETIREMENT=1 "$bwork_scope" DASHBOARD2_RETIREMENT=1
+        sheets_target="baseer-spreadsheet-plus-retirement-${environment/production/prod}"
+        retirement_policy_case "$wrapper" "$sheets_target" SPREADSHEET_PLUS_RETIREMENT=1 baseer_financial_dashboard
+        expect_failed "$wrapper-sheets-wrong-release" 'invalid Spreadsheet Plus retirement policy' \
+            retirement_policy_case "$wrapper" baseer-other-test SPREADSHEET_PLUS_RETIREMENT=1 baseer_financial_dashboard
+        expect_failed "$wrapper-sheets-missing-flag" 'invalid Spreadsheet Plus retirement policy' \
+            retirement_policy_case "$wrapper" "$sheets_target" '' baseer_financial_dashboard
+        expect_failed "$wrapper-sheets-wrong-scope" 'invalid Spreadsheet Plus retirement policy' \
+            retirement_policy_case "$wrapper" "$sheets_target" SPREADSHEET_PLUS_RETIREMENT=1 baseer_spreadsheet_dashboards_plus
+        expect_failed "$wrapper-sheets-other-mode" 'invalid Spreadsheet Plus retirement policy' \
+            retirement_policy_case "$wrapper" "$bwork_target" BWORK_RETIREMENT=1 "$bwork_scope" SPREADSHEET_PLUS_RETIREMENT=1
     done
 done
 
@@ -291,7 +302,7 @@ addon_retirement_route_case() (
     select_active_target
     verify_addon_retirement_route
 )
-for family in dashboard2 bwork; do
+for family in dashboard2 bwork spreadsheet_plus; do
     addon_retirement_route_case "$preview_route" 0 "$family"
     expect_failed "$family-unrehearsed-primary" 'requires the reviewed active QA route' addon_retirement_route_case "$primary_route" 0 "$family"
     expect_failed "$family-explicit-preview" 'requires the reviewed active QA route' addon_retirement_route_case "$preview_route" 1 "$family"

@@ -1,12 +1,12 @@
 /** @odoo-module **/
 
 import { expect, test } from "@odoo/hoot";
-import { allowedReports, initialReportKey, reportsWithoutAccountingDuplicates } from "@baseer_reports_menu/report_hub";
+import { allowedReports, initialReportKey, legacyReceivableActionOptions, reportsWithoutAccountingDuplicates } from "@baseer_reports_menu/report_hub";
 import { ReportSelector } from "@baseer_reports_menu/report_selector";
 
 class ReportComponent {}
 
-test("only reports with a visible accounting action disappear from the hub", () => {
+test("retired receivables and visible accounting duplicates disappear from the hub", () => {
     const profit = { key: "profit_loss", label: { en: "Profit and Loss" } };
     const activity = { key: "account_activity" };
     const receivable = { key: "aged_receivable" };
@@ -18,7 +18,7 @@ test("only reports with a visible accounting action disappear from the hub", () 
         { xmlid: "baseer_report_engine_vat.menu_vat", actionID: false },
     ];
 
-    expect(reportsWithoutAccountingDuplicates(reports, [], 1)).toEqual(reports);
+    expect(reportsWithoutAccountingDuplicates(reports, [], 1)).toEqual([profit, activity, vat]);
     const visible = reportsWithoutAccountingDuplicates(reports, menus, 1);
     expect(visible.map((report) => report.key)).toEqual(["profit_loss", "account_activity", "vat"]);
     expect(visible[0].label.ar).toBe("الربح والخسارة شامل الضريبة");
@@ -89,4 +89,20 @@ test("legacy wizard forms are never mounted as report pages", async () => {
     const reports = [{ key: "vat", sequence: 10, kind: "form", actionXmlId: "legacy",
         groups: ["accounting"] }];
     expect(await allowedReports(reports, async () => true)).toEqual([]);
+});
+
+test("a legacy receivables link preserves a cutoff through the native report and requires menu access", () => {
+    const menu = { xmlid: "baseer_report_engine.menu_aged_receivable", actionID: 10 };
+    expect(legacyReceivableActionOptions([])).toBe(null);
+    expect(legacyReceivableActionOptions([{ ...menu, actionID: false }])).toBe(null);
+    expect(legacyReceivableActionOptions([menu], { cutoff_date: "wrong" })).toEqual({
+        stackPosition: "replaceCurrentAction",
+    });
+    expect(legacyReceivableActionOptions([menu], { cutoff_date: "2026-11-30" })).toEqual({
+        stackPosition: "replaceCurrentAction",
+        additionalContext: { baseer_options: {
+            preset: "custom", as_of: "2026-11-30", posted_only: true, aging_basis: "due_date",
+            account_types: ["receivable", "non_trade_receivable"],
+        } },
+    });
 });

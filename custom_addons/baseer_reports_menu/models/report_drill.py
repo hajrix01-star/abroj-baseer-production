@@ -8,7 +8,6 @@ PROVIDERS = {
     'activity': 'baseer.account.activity',
     'general_ledger': 'baseer.general.ledger.report',
     'profit_loss': 'baseer.profit.loss.report',
-    'aged_receivable': 'baseer.aged.receivable.report',
     'vat': 'baseer.tax.report.wizard',
     'tobacco': 'baseer.pos.tobacco.report.wizard',
 }

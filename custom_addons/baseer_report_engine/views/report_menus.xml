@@ -51,6 +51,11 @@
     <menuitem id="menu_aged_receivable" name="Aged Receivable" parent="account.menu_finance_reports"
         action="action_aged_receivable" sequence="60"
         groups="account.group_account_readonly,account.group_account_user,account.group_account_manager"/>
+    <record id="action_legacy_aged_receivable" model="ir.actions.client">
+        <field name="name">Aged Receivable</field>
+        <field name="tag">baseer_report_engine</field>
+        <field name="context">{'report_code': 'aged_receivable', 'baseer_legacy_receivable': True, 'baseer_options': {'account_types': ['receivable', 'non_trade_receivable'], 'posted_only': True, 'aging_basis': 'due_date'}}</field>
+    </record>
     <record id="action_aged_payable" model="ir.actions.client">
         <field name="name">Aged Payable</field>
         <field name="tag">baseer_report_engine</field>

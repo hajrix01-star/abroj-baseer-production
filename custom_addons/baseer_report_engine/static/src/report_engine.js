@@ -22,6 +22,9 @@ export class BaseerReportEngine extends Component {
         this.actionService = useService("action");
         this.reportCode = this.props.action?.context?.report_code
             || this.props.action?.params?.report_code;
+        this.legacyReceivable = this.reportCode === "aged_receivable"
+            && this.props.action?.context?.baseer_legacy_receivable === true;
+        this.companyScopeGeneration = 0;
         this.state = useState({
             loading: true,
             exporting: false,
@@ -47,6 +50,7 @@ export class BaseerReportEngine extends Component {
             options: this.plainOptions(), folded: { ...this.state.folded },
             accounts: JSON.parse(JSON.stringify(this.state.accounts)), search: this.state.search,
             agedSort: this.state.agedSort,
+            ...(this.legacyReceivable ? { companyId: this.activeCompanyId } : {}),
         } }) });
         this.requestToken = 0;
         useBus(userBus, "ACTIVE_COMPANIES_CHANGED", () => this.reload());
@@ -58,6 +62,26 @@ export class BaseerReportEngine extends Component {
     get categoriesLabel() { return _t("Partner Categories"); }
     get partnerLabel() { return _t("Partner"); }
     get unreconciledLabel() { return _t("Unreconciled Entries"); }
+    get activeCompanyId() { return Number(user.activeCompany?.id) || 0; }
+    get reportContext() {
+        return this.legacyReceivable ? { allowed_company_ids: [this.activeCompanyId] } : {};
+    }
+
+    callReport(method, args) {
+        return this.orm.call("baseer.report.engine", method, args,
+            this.legacyReceivable ? { context: this.reportContext } : undefined);
+    }
+
+    async openReportAction(method, args) {
+        const generation = this.companyScopeGeneration;
+        const context = this.reportContext;
+        const action = await this.callReport(method, args);
+        if (generation !== this.companyScopeGeneration) return;
+        if (this.legacyReceivable) {
+            action.context = { ...action.context, ...context };
+        }
+        await this.actionService.doAction(action);
+    }
 
     get rtl() {
         return (user.lang || "").startsWith("ar");
@@ -141,13 +165,23 @@ export class BaseerReportEngine extends Component {
             this.state.error = "Missing report.";
             return;
         }
+        if (this.legacyReceivable) {
+            this.companyScopeGeneration++;
+            this.requestToken++;
+            this.state.payload = null;
+            this.state.options = {};
+            this.state.partnerNames = {};
+            this.state.categoryNames = {};
+            this.state.exporting = false;
+            if (this.restoredState?.companyId !== this.activeCompanyId) this.restoredState = null;
+        }
+        const generation = this.companyScopeGeneration;
         this.state.loading = true;
         this.state.error = "";
         this.state.accounts = {};
         try {
-            const bootstrap = await this.orm.call(
-                "baseer.report.engine", "get_bootstrap", [this.reportCode],
-            );
+            const bootstrap = await this.callReport("get_bootstrap", [this.reportCode]);
+            if (generation !== this.companyScopeGeneration) return;
             this.state.labels = bootstrap.labels;
             this.state.presets = bootstrap.presets;
             this.state.units = bootstrap.units;
@@ -162,18 +196,24 @@ export class BaseerReportEngine extends Component {
             this.state.search = this.restoredState?.search || "";
             this.state.agedSort = this.restoredState?.agedSort || null;
             await this.loadReport();
+            if (generation !== this.companyScopeGeneration) return;
             if (this.isPartnerLedger) await this.loadSelectionNames();
+            if (generation !== this.companyScopeGeneration) return;
             if (this.restoredState) {
                 this.state.folded = this.restoredState.folded || {};
                 const saved = this.restoredState.accounts || {};
                 if (this.isLedger) {
                     for (const line of this.state.payload.lines) {
-                        if (this.isPartnerLedger && !this.state.folded[line.code] && line.foldable) await this.loadLedger(line, 0);
+                        if (this.isPartnerLedger && !this.state.folded[line.code] && line.foldable) {
+                            await this.loadLedger(line, 0);
+                            if (generation !== this.companyScopeGeneration) return;
+                        }
                         const count = (saved[line.code]?.rows || []).filter((row) => row.type === "item").length;
                         while (this.state.accounts[line.code]?.has_more &&
                                this.state.accounts[line.code].rows.filter((row) => row.type === "item").length < count) {
                             const previousOffset = this.state.accounts[line.code].next_offset;
                             await this.loadLedger(line, previousOffset);
+                            if (generation !== this.companyScopeGeneration) return;
                             if (this.state.accounts[line.code]?.next_offset === previousOffset) break;
                         }
                     }
@@ -185,6 +225,7 @@ export class BaseerReportEngine extends Component {
             const target = this.props.action?.context?.baseer_options?.unfolded_accounts?.[0];
             if (target) setTimeout(() => document.querySelector(`[data-ledger-account="${target[0]}-${target[1]}"]`)?.scrollIntoView({block: "center"}), 100);
         } catch (error) {
+            if (generation !== this.companyScopeGeneration) return;
             this.state.loading = false;
             this.state.error = error?.data?.message || this.state.labels.error || "Error";
         }
@@ -196,9 +237,7 @@ export class BaseerReportEngine extends Component {
         this.state.loading = true;
         this.state.error = "";
         try {
-            const payload = await this.orm.call(
-                "baseer.report.engine", "get_report", [this.reportCode, options],
-            );
+            const payload = await this.callReport("get_report", [this.reportCode, options]);
             if (token !== this.requestToken) {
                 return;
             }
@@ -216,6 +255,7 @@ export class BaseerReportEngine extends Component {
             this.state.accounts = {};
             if (this.isAged && this.state.options.unfold_all) {
                 await this.unfoldAll();
+                if (token !== this.requestToken) return;
             }
             if (this.isLedger) {
                 for (const line of payload.lines) {
@@ -333,23 +373,29 @@ export class BaseerReportEngine extends Component {
     }
 
     async loadLedger(line, offset) {
+        const generation = this.companyScopeGeneration;
         try {
-            const page = await this.orm.call("baseer.report.engine", "get_ledger_lines",
+            const page = await this.callReport("get_ledger_lines",
                 [this.reportCode, this.plainOptions(), this.isPartnerLedger ? line.partner_id : line.account_id, this.isPartnerLedger ? false : line.company_id, offset]);
+            if (generation !== this.companyScopeGeneration) return;
             const old = offset ? this.state.accounts[line.code]?.rows || [] : [];
             this.state.accounts[line.code] = { ...page, rows: [...old, ...page.rows] };
-        } catch (error) { this.state.error = error?.data?.message || this.state.labels.error || "Error"; }
+        } catch (error) {
+            if (generation === this.companyScopeGeneration) this.state.error = error?.data?.message || this.state.labels.error || "Error";
+        }
     }
 
     async openPartner(line) {
-        const action = await this.orm.call("baseer.report.engine", "get_partner_action", [line.partner_id]);
-        await this.actionService.doAction(action);
+        await this.openReportAction("get_partner_action", [line.partner_id]);
     }
 
     async loadSelectionNames() {
+        const generation = this.companyScopeGeneration;
+        const options = this.legacyReceivable ? { context: this.reportContext } : undefined;
         for (const [key, model, names] of [["partner_ids", "res.partner", "partnerNames"], ["partner_category_ids", "res.partner.category", "categoryNames"]]) {
             const ids = this.state.options[key] || [];
-            const records = ids.length ? await this.orm.read(model, ids, ["display_name"]) : [];
+            const records = ids.length ? await this.orm.read(model, ids, ["display_name"], options) : [];
+            if (generation !== this.companyScopeGeneration) return;
             this.state[names] = Object.fromEntries(records.map(r => [r.id, r.display_name]));
         }
     }
@@ -358,8 +404,10 @@ export class BaseerReportEngine extends Component {
         return (this.state.options[key] || []).map(id => ({ id, text: names[id] || String(id), onDelete: () => this.removeSelection(key, id) }));
     }
     async selectRecords(key, records) {
+        const generation = this.companyScopeGeneration;
         this.state.options[key] = [...new Set([...(this.state.options[key] || []), ...records.map(r => r.id)])];
         await this.loadSelectionNames();
+        if (generation !== this.companyScopeGeneration) return;
         await this.loadReport();
     }
     removeSelection(key, id) { this.state.options[key] = this.state.options[key].filter(x => x !== id); this.loadReport(); }
@@ -373,21 +421,19 @@ export class BaseerReportEngine extends Component {
     }
 
     async openGeneralLedger(line) {
-        const action = await this.orm.call("baseer.report.engine", "get_general_ledger_action",
+        await this.openReportAction("get_general_ledger_action",
             [this.reportCode, this.plainOptions(), line.account_id, line.company_id]);
-        await this.actionService.doAction(action);
     }
 
     async openMove(id) {
-        const action = await this.orm.call("baseer.report.engine", "get_move_action", [id]);
-        await this.actionService.doAction(action);
+        await this.openReportAction("get_move_action", [id]);
     }
 
     async loadAccounts(code) {
         this.state.accounts[code] = { loading: true, rows: [] };
         try {
-            const result = await this.orm.call(
-                "baseer.report.engine", "get_line_accounts",
+            const result = await this.callReport(
+                "get_line_accounts",
                 [this.reportCode, this.plainOptions(), code],
             );
             this.state.accounts[code] = { loading: false, rows: result.accounts };
@@ -408,33 +454,30 @@ export class BaseerReportEngine extends Component {
         if (!amount.drill) {
             return;
         }
-        const action = await this.orm.call(
-            "baseer.report.engine", "get_move_line_action",
+        await this.openReportAction(
+            "get_move_line_action",
             [this.reportCode, this.plainOptions(), line.source_code || line.code, amount.key, accountId ?? false, companyId ?? false],
         );
-        await this.actionService.doAction(action);
     }
 
     async exportPdf() {
+        const generation = this.companyScopeGeneration;
         this.state.exporting = true;
         try {
-            const action = await this.orm.call(
-                "baseer.report.engine", "export_pdf", [this.reportCode, this.plainOptions()],
-            );
-            await this.actionService.doAction(action);
+            await this.openReportAction("export_pdf", [this.reportCode, this.plainOptions()]);
         } catch (error) {
-            this.state.error = error?.data?.message || this.state.labels.error || "Error";
+            if (generation === this.companyScopeGeneration) this.state.error = error?.data?.message || this.state.labels.error || "Error";
         } finally {
-            this.state.exporting = false;
+            if (generation === this.companyScopeGeneration) this.state.exporting = false;
         }
     }
 
     async exportXlsx() {
+        const generation = this.companyScopeGeneration;
         this.state.exporting = true;
         try {
-            const result = await this.orm.call(
-                "baseer.report.engine", "export_xlsx", [this.reportCode, this.plainOptions()],
-            );
+            const result = await this.callReport("export_xlsx", [this.reportCode, this.plainOptions()]);
+            if (generation !== this.companyScopeGeneration) return;
             const binary = atob(result.content);
             const bytes = new Uint8Array(binary.length);
             for (let index = 0; index < binary.length; index++) {
@@ -447,9 +490,9 @@ export class BaseerReportEngine extends Component {
             link.click();
             URL.revokeObjectURL(url);
         } catch (error) {
-            this.state.error = error?.data?.message || this.state.labels.error || "Error";
+            if (generation === this.companyScopeGeneration) this.state.error = error?.data?.message || this.state.labels.error || "Error";
         } finally {
-            this.state.exporting = false;
+            if (generation === this.companyScopeGeneration) this.state.exporting = false;
         }
     }
 
@@ -521,8 +564,7 @@ export class BaseerReportEngine extends Component {
     }
 
     async openDraftEntries() {
-        const action = await this.orm.call("baseer.report.engine", "get_draft_entries_action", [this.reportCode, this.plainOptions()]);
-        await this.actionService.doAction(action);
+        await this.openReportAction("get_draft_entries_action", [this.reportCode, this.plainOptions()]);
     }
 
     selectPreset(key) {
@@ -541,8 +583,9 @@ export class BaseerReportEngine extends Component {
         if (this.isPartnerLedger) {
             this.state.options.unfold_all = true;
             const token = this.requestToken;
+            const generation = this.companyScopeGeneration;
             try {
-                const pages = await this.orm.call("baseer.report.engine", "get_partner_items_batch",
+                const pages = await this.callReport("get_partner_items_batch",
                     [this.reportCode, this.plainOptions()]);
                 if (token !== this.requestToken || !this.state.options.unfold_all) return;
                 for (const line of this.state.payload.lines.filter(line => line.foldable)) {
@@ -552,7 +595,9 @@ export class BaseerReportEngine extends Component {
                         this.state.accounts[line.code] = { ...page, rows: [...(page.initial ? [page.initial] : []), ...page.items] };
                     }
                 }
-            } catch (error) { this.state.error = error?.data?.message || this.state.labels.error || "Error"; }
+            } catch (error) {
+                if (generation === this.companyScopeGeneration) this.state.error = error?.data?.message || this.state.labels.error || "Error";
+            }
             return;
         }
         if (this.isLedger) { this.state.options.unfold_all = true; await this.loadReport(); return; }
@@ -561,7 +606,7 @@ export class BaseerReportEngine extends Component {
         const codes = lines.filter((line) => line.has_accounts).map((line) => line.code);
         if (!codes.length) return;
         try {
-            const results = await this.orm.call("baseer.report.engine", "get_lines_accounts",
+            const results = await this.callReport("get_lines_accounts",
                 [this.reportCode, this.plainOptions(), codes]);
             for (const result of results) {
                 this.state.accounts[result.line_code] = { loading: false, rows: result.accounts };

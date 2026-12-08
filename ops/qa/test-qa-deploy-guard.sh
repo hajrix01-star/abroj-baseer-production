@@ -90,9 +90,10 @@ retirement_policy_case() (
     source <(sed -n "/^$function_name() {/,/^}/p" "$script_dir/../$environment/$wrapper")
     "$function_name" "$fixture"
     case "$marker" in
-        HERITAGE_RETIREMENT=1) [ "$heritage_retirement:$dashboard2_retirement" = 1:0 ] ;;
-        DASHBOARD2_RETIREMENT=1) [ "$heritage_retirement:$dashboard2_retirement" = 0:1 ] ;;
-        *) [ "$heritage_retirement:$dashboard2_retirement" = 0:0 ] ;;
+        HERITAGE_RETIREMENT=1) [ "$heritage_retirement:$addon_retirement" = 1: ] ;;
+        DASHBOARD2_RETIREMENT=1) [ "$heritage_retirement:$addon_retirement" = 0:dashboard2 ] ;;
+        BWORK_RETIREMENT=1) [ "$heritage_retirement:$addon_retirement" = 0:bwork ] ;;
+        *) [ "$heritage_retirement:$addon_retirement" = 0: ] ;;
     esac
 )
 
@@ -113,16 +114,16 @@ for environment in qa production; do
     done
 done
 
-dashboard2_helper_case() (
-    local wrapper=$1 mode=$2 environment=${1#baseer-}
+addon_retirement_helper_case() (
+    local wrapper=$1 mode=$2 addon_retirement=$3 environment=${1#baseer-}
     environment=${environment%%-*}
-    source <(sed -n '/^require_dashboard2_retirement_helper() {/,/^}/p' "$script_dir/../$environment/$wrapper")
+    source <(sed -n '/^require_addon_retirement_helper() {/,/^}/p' "$script_dir/../$environment/$wrapper")
     die() { printf '%s\n' "$*" >&2; exit 1; }
     git() {
-        [ "$*" = '-C fixture ls-tree approved-commit -- ops/shared/dashboard2-retirement.py' ] || return 1
-        [ "$mode" = missing ] || printf '%s blob fixture\tops/shared/dashboard2-retirement.py\n' "$mode"
+        [ "$*" = "-C fixture ls-tree approved-commit -- ops/shared/$addon_retirement-retirement.py" ] || return 1
+        [ "$mode" = missing ] || printf '%s blob fixture\tops/shared/%s-retirement.py\n' "$mode" "$addon_retirement"
     }
-    require_dashboard2_retirement_helper fixture approved-commit
+    require_addon_retirement_helper fixture approved-commit
 )
 
 for environment in qa production; do
@@ -151,11 +152,24 @@ for environment in qa production; do
                 retirement_policy_case "$wrapper" baseer-zatca-test ZATCA_BOOTSTRAP_RECOMPUTE=1 \
                     baseer_zatca_pos_scope DASHBOARD2_RETIREMENT=1
         fi
-        dashboard2_helper_case "$wrapper" 100644
-        expect_failed "$wrapper-dashboard2-missing-helper" 'Dashboard 2 retirement helper is missing or unsafe' \
-            dashboard2_helper_case "$wrapper" missing
-        expect_failed "$wrapper-dashboard2-symlink-helper" 'Dashboard 2 retirement helper is missing or unsafe' \
-            dashboard2_helper_case "$wrapper" 120000
+        for family in dashboard2 bwork; do
+            addon_retirement_helper_case "$wrapper" 100644 "$family"
+            expect_failed "$wrapper-$family-missing-helper" 'addon retirement helper is missing or unsafe' \
+                addon_retirement_helper_case "$wrapper" missing "$family"
+            expect_failed "$wrapper-$family-symlink-helper" 'addon retirement helper is missing or unsafe' \
+                addon_retirement_helper_case "$wrapper" 120000 "$family"
+        done
+        bwork_target="baseer-bwork-retirement-${environment/production/prod}"
+        bwork_scope=baseer_procurement_requests,baseer_access_roles
+        retirement_policy_case "$wrapper" "$bwork_target" BWORK_RETIREMENT=1 "$bwork_scope"
+        expect_failed "$wrapper-bwork-wrong-release" 'invalid BWork retirement policy' \
+            retirement_policy_case "$wrapper" baseer-other-test BWORK_RETIREMENT=1 "$bwork_scope"
+        expect_failed "$wrapper-bwork-missing-flag" 'invalid BWork retirement policy' \
+            retirement_policy_case "$wrapper" "$bwork_target" '' "$bwork_scope"
+        expect_failed "$wrapper-bwork-wrong-scope" 'invalid BWork retirement policy' \
+            retirement_policy_case "$wrapper" "$bwork_target" BWORK_RETIREMENT=1 baseer_bwork
+        expect_failed "$wrapper-bwork-other-mode" 'invalid Dashboard 2 retirement policy' \
+            retirement_policy_case "$wrapper" "$bwork_target" BWORK_RETIREMENT=1 "$bwork_scope" DASHBOARD2_RETIREMENT=1
     done
 done
 
@@ -163,7 +177,7 @@ retirement_rollback_case() (
     local environment=$1 mode=$2 family=${3:-heritage}
     local fixture="$test_dir/$family-rollback-$1-$2"
     local wrapper="$script_dir/../$environment/baseer-$environment-deploy"
-    source <(sed -n '/^stop_heritage_runner() {/,/^}/p; /^stop_dashboard2_runner() {/,/^}/p; /^rollback() {/,/^}/p' "$wrapper")
+    source <(sed -n '/^stop_heritage_runner() {/,/^}/p; /^stop_addon_retirement_runner() {/,/^}/p; /^rollback() {/,/^}/p' "$wrapper")
     mkdir -p "$fixture"
     backup=$fixture
     old_release="$fixture/old"
@@ -175,9 +189,10 @@ retirement_rollback_case() (
         heritage_container=$runner_name
         if [ "$mode" = after-restart ]; then heritage_admitted_traffic=1; fi
     else
-        dashboard2_container=$runner_name
-        if [ "$mode" = after-restart ]; then dashboard2_admitted_traffic=1; fi
-        if [ "$mode" = wrong-name ]; then dashboard2_container="unrelated-$run_id"; fi
+        addon_retirement=$family
+        addon_retirement_container=$runner_name
+        if [ "$mode" = after-restart ]; then addon_retirement_admitted_traffic=1; fi
+        if [ "$mode" = wrong-name ]; then addon_retirement_container="unrelated-$run_id"; fi
     fi
     service_quiesced=1 release_switched=1 database_mutated=1 ODOO_SERVICE=odoo target=primary
     compose=(mock_compose) compose_old=(mock_compose)
@@ -219,6 +234,11 @@ for environment in qa production; do
     expect_failed "$environment-dashboard2-after-restart" 'DASHBOARD2_POST_RESTART_CHECK_FAILED' \
         retirement_rollback_case "$environment" after-restart dashboard2
     ! test -e "$test_dir/dashboard2-rollback-$environment-after-restart/trace"
+    expect_failed "$environment-bwork-interrupt" '' retirement_rollback_case "$environment" interrupted bwork
+    [ "$(cat "$test_dir/bwork-rollback-$environment-interrupted/trace")" = $'runner-stopped\nrestore' ]
+    expect_failed "$environment-bwork-after-restart" 'BWORK_POST_RESTART_CHECK_FAILED' \
+        retirement_rollback_case "$environment" after-restart bwork
+    ! test -e "$test_dir/bwork-rollback-$environment-after-restart/trace"
 done
 
 dms_runtime_path() (
@@ -263,17 +283,19 @@ preview_route='{"TCP":{"8443":{"HTTPS":true}},"Web":{"baseer-live-qa.tail938958.
 route_case "$primary_route" primary
 route_case "$preview_route" noorix-preview
 
-dashboard2_route_case() (
+addon_retirement_route_case() (
     local json=$1
     load_guard
-    dashboard2_retirement=1 target=noorix-preview explicit_preview=$2
+    addon_retirement=$3 target=noorix-preview explicit_preview=$2
     qa_serve_status() { printf '%s\n' "$json"; }
     select_active_target
-    verify_dashboard2_retirement_route
+    verify_addon_retirement_route
 )
-dashboard2_route_case "$preview_route" 0
-expect_failed dashboard2-unrehearsed-primary 'requires the reviewed active QA route' dashboard2_route_case "$primary_route" 0
-expect_failed dashboard2-explicit-preview 'requires the reviewed active QA route' dashboard2_route_case "$preview_route" 1
+for family in dashboard2 bwork; do
+    addon_retirement_route_case "$preview_route" 0 "$family"
+    expect_failed "$family-unrehearsed-primary" 'requires the reviewed active QA route' addon_retirement_route_case "$primary_route" 0 "$family"
+    expect_failed "$family-explicit-preview" 'requires the reviewed active QA route' addon_retirement_route_case "$preview_route" 1 "$family"
+done
 
 expect_failed route-absent 'cannot safely determine active QA route' route_case '{}' primary
 expect_failed route-extra 'cannot safely determine active QA route' route_case '{"TCP":{"8443":{"HTTPS":true},"443":{"HTTPS":true}},"Web":{}}' primary
@@ -604,12 +626,12 @@ grep -Fq 'compose_cmd logs --since "$smoke_since" --no-color --tail=300' "$deplo
 
 for environment in qa production; do
     wrapper="$script_dir/../$environment/baseer-$environment-deploy"
-    checksum_line="$(grep -n 'dashboard2-recovery-check.log' "$wrapper" | cut -d: -f1)"
-    runner_line="$(grep -n 'run --rm --no-deps -T --name "$dashboard2_container"' "$wrapper" | cut -d: -f1)"
-    receipt_line="$(grep -n "grep -Fxq 'DASHBOARD2_RETIREMENT=GO'" "$wrapper" | cut -d: -f1)"
-    traffic_line="$(grep -n 'then dashboard2_admitted_traffic=1; fi' "$wrapper" | cut -d: -f1)"
+    checksum_line="$(grep -Fn '$addon_retirement-recovery-check.log' "$wrapper" | cut -d: -f1)"
+    runner_line="$(grep -Fn 'run --rm --no-deps -T --name "$addon_retirement_container"' "$wrapper" | cut -d: -f1)"
+    receipt_line="$(grep -Fn 'grep -Fxq "${addon_retirement^^}_RETIREMENT=GO"' "$wrapper" | cut -d: -f1)"
+    traffic_line="$(grep -Fn 'then addon_retirement_admitted_traffic=1; fi' "$wrapper" | cut -d: -f1)"
     (( checksum_line < runner_line && runner_line < receipt_line && receipt_line < traffic_line ))
-    grep -Fq 'require_dashboard2_retirement_helper ' "$wrapper"
+    grep -Fq 'require_addon_retirement_helper ' "$wrapper"
 done
 
 printf 'QA_DEPLOY_GUARD_TESTS=PASS\n'

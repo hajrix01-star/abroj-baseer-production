@@ -10,3 +10,18 @@ msgstr ""
 #: model:spreadsheet.dashboard,name:baseer_financial_dashboard.dashboard_financial_performance
 msgid "Financial performance"
 msgstr "الأداء المالي"
+
+#. module: baseer_financial_dashboard
+#: model:ir.model.fields,field_description:baseer_financial_dashboard.field_res_company__baseer_delivery_pos_cutover_date
+msgid "Delivery Sales POS Start Date"
+msgstr "تاريخ بدء احتساب مبيعات تطبيقات التوصيل من نقاط البيع"
+
+#. module: baseer_financial_dashboard
+#: model:ir.model.fields,field_description:baseer_financial_dashboard.field_res_company__baseer_delivery_commission_account_ids
+msgid "Delivery Commission Accounts"
+msgstr "حسابات عمولات تطبيقات التوصيل"
+
+#. module: baseer_financial_dashboard
+#: model:ir.model,name:baseer_financial_dashboard.model_baseer_financial_delivery_mapping
+msgid "Financial Dashboard Delivery Channel Mapping"
+msgstr "ربط قنوات التوصيل بلوحة الأداء المالي"

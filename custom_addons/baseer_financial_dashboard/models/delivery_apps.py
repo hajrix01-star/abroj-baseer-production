@@ -198,15 +198,10 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
             ('account_type', 'in', FEE_TYPES),
             ('name', 'ilike', 'commission'),
         ])
-        if 'baseer.dashboard2.settings' in self.env:
-            settings = self.env['baseer.dashboard2.settings'].sudo().search([
-                ('company_id', '=', company.id),
-            ], limit=1)
-            if settings and settings.app_commission_account_ids:
-                fee_pool = settings.app_commission_account_ids.filtered(
-                    lambda account: company in account.company_ids,
-                )
-                commission_accounts |= fee_pool
+        fee_pool = company.sudo().baseer_delivery_commission_account_ids.filtered(
+            lambda account: company in account.company_ids,
+        )
+        commission_accounts |= fee_pool
 
         if not commission_accounts and not named_fee_accounts:
             flags.append({
@@ -290,18 +285,14 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
                         'message': _('تعذر ربط حساب ذمم بتطبيق %s.', name_ar),
                     })
 
-        # dashboard2 maps, when installed, are an explicit confirmation — never a guess.
-        # If they disagree with the discovery above, flag the difference.
-        flags.extend(self._delivery_app_dashboard2_flags(company, apps))
+        flags.extend(self._delivery_app_mapping_flags(company, apps))
         for flag in flags:
             _logger.info('Delivery app discovery flag: %s', flag['code'])
         return apps, flags
 
-    def _delivery_app_dashboard2_flags(self, company, apps):
-        if 'baseer.dashboard2.channel.map' not in self.env:
-            return []
-        maps = self.env['baseer.dashboard2.channel.map'].sudo().search([
-            ('company_id', '=', company.id), ('kind', '=', 'app'), ('active', '=', True),
+    def _delivery_app_mapping_flags(self, company, apps):
+        maps = self.env['baseer.financial.delivery.mapping'].sudo().search([
+            ('company_id', '=', company.id),
         ])
         if not maps:
             return []
@@ -311,9 +302,9 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
             ('company_id', '=', company.id), ('type', 'in', ('bank', 'cash')),
         ]).mapped('default_account_id')
         for mapping in maps:
-            key = mapping.channel_id.key
+            key = mapping.app_key
             if key == 'other_app':
-                _logger.info('Dashboard 2 other app map was not auto-classified: %s', mapping.display_name)
+                _logger.info('Delivery channel map was not auto-classified: %s', mapping.display_name)
                 flags.append({
                     'severity': 'info',
                     'code': 'other_app_map',
@@ -323,7 +314,7 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
             app = discovered.get(key)
             if mapping.source == 'pos_method' and mapping.pos_payment_method_id:
                 if not app or mapping.pos_payment_method_id not in app['methods']:
-                    _logger.info('Dashboard 2 method map mismatch: %s to %s', mapping.pos_payment_method_id.display_name, key)
+                    _logger.info('Delivery method map mismatch: %s to %s', mapping.pos_payment_method_id.display_name, key)
                     flags.append({
                         'severity': 'warning',
                         'code': 'dashboard2_method_mismatch',
@@ -333,7 +324,7 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
                 if mapping.account_id.account_type == 'asset_cash' or mapping.account_id in liquidity_defaults:
                     continue
                 if not app or mapping.account_id not in app['receivables']:
-                    _logger.info('Dashboard 2 account map mismatch: %s to %s', mapping.account_id.display_name, key)
+                    _logger.info('Delivery account map mismatch: %s to %s', mapping.account_id.display_name, key)
                     flags.append({
                         'severity': 'warning',
                         'code': 'dashboard2_account_mismatch',
@@ -406,12 +397,7 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
             for account in app['receivables']:
                 if account.account_type != 'asset_cash':
                     receivable_to_app[account.id] = app['key']
-        cutover = False
-        if 'baseer.dashboard2.settings' in self.env:
-            settings = self.env['baseer.dashboard2.settings'].sudo().search([
-                ('company_id', '=', company.id),
-            ], limit=1)
-            cutover = settings.pos_cutover_date
+        cutover = company.sudo().baseer_delivery_pos_cutover_date
         amounts = {}
         if receivable_to_app:
             amounts = self._inclusive_typed_amounts(
@@ -452,15 +438,12 @@ class FinancialDashboardDeliveryApps(models.AbstractModel):
             for app in apps:
                 for method in app['methods']:
                     method_apps[method.id].add(app['key'])
-            if 'baseer.dashboard2.channel.map' in self.env:
-                maps = self.env['baseer.dashboard2.channel.map'].sudo().search([
-                    ('company_id', '=', company.id), ('kind', '=', 'app'),
-                    ('active', '=', True), ('source', '=', 'pos_method'),
-                    ('channel_id.key', 'in', [app['key'] for app in apps]),
-                ])
-                for mapping in maps:
-                    if mapping.pos_payment_method_id:
-                        method_apps[mapping.pos_payment_method_id.id].add(mapping.channel_id.key)
+            maps = self.env['baseer.financial.delivery.mapping'].sudo().search([
+                ('company_id', '=', company.id), ('source', '=', 'pos_method'),
+                ('app_key', 'in', [app['key'] for app in apps]),
+            ])
+            for mapping in maps:
+                method_apps[mapping.pos_payment_method_id.id].add(mapping.app_key)
             if method_apps:
                 start = datetime.combine(period['_start'] - timedelta(days=7), time.min)
                 end = datetime.combine(period['_end'] + timedelta(days=7), time.max)

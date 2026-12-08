@@ -38,6 +38,9 @@
     </t>
 
     <t t-name="baseer_financial_dashboard.SalesPayments" t-inherit="baseer_operations_report.Preview" t-inherit-mode="primary">
+        <xpath expr="//div[hasclass('o_baseer_reports_hub_status')]" position="attributes">
+            <attribute name="t-att-class">{'o_baseer_financial_refresh_status': state.report}</attribute>
+        </xpath>
         <xpath expr="//ReportExportButtons" position="attributes">
             <attribute name="revisions">state.report ? state.report.periods.map((period) => ({key: period.key, revision: period.revision})) : []</attribute>
         </xpath>

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates xml:space="preserve">
     <t t-name="baseer_financial_dashboard.ProfitLoss">
-        <main class="o_baseer_pl_report" t-att-dir="lang === 'ar' ? 'rtl' : 'ltr'" t-att-lang="lang">
+        <main class="o_baseer_pl_report" t-att-aria-busy="state.loading" t-att-dir="lang === 'ar' ? 'rtl' : 'ltr'" t-att-lang="lang">
             <header class="o_baseer_report_toolbar o_baseer_pl_toolbar">
                 <ReportSelector t-if="props.reportOptions" options="props.reportOptions" selectedKey="props.selectedReportKey" label="props.reportSelectorLabel" lang="lang" onSelect="props.onReportSelect"/>
                 <ReportExportButtons reportKey="'profit_loss'" filters="appliedFilters || undefined" lang="lang" disabled="!state.report || state.loading || state.printing"/>
@@ -26,7 +26,8 @@
                 </div>
             </header>
             <div t-if="state.error" class="alert alert-danger o_baseer_reports_hub_alert" role="alert" t-esc="state.error"/>
-            <div t-if="state.loading" class="o_baseer_reports_hub_status" role="status" t-esc="labels.loading"/>
+            <div t-if="state.loading" class="o_baseer_reports_hub_status"
+                t-att-class="{'o_baseer_financial_refresh_status': state.report}" role="status" t-esc="labels.loading"/>
             <div t-if="state.report" class="o_baseer_report_canvas o_baseer_financial_dashboard">
                 <section class="o_baseer_report o_baseer_pl_paper" t-att-aria-label="labels.title">
                     <header class="o_baseer_financial_head" data-testid="financial-header">

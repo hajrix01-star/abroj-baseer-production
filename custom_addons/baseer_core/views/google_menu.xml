@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <menuitem id="menu_google" name="Google" sequence="40"/>
+    <menuitem id="menu_google" name="Google" sequence="40"
+        web_icon="baseer_core,static/description/google.png"/>
 </odoo>

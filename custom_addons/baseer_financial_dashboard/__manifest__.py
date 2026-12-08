@@ -1,7 +1,7 @@
 {
     'name': 'Baseer Financial Dashboard',
     'summary': 'Read-only financial dashboard with profit and loss and sales payments tabs',
-    'version': '19.0.1.3.6',
+    'version': '19.0.1.3.7',
     'category': 'Accounting',
     'author': 'Baseer',
     'license': 'LGPL-3',

@@ -64,6 +64,93 @@ policy_case() (
     esac
 )
 
+# A retirement policy must never be handled as an ordinary module upgrade.
+heritage_policy_case() (
+    local wrapper=$1 target=$2 marker=$3 modules=$4 extra=${5:-}
+    local environment function_name
+    environment=${wrapper#baseer-}
+    environment=${environment%%-*}
+    release_id=$target run_id=123
+    POLICY_DIR="$(mktemp -d "$test_dir/heritage-policy.XXXXXXXX")"
+    local fixture="$POLICY_DIR/$release_id.env"
+    printf 'RELEASE_ID=%s\nCOMMIT=%040d\nMODULES=%s\n' "$release_id" 1 "$modules" > "$fixture"
+    if [ -n "$marker" ]; then printf '%s\n' "$marker" >> "$fixture"; fi
+    if [ -n "$extra" ]; then printf '%s\n' "$extra" >> "$fixture"; fi
+    die() { printf '%s\n' "$*" >&2; exit 1; }
+    require_safe_file() { test -f "$1"; }
+    stat() { printf 'root:root:600\n'; }
+    third_party_module_path() { printf 'test/%s\n' "$1"; }
+    declare -A APPROVED_MODULE_SET=()
+    if [[ "$wrapper" = *-deploy ]]; then
+        printf 'POLICY_REVISION=%040d\nAPPROVED_RUN_ID=123\n' 2 >> "$fixture"
+        function_name=load_policy
+    else
+        function_name=parse_policy
+    fi
+    source <(sed -n "/^$function_name() {/,/^}/p" "$script_dir/../$environment/$wrapper")
+    "$function_name" "$fixture"
+    if [ -n "$marker" ]; then [ "$heritage_retirement" = 1 ]; else [ "$heritage_retirement" = 0 ]; fi
+)
+
+for environment in qa production; do
+    target="baseer-heritage-retirement-${environment/production/prod}"
+    for action in approve-release deploy; do
+        wrapper="baseer-$environment-$action"
+        heritage_policy_case "$wrapper" "$target" HERITAGE_RETIREMENT=1 baseer_cash_report
+        heritage_policy_case "$wrapper" baseer-ordinary-test '' baseer_cash_report
+        expect_failed "$wrapper-retire-missing" 'invalid Heritage retirement policy' \
+            heritage_policy_case "$wrapper" "$target" '' baseer_cash_report
+        expect_failed "$wrapper-retire-other-id" 'invalid Heritage retirement policy' \
+            heritage_policy_case "$wrapper" baseer-other-test HERITAGE_RETIREMENT=1 baseer_cash_report
+        expect_failed "$wrapper-retire-wrong-scope" 'invalid Heritage retirement policy' \
+            heritage_policy_case "$wrapper" "$target" HERITAGE_RETIREMENT=1 baseer_cash_report,baseer_reports_menu
+        expect_failed "$wrapper-retire-third-party" 'invalid Heritage retirement policy' \
+            heritage_policy_case "$wrapper" "$target" HERITAGE_RETIREMENT=1 baseer_cash_report THIRD_PARTY_MODULES=eh_account_dynamic_reports
+    done
+done
+
+heritage_rollback_case() (
+    local environment=$1 mode=$2 fixture="$test_dir/heritage-rollback-$1-$2"
+    local wrapper="$script_dir/../$environment/baseer-$environment-deploy"
+    source <(sed -n '/^stop_heritage_runner() {/,/^}/p; /^rollback() {/,/^}/p' "$wrapper")
+    mkdir -p "$fixture"
+    backup=$fixture
+    old_release="$fixture/old"
+    BASE=$fixture
+    CURRENT="$BASE/current"
+    run_id=123
+    heritage_container="baseer-heritage-retirement-$environment-$run_id"
+    service_quiesced=1 release_switched=1 database_mutated=1 ODOO_SERVICE=odoo target=primary
+    compose=(mock_compose) compose_old=(mock_compose)
+    if [ "$mode" = after-restart ]; then heritage_admitted_traffic=1; fi
+    mock_compose() { :; }
+    compose_cmd() { :; }
+    wait_for_login() { :; }
+    start_qa_app() { :; }
+    docker() {
+        case "$1" in
+            ps) if [ ! -f "$fixture/removed" ]; then printf 'fixture-runner\n'; fi ;;
+            inspect) if [ "$mode" = unowned ]; then printf '999\n'; else printf '123\n'; fi ;;
+            rm) [ "$2" = --force ] && [ "$3" = fixture-runner ] || return 1
+                touch "$fixture/removed"
+                printf 'runner-stopped\n' >> "$fixture/trace" ;;
+            *) return 1 ;;
+        esac
+    }
+    restore_pair() { printf 'restore\n' >> "$fixture/trace"; }
+    rollback 143
+)
+
+for environment in qa production; do
+    expect_failed "$environment-retire-interrupt" '' heritage_rollback_case "$environment" interrupted
+    [ "$(cat "$test_dir/heritage-rollback-$environment-interrupted/trace")" = $'runner-stopped\nrestore' ]
+    expect_failed "$environment-retire-unowned" 'ROLLBACK_FAILED' heritage_rollback_case "$environment" unowned
+    ! test -e "$test_dir/heritage-rollback-$environment-unowned/trace"
+    expect_failed "$environment-retire-after-restart" 'HERITAGE_POST_RESTART_CHECK_FAILED' \
+        heritage_rollback_case "$environment" after-restart
+    ! test -e "$test_dir/heritage-rollback-$environment-after-restart/trace"
+done
+
 dms_runtime_path() (
     load_guard
     policy_third_party_modules=dms

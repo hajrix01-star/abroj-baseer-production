@@ -192,12 +192,15 @@ load_policy() {
     local key value seen_release=0 seen_commit=0 seen_modules=0 seen_third_party=0 seen_revision=0 seen_run=0
     policy="$POLICY_DIR/$release_id.env"
     require_safe_file "$policy" 600
+    local seen_heritage_retirement=0
+    heritage_retirement=0
     while IFS='=' read -r key value || [ -n "$key" ]; do
         case "$key" in
             RELEASE_ID) [ "$seen_release" -eq 0 ] || die 'duplicate RELEASE_ID'; policy_release_id=$value; seen_release=1 ;;
             COMMIT) [ "$seen_commit" -eq 0 ] || die 'duplicate COMMIT'; commit=$value; seen_commit=1 ;;
             MODULES) [ "$seen_modules" -eq 0 ] || die 'duplicate MODULES'; policy_modules=$value; seen_modules=1 ;;
             THIRD_PARTY_MODULES) [ "$seen_third_party" -eq 0 ] || die 'duplicate THIRD_PARTY_MODULES'; policy_third_party_modules=$value; seen_third_party=1 ;;
+            HERITAGE_RETIREMENT) [ "$seen_heritage_retirement" -eq 0 ] || die 'duplicate Heritage retirement policy'; heritage_retirement=$value; seen_heritage_retirement=1 ;;
             POLICY_REVISION) [ "$seen_revision" -eq 0 ] || die 'duplicate POLICY_REVISION'; policy_revision=$value; seen_revision=1 ;;
             APPROVED_RUN_ID) [ "$seen_run" -eq 0 ] || die 'duplicate APPROVED_RUN_ID'; approved_run_id=$value; seen_run=1 ;;
             ''|'#'*) ;;
@@ -223,6 +226,11 @@ load_policy() {
     done
     if [ "$seen_third_party" -eq 1 ]; then
         third_party_path="$(third_party_module_path "$policy_third_party_modules")" || die 'invalid third-party module'
+    fi
+    if [ "$release_id" = baseer-heritage-retirement-qa ] || [ "$seen_heritage_retirement" -eq 1 ]; then
+        [ "$release_id" = baseer-heritage-retirement-qa ] && [ "$heritage_retirement" = 1 ] \
+            && [ "$policy_modules" = baseer_cash_report ] && [ "$seen_third_party" -eq 0 ] \
+            || die 'invalid Heritage retirement policy'
     fi
 }
 
@@ -426,14 +434,31 @@ restore_pair() (
     ' || return 1
 )
 
+stop_heritage_runner() {
+    [ -n "${heritage_container:-}" ] || return 0
+    local runner
+    runner="$(docker ps -aq --filter "name=^/$heritage_container$")" || return 1
+    [ -n "$runner" ] || return 0
+    [ "$(docker inspect -f '{{index .Config.Labels "com.baseer.heritage-retirement"}}' "$runner")" = "$run_id" ] || return 1
+    docker rm --force "$runner" >/dev/null || return 1
+    runner="$(docker ps -aq --filter "name=^/$heritage_container$")" || return 1
+    [ -z "$runner" ]
+}
+
 rollback() {
     local status=${1:-$?} rollback_failed=0 stop_failed=0
     [ "$status" -ne 0 ] || status=1
     trap - ERR HUP INT TERM
     set +e
+    if [ "${heritage_admitted_traffic:-0}" -eq 1 ]; then
+        printf 'QA_DEPLOY=HERITAGE_POST_RESTART_CHECK_FAILED\n' > "$backup/result.env"
+        printf 'QA_DEPLOY=HERITAGE_POST_RESTART_CHECK_FAILED\n' >&2
+        exit 70
+    fi
     if [ "${release_switched:-0}" -eq 1 ]; then
         compose_cmd stop "$ODOO_SERVICE" >/dev/null 2>&1 || { rollback_failed=1; stop_failed=1; }
     fi
+    stop_heritage_runner || rollback_failed=1
     if [ "${database_mutated:-0}" -eq 1 ] && [ "$rollback_failed" -eq 0 ]; then
         restore_pair >/dev/null 2>&1 || rollback_failed=1
     fi
@@ -657,6 +682,7 @@ fi
 mkdir -m 0700 "$stage"
 copy_qa_source
 for module in "${APPROVED_MODULES[@]}"; do
+    [ "$heritage_retirement" -eq 0 ] || continue
     rm -rf -- "$stage/custom_addons/$module"
     mkdir -p "$stage/custom_addons"
     git -C "$stage.git" archive --format=tar "$commit" "custom_addons/$module" | \
@@ -666,6 +692,12 @@ if [ -n "${policy_third_party_modules:-}" ]; then
     rm -rf -- "$stage/$third_party_path"
     git -C "$stage.git" archive --format=tar "$commit" "$third_party_path" | \
         tar -x -C "$stage" --no-same-owner --no-same-permissions
+fi
+if [ "$heritage_retirement" -eq 1 ]; then
+    helper=ops/shared/heritage-retirement.py
+    [ "$(git -C "$stage.git" ls-tree "$commit" -- "$helper" | awk '{print $1}')" = 100644 ] \
+        || die 'Heritage retirement helper is missing or unsafe'
+    git -C "$stage.git" show "$commit:$helper" > "$stage.heritage-retirement.py"
 fi
 bwork_source_guard "$stage" "$stage.git"
 rm -rf -- "$stage.git"
@@ -681,6 +713,10 @@ upgrade_modules=()
 install_modules=()
 for module in "${APPROVED_MODULES[@]}" ${policy_third_party_modules:+"$policy_third_party_modules"}; do
     state="$(module_state "$module")"
+    if [ "$heritage_retirement" -eq 1 ]; then
+        [ "$state" = installed ] || die 'native cash viewer must already be installed'
+        continue
+    fi
     case "${BWORK_MODULE_MODE[$module]:-}" in
         UPGRADE) upgrade_modules+=("$module"); continue ;;
         INSTALL) install_modules+=("$module"); continue ;;
@@ -693,6 +729,10 @@ for module in "${APPROVED_MODULES[@]}" ${policy_third_party_modules:+"$policy_th
 done
 capacity_guard backup
 mkdir -m 0700 "$backup"
+if [ "$heritage_retirement" -eq 1 ]; then
+    install -o root -g root -m 0600 "$stage.heritage-retirement.py" "$backup/heritage-retirement.py"
+    rm -- "$stage.heritage-retirement.py"
+fi
 service_quiesced=1
 compose_cmd stop "$ODOO_SERVICE"
 capture_recovery_pair
@@ -707,6 +747,7 @@ fi
 ln -sfn "$release" "$CURRENT"
 release_switched=1
 odoo_command="odoo --config=/etc/odoo/odoo.conf --db_host=\"\$HOST\" --db_user=\"\$USER\" --db_password=\"\$PASSWORD\" --addons-path=$ADDONS_PATH -d $QA_DATABASE"
+heritage_shell_command="odoo shell ${odoo_command#odoo } --no-http --workers=0 --max-cron-threads=0"
 if [ "${#upgrade_modules[@]}" -gt 0 ]; then
     odoo_command+=" -u $(IFS=,; printf '%s' "${upgrade_modules[*]}")"
 fi
@@ -718,10 +759,24 @@ if [ "$bwork_native_upgrade" -eq 1 ]; then
     [ "${#upgrade_modules[@]}" -gt 0 ] || die 'native migration requires canonical upgrade list'
     odoo_command+=' --pre-upgrade-scripts=/mnt/baseer-addons/baseer_bwork/tools/canonical_pre_upgrade.py'
 fi
-database_mutated=1
-compose_cmd run --rm --no-deps --entrypoint sh "$ODOO_SERVICE" -lc "$odoo_command" > "$backup/module-upgrade.log" 2>&1
+if [ "$heritage_retirement" -eq 1 ]; then
+    sha256sum -c "$backup/recovery.sha256" > "$backup/heritage-recovery-check.log"
+    runner_name="baseer-heritage-retirement-qa-$run_id"
+    existing_runner="$(docker ps -aq --filter "name=^/$runner_name$")" || die 'cannot verify the Heritage retirement container name'
+    [ -z "$existing_runner" ] || die 'Heritage retirement container name is already in use'
+    heritage_container=$runner_name
+    database_mutated=1
+    compose_cmd run --rm --no-deps -T --name "$heritage_container" --label "com.baseer.heritage-retirement=$run_id" \
+        -e "BASEER_HERITAGE_DATABASE=$QA_DATABASE" --entrypoint sh "$ODOO_SERVICE" -lc "$heritage_shell_command" \
+        < "$backup/heritage-retirement.py" > "$backup/heritage-retirement.log" 2>&1
+    grep -Fxq 'HERITAGE_RETIREMENT=GO' "$backup/heritage-retirement.log" || die 'Heritage retirement checks did not pass'
+else
+    database_mutated=1
+    compose_cmd run --rm --no-deps --entrypoint sh "$ODOO_SERVICE" -lc "$odoo_command" > "$backup/module-upgrade.log" 2>&1
+fi
 bwork_verify "$release" "$backup/bwork-verified.json" compose_cmd
 smoke_since="$(date -u +%Y-%m-%dT%H:%M:%SZ)" || die 'cannot timestamp QA smoke attempt'
+if [ "$heritage_retirement" -eq 1 ]; then heritage_admitted_traffic=1; fi
 start_qa_app
 wait_for_login
 verify_preview_app_source || die 'running Noorix preview did not mount the approved report source'
@@ -733,4 +788,7 @@ verify_smoke_log
 record_promoted_release
 printf 'QA_DEPLOY=GO\nRELEASE_ID=%s\nRELEASE=%s\nBACKUP=%s\nCOMMIT=%s\nMODULES=%s\nTHIRD_PARTY_MODULES=%s\n' \
     "$release_id" "$release" "$backup" "$commit" "$policy_modules" "${policy_third_party_modules:-}" > "$backup/result.env"
+if [ "$heritage_retirement" -eq 1 ]; then
+    printf 'HERITAGE_RETIREMENT=GO\nREMOVED_MODULES=baseer_arabic_ui,baseer_cash_categories,eh_account_base,eh_account_dynamic_reports\n' | tee -a "$backup/result.env"
+fi
 printf 'QA_DEPLOY=GO\nRELEASE=%s\nBACKUP=%s\n' "$release" "$backup"

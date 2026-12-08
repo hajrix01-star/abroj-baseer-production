@@ -145,16 +145,17 @@ export class GoogleBusinessDashboard extends Component {
     }
 
     async refreshDashboard() {
-        if (!this.state.data?.can_sync) return;
-        await this.sync(true);
+        const locationId = this.state.data?.dashboard_refresh_location_id;
+        if (locationId) await this.sync(true, locationId);
     }
 
     setChartRange(range) {
         this.state.chartRange = range;
     }
 
-    async sync(automatic = false) {
-        const locationId = this.state.selectedLocationId;
+    async sync(automatic = false, locationId = this.state.selectedLocationId) {
+        const selection = this.state.selectedLocationId;
+        const reloadLocationId = automatic && this.state.data?.is_all_locations ? false : locationId;
         if (!locationId || this.state.syncing) {
             return;
         }
@@ -162,12 +163,12 @@ export class GoogleBusinessDashboard extends Component {
         try {
             const method = automatic ? "action_refresh_stale_dashboard" : "action_sync_read_only";
             const result = await this.orm.call("baseer.gbp.location", method, [[locationId]]);
-            if (automatic && result === "failed") {
+            if (automatic && result === "failed" && this.state.selectedLocationId === selection) {
                 this.notification.add(this.labels.refreshError, { type: "danger" });
             }
             if (!automatic) this.notification.add(this.labels.refreshed, { type: "success" });
-            if ((!automatic || result === "refreshed") && this.state.selectedLocationId === locationId) {
-                await this.load(locationId);
+            if ((!automatic || result === "refreshed") && this.state.selectedLocationId === selection) {
+                await this.load(reloadLocationId);
             }
         } catch (_error) {
             this.notification.add(this.labels.refreshError, { type: "danger" });

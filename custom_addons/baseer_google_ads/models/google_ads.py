@@ -862,7 +862,8 @@ class GadsDashboard(models.AbstractModel):
             connections = connections.filtered(lambda item: item.id == requested_connection_id)
         elif len(connections) > 1:
             # A report must never silently blend unrelated advertising accounts.
-            connections = connections[:1]
+            active_company = connections.filtered(lambda item: item.company_id == self.env.company)
+            connections = (active_company or connections)[:1]
         if not connections:
             raise AccessError(_("This Google Ads connection is not available to you."))
         base_domain = [("connection_id", "in", connections.ids), ("metric_date", ">=", start), ("metric_date", "<=", end)]

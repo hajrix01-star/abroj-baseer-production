@@ -50,6 +50,26 @@ class TestGoogleBusinessPolicy(TransactionCase):
         read.assert_called_once()
         self.assertFalse(self.location.last_source_sync_at)
 
+    def test_opening_all_locations_refreshes_only_the_active_company_target(self):
+        self.location.state = "connected"
+        other_company = self.env["res.company"].create({"name": "Other Google Business company"})
+        other_connection = self.connection.copy({
+            "company_id": other_company.id, "external_connection_id": "other-refresh-company",
+            "external_account_id": "accounts/other-refresh-company",
+        })
+        other_location = self.location.copy({
+            "company_id": other_company.id, "connection_id": other_connection.id,
+            "external_location_id": "accounts/test/locations/other-refresh-company",
+        })
+        self.manager.company_ids = [Command.link(other_company.id)]
+        dashboard = self.location.with_user(self.manager).with_context(
+            allowed_company_ids=[self.company.id, other_company.id],
+        )
+        data = dashboard.get_dashboard_data()
+        self.assertTrue(data["is_all_locations"])
+        self.assertEqual(data["dashboard_refresh_location_id"], self.location.id)
+        self.assertFalse(dashboard.get_dashboard_data(other_location.id)["dashboard_refresh_location_id"])
+
     def test_google_translation_trailer_is_not_kept_in_review_text(self):
         source = "تعليق العميل الأصلي\n\n(Translated by Google)\nThe translated review"
         self.assertEqual(_original_google_review_text(source), "تعليق العميل الأصلي")

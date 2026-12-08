@@ -405,6 +405,10 @@ class GbpLocation(models.Model):
         overall_rating = weighted_rating / Decimal(total_location_reviews) if total_location_reviews else Decimal("0")
         actions_total = metric_values["website_clicks"] + metric_values["calls"] + metric_values["directions"]
         last_syncs = [item for item in selected.mapped("last_source_sync_at") if item]
+        can_sync = self.env.user.has_group("baseer_google_business.group_gbp_manager")
+        refresh_locations = selected.filtered(
+            lambda item: item.company_id == self.env.company and item.state != "draft",
+        ) if can_sync else self.browse()
 
         return {
             "locations": [{
@@ -416,7 +420,8 @@ class GbpLocation(models.Model):
             "selected_location_id": selected.id if len(selected) == 1 else False,
             "is_all_locations": not location_id,
             "has_source_data": bool(last_syncs or review_count or metrics or total_location_reviews),
-            "can_sync": self.env.user.has_group("baseer_google_business.group_gbp_manager"),
+            "can_sync": can_sync,
+            "dashboard_refresh_location_id": refresh_locations.id if len(refresh_locations) == 1 else False,
             "summary": {
                 "rating": display_number(overall_rating, 2),
                 "reviews": display_number(review_count),

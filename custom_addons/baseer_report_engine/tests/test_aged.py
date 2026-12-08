@@ -24,8 +24,16 @@ class TestAged(EngineCase):
         other_company = self._company('Other aging company')
         other_journal = self._journal(other_company, 'AGE')
         other_offset = self._account(other_company, 'OT002', 'asset_current')
-        loan = self._account(self.company, 'AR002', 'asset_receivable')
-        loan.write({'company_ids': [Command.link(other_company.id)]})
+        loan = self.env['account.account'].with_company(self.company).create({
+            'name': 'Shared receivable',
+            'account_type': 'asset_receivable',
+            'company_ids': [Command.set([self.company.id, other_company.id])],
+            'code_mapping_ids': [
+                Command.create({'company_id': self.company.id, 'code': 'AR002'}),
+                Command.create({'company_id': other_company.id, 'code': 'AR002'}),
+            ],
+        })
+        self.receivable.reconcile = True
         partner = self.env['res.partner'].create({'name': 'Customer with an advance'})
         advance_only = self.env['res.partner'].create({'name': 'Employee with an advance'})
         invoice = self._entry(self.company, self.journal, '2041-04-01', self.receivable, self.other, 100)

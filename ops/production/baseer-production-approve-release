@@ -56,6 +56,7 @@ parse_policy() {
     dashboard2_retirement=0
     local seen_bwork_retirement=0 bwork_retirement=0
     local seen_spreadsheet_plus_retirement=0 spreadsheet_plus_retirement=0
+    local seen_legacy_reports_retirement=0 legacy_reports_retirement=0
     addon_retirement=''
     while IFS='=' read -r key value || [ -n "$key" ]; do
         case "$key" in
@@ -68,6 +69,7 @@ parse_policy() {
             DASHBOARD2_RETIREMENT) [ "$seen_dashboard2_retirement" -eq 0 ] || die 'duplicate Dashboard 2 retirement policy'; dashboard2_retirement=$value; seen_dashboard2_retirement=1 ;;
             BWORK_RETIREMENT) [ "$seen_bwork_retirement" -eq 0 ] || die 'duplicate BWork retirement policy'; bwork_retirement=$value; seen_bwork_retirement=1 ;;
             SPREADSHEET_PLUS_RETIREMENT) [ "$seen_spreadsheet_plus_retirement" -eq 0 ] || die 'duplicate Spreadsheet Plus retirement policy'; spreadsheet_plus_retirement=$value; seen_spreadsheet_plus_retirement=1 ;;
+            LEGACY_REPORTS_RETIREMENT) [ "$seen_legacy_reports_retirement" -eq 0 ] || die 'duplicate legacy report retirement policy'; legacy_reports_retirement=$value; seen_legacy_reports_retirement=1 ;;
             ''|'#'*) ;;
             *) die 'policy has an unknown key' ;;
         esac
@@ -135,6 +137,15 @@ parse_policy() {
             && [ "$seen_dashboard2_retirement" -eq 0 ] && [ "$seen_bwork_retirement" -eq 0 ] && [ "$seen_zatca_bootstrap" -eq 0 ] \
             || die 'invalid Spreadsheet Plus retirement policy'
         addon_retirement=spreadsheet_plus
+    fi
+    if [ "$release_id" = baseer-legacy-reports-retirement-prod ] || [ "$seen_legacy_reports_retirement" -eq 1 ]; then
+        [ "$release_id" = baseer-legacy-reports-retirement-prod ] && [ "$legacy_reports_retirement" = 1 ] \
+            && [ "$policy_modules" = baseer_report_engine ] \
+            && [ "$seen_third_party_modules_field" -eq 0 ] && [ "$seen_heritage_retirement" -eq 0 ] \
+            && [ "$seen_dashboard2_retirement" -eq 0 ] && [ "$seen_bwork_retirement" -eq 0 ] \
+            && [ "$seen_spreadsheet_plus_retirement" -eq 0 ] && [ "$seen_zatca_bootstrap" -eq 0 ] \
+            || die 'invalid legacy report retirement policy'
+        addon_retirement=legacy_reports
     fi
 }
 

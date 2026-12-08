@@ -205,6 +205,7 @@ load_policy() {
     dashboard2_retirement=0
     local seen_bwork_retirement=0 bwork_retirement=0
     local seen_spreadsheet_plus_retirement=0 spreadsheet_plus_retirement=0
+    local seen_legacy_reports_retirement=0 legacy_reports_retirement=0
     addon_retirement=''
     policy="$POLICY_DIR/$release_id.env"
     [ -f "$policy" ] && [ ! -L "$policy" ] || die 'release policy is missing or unsafe'
@@ -221,6 +222,7 @@ load_policy() {
             DASHBOARD2_RETIREMENT) [ "$seen_dashboard2_retirement" -eq 0 ] || die 'duplicate Dashboard 2 retirement policy'; dashboard2_retirement=$value; seen_dashboard2_retirement=1 ;;
             BWORK_RETIREMENT) [ "$seen_bwork_retirement" -eq 0 ] || die 'duplicate BWork retirement policy'; bwork_retirement=$value; seen_bwork_retirement=1 ;;
             SPREADSHEET_PLUS_RETIREMENT) [ "$seen_spreadsheet_plus_retirement" -eq 0 ] || die 'duplicate Spreadsheet Plus retirement policy'; spreadsheet_plus_retirement=$value; seen_spreadsheet_plus_retirement=1 ;;
+            LEGACY_REPORTS_RETIREMENT) [ "$seen_legacy_reports_retirement" -eq 0 ] || die 'duplicate legacy report retirement policy'; legacy_reports_retirement=$value; seen_legacy_reports_retirement=1 ;;
             POLICY_REVISION) [ "$seen_revision" -eq 0 ] || die 'duplicate policy revision'; policy_revision=$value; seen_revision=1 ;;
             APPROVED_RUN_ID) [ "$seen_approval_run" -eq 0 ] || die 'duplicate policy approval run'; approved_run_id=$value; seen_approval_run=1 ;;
             ''|'#'*) ;;
@@ -294,6 +296,15 @@ load_policy() {
             && [ "$seen_dashboard2_retirement" -eq 0 ] && [ "$seen_bwork_retirement" -eq 0 ] && [ "$seen_zatca_bootstrap" -eq 0 ] \
             || die 'invalid Spreadsheet Plus retirement policy'
         addon_retirement=spreadsheet_plus
+    fi
+    if [ "$release_id" = baseer-legacy-reports-retirement-prod ] || [ "$seen_legacy_reports_retirement" -eq 1 ]; then
+        [ "$release_id" = baseer-legacy-reports-retirement-prod ] && [ "$legacy_reports_retirement" = 1 ] \
+            && [ "$policy_modules" = baseer_report_engine ] \
+            && [ "$seen_third_party_modules_field" -eq 0 ] && [ "$seen_heritage_retirement" -eq 0 ] \
+            && [ "$seen_dashboard2_retirement" -eq 0 ] && [ "$seen_bwork_retirement" -eq 0 ] \
+            && [ "$seen_spreadsheet_plus_retirement" -eq 0 ] && [ "$seen_zatca_bootstrap" -eq 0 ] \
+            || die 'invalid legacy report retirement policy'
+        addon_retirement=legacy_reports
     fi
 }
 
@@ -370,6 +381,12 @@ fetch_reviewed_source() {
     if [ -f "$old_release/SPREADSHEET_PLUS_RETIRED" ]; then
         case ",$policy_modules," in
             *,baseer_spreadsheet_dashboards_plus,*) die 'Spreadsheet Plus is retired from this environment' ;;
+        esac
+    fi
+    if [ -f "$old_release/LEGACY_REPORTS_RETIRED" ]; then
+        case ",$policy_modules," in
+            *,baseer_trial_balance_report,*|*,baseer_balance_sheet_report,*|*,baseer_aged_payable_report,*)
+                die 'Retired legacy report addons cannot be deployed to this environment' ;;
         esac
     fi
     if [ -f "$old_release/BWORK_RETIRED" ]; then
@@ -1273,6 +1290,8 @@ elif [ -n "$addon_retirement" ]; then
         install -d -o root -g root -m 0700 "$backup/retired-addons"
         mv -- "$retired_path" "$backup/retired-addons/"
         printf '%s\n' "$commit" > "$release/SPREADSHEET_PLUS_RETIRED"
+    elif [ "$addon_retirement" = legacy_reports ]; then
+        printf '%s\n' "$commit" > "$release/LEGACY_REPORTS_RETIRED"
     fi
 else
     "${compose[@]}" run --rm --no-deps -e "DMS_ADDONS_PATH=${dms_addons_path:-}" --entrypoint sh odoo -lc "$odoo_command" > "$backup/module-upgrade.log" 2>&1
@@ -1317,6 +1336,7 @@ if [ -n "$addon_retirement" ]; then
         dashboard2) removed_modules=baseer_dashboard2 ;;
         bwork) removed_modules=baseer_bwork,baseer_bwork_admin,baseer_bwork_dashboard,baseer_bwork_procurement ;;
         spreadsheet_plus) removed_modules=baseer_spreadsheet_dashboards_plus ;;
+        legacy_reports) removed_modules=baseer_trial_balance_report,baseer_balance_sheet_report,baseer_aged_payable_report ;;
     esac
     printf '%s_RETIREMENT=GO\nREMOVED_MODULES=%s\n' "${addon_retirement^^}" "$removed_modules" | tee -a "$backup/result.env"
 fi

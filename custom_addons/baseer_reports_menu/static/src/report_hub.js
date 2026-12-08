@@ -29,7 +29,6 @@ const accountingMenus = {
     aged_receivable: "baseer_report_engine.menu_aged_receivable",
     balance_sheet: "baseer_report_engine.menu_balance_sheet",
     general_ledger: "baseer_report_engine.menu_general_ledger",
-    trial_balance: "baseer_report_engine.menu_trial_balance",
     vat: "baseer_report_engine_vat.menu_vat",
 };
 

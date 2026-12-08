@@ -39,7 +39,7 @@ class TestReportToolbarBrowser(HttpCase):
                 'كشف رسوم التبغ من نقاط البيع', 'POS Tobacco Fee Register',
                 'حركة حساب', 'Account Activity', 'الربح والخسارة', 'Profit and Loss',
                 'ملخص المبيعات والمدفوعات', 'Sales and Payments Summary',
-                'دفتر الأستاذ العام', 'General Ledger', 'ميزان المراجعة', 'Trial Balance',
+                'دفتر الأستاذ العام', 'General Ledger',
                 'الميزانية العمومية', 'Balance Sheet', 'أعمار الذمم المدينة', 'Aged Receivables',
                 'مديونيات الموردين', 'Aged Payables',
             ]);
@@ -50,8 +50,8 @@ class TestReportToolbarBrowser(HttpCase):
                 // Desktop navbar entries also use dropdown-item; count report choices only.
                 const items = [...document.querySelectorAll('.dropdown-item')]
                     .filter(el => visible(el) && reportTitles.has(el.textContent.trim()));
-                return items.length === 10 && items;
-            }, 'all ten authorized reports');
+                return items.length === 9 && items;
+            }, 'all nine authorized reports');
             const titles = menu.map(el => el.textContent.trim());
             for (let index = 0; index < titles.length; index++) {
                 if (index) { switcher().click(); }
@@ -103,7 +103,7 @@ class TestReportToolbarBrowser(HttpCase):
                     throw new Error(titles[index] + ': incorrect reading direction');
                 }
             }
-            console.log('BASEER_TEN_TOOLBARS_PASS __LANG__ ' + innerWidth);
+            console.log('BASEER_NINE_TOOLBARS_PASS __LANG__ ' + innerWidth);
             console.log('test successful');
         })().catch(error => { console.error(error); throw error; });
         """.replace('__DIRECTION__', 'rtl' if lang.startswith('ar') else 'ltr').replace('__LANG__', lang)

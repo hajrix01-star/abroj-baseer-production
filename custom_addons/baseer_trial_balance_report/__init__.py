@@ -1,2 +1,1 @@
-from . import models
-from . import report
+# Installed databases retain the module identity for normal Odoo upgrades.

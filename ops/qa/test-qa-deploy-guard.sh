@@ -262,6 +262,19 @@ primary_route='{"TCP":{"8443":{"HTTPS":true}},"Web":{"baseer-live-qa.tail938958.
 preview_route='{"TCP":{"8443":{"HTTPS":true}},"Web":{"baseer-live-qa.tail938958.ts.net:8443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:18140"}}}}}'
 route_case "$primary_route" primary
 route_case "$preview_route" noorix-preview
+
+dashboard2_route_case() (
+    local json=$1
+    load_guard
+    dashboard2_retirement=1 target=noorix-preview explicit_preview=$2
+    qa_serve_status() { printf '%s\n' "$json"; }
+    select_active_target
+    verify_dashboard2_retirement_route
+)
+dashboard2_route_case "$preview_route" 0
+expect_failed dashboard2-unrehearsed-primary 'requires the reviewed active QA route' dashboard2_route_case "$primary_route" 0
+expect_failed dashboard2-explicit-preview 'requires the reviewed active QA route' dashboard2_route_case "$preview_route" 1
+
 expect_failed route-absent 'cannot safely determine active QA route' route_case '{}' primary
 expect_failed route-extra 'cannot safely determine active QA route' route_case '{"TCP":{"8443":{"HTTPS":true},"443":{"HTTPS":true}},"Web":{}}' primary
 expect_failed route-wrong-proxy 'cannot safely determine active QA route' route_case '{"TCP":{"8443":{"HTTPS":true}},"Web":{"baseer-live-qa.tail938958.ts.net:8443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:18141"}}}}}' primary

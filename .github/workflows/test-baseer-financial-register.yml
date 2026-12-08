@@ -45,10 +45,11 @@ jobs:
             odoo --db_host=127.0.0.1 --db_port=5432 --db_user=odoo --db_password=odoo \
             --addons-path=/usr/lib/python3/dist-packages/odoo/addons,/mnt/baseer-addons,/mnt/payroll-addons \
             -d baseer_financial_register_ci -i baseer_financial_correction --without-demo=all \
-            --test-enable --test-tags=/baseer_financial_register:BaseerFinancialRegisterDefaultViewsCase,/baseer_financial_register:BaseerFinancialRegisterCashEngineCase \
+            --test-enable --test-tags=/baseer_financial_register:BaseerFinancialRegisterDefaultViewsCase,/baseer_financial_register:BaseerFinancialRegisterCashEngineCase,/baseer_cash_engine:TestCashEngineCapacity \
             --stop-after-init --max-cron-threads=0 --workers=0 --log-level=test 2>&1 | tee baseer-financial-register.log
           grep -F 'Starting BaseerFinancialRegisterDefaultViewsCase.' baseer-financial-register.log
           grep -F 'Starting BaseerFinancialRegisterCashEngineCase.' baseer-financial-register.log
+          grep -F 'Starting TestCashEngineCapacity.' baseer-financial-register.log
           if grep -Eq ': skipped .+ : |[1-9][0-9]* failed,|[1-9][0-9]* error\(s\)' baseer-financial-register.log; then
             echo 'Financial register tests were skipped or failed' >&2
             exit 1

@@ -1,7 +1,7 @@
 {
     'name': 'Baseer Sales and Payments Summary',
     'summary': 'Recorded sales and proven cash payments with explicit source coverage',
-    'version': '19.0.1.1.6',
+    'version': '19.0.1.1.7',
     'author': 'Baseer',
     'license': 'LGPL-3',
     'category': 'Accounting/Reporting',

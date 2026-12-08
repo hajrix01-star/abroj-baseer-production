@@ -96,6 +96,10 @@ export class SalesPaymentsDashboard extends BaseerOperationsPreview {
             (this.state.report?.periods || []).map(({ key, revision }) => ({ key, revision })));
     }
 
+    loadSnapshot(filters, request) {
+        return super.loadSnapshot(filters, request, { keepReport: true });
+    }
+
     get salesDashboardLabels() {
         return labels[this.lang];
     }

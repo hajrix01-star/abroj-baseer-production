@@ -60,7 +60,7 @@ export class IsolatedFinancialProfitLoss extends BaseerProfitLossReport {
     }
     async apply(direction = 0) {
         const filters = this.cloneFilters(direction);
-        this.invalidate();
+        this.invalidate({ keepReport: true });
         const token = this.requestToken;
         const generation = this.companyGeneration;
         const companyId = this.activeCompanyId;
@@ -69,6 +69,7 @@ export class IsolatedFinancialProfitLoss extends BaseerProfitLossReport {
             const response = await this.orm.call("baseer.financial.dashboard.report", "get_dashboard_report", [filters]);
             if (token === this.requestToken && generation === this.companyGeneration && companyId === this.activeCompanyId) {
                 const report = this.legacyReport(response);
+                this.resetReportExpansion();
                 this.state.report = report;
                 if (report.period_controls?.anchor_date) { this.state.filters.period.anchor_date = report.period_controls.anchor_date; }
                 this.state.filters.period.direction = 0;
@@ -80,7 +81,10 @@ export class IsolatedFinancialProfitLoss extends BaseerProfitLossReport {
                 };
             }
         } catch (error) {
-            if (token === this.requestToken && generation === this.companyGeneration) { this.state.error = error?.data?.message || this.labels.error; }
+            if (token === this.requestToken && generation === this.companyGeneration) {
+                this.state.report = null;
+                this.state.error = error?.data?.message || this.labels.error;
+            }
         } finally {
             if (token === this.requestToken && generation === this.companyGeneration) { this.state.loading = false; }
         }

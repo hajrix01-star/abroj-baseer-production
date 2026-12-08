@@ -104,6 +104,33 @@ function isolatedReport(language = "ar") {
     return instance;
 }
 
+test("financial filters keep the displayed report and expansion until the replacement arrives", async () => {
+    const component = isolatedReport();
+    Object.defineProperty(component, "activeCompanyId", { value: 1 });
+    component.requestToken = 0;
+    component.companyGeneration = 1;
+    const previous = { rows: [{ key: "previous" }] };
+    const next = { rows: [{ key: "next" }] };
+    component.state.report = previous;
+    component.state.expanded = { income: true };
+    component.appliedFilters = component.cloneFilters();
+    let finish;
+    component.orm = { call: () => new Promise((resolve) => { finish = resolve; }) };
+
+    const request = component.apply();
+    expect(component.state.report).toBe(previous);
+    expect(component.state.expanded.income).toBe(true);
+    expect(component.appliedFilters).toBe(null);
+    expect(component.state.loading).toBe(true);
+    finish(next);
+    await request;
+    expect(component.state.report).toBe(next);
+    expect(component.state.expanded).toEqual({});
+    expect(component.state.loading).toBe(false);
+    component.invalidate();
+    expect(component.state.report).toBe(null);
+});
+
 async function isolatedTemplate() {
     const response = await withFetch(globals.fetch, () => fetch("/baseer_financial_dashboard/static/src/isolated_profit_loss.xml"));
     expect(response.ok).toBe(true);

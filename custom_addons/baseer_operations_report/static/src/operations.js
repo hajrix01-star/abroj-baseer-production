@@ -353,10 +353,10 @@ export class BaseerOperationsPreview extends BaseerProfitLossReport {
             (company) => company.id === this.activeCompanyId)?.name || "";
     }
 
-    invalidate() {
-        super.invalidate();
+    invalidate({ keepReport = false } = {}) {
+        super.invalidate({ keepReport });
         this.closeOwnerDetails(false);
-        this.state.incomplete = false;
+        if (!keepReport) { this.state.incomplete = false; }
         this.state.incompletePeriod = null;
         this.state.incompleteControls = null;
     }
@@ -499,8 +499,8 @@ export class BaseerOperationsPreview extends BaseerProfitLossReport {
         return request.promise;
     }
 
-    async loadSnapshot(filters, request) {
-        this.invalidate();
+    async loadSnapshot(filters, request, { keepReport = false } = {}) {
+        this.invalidate({ keepReport });
         const token = this.requestToken;
         const generation = this.companyGeneration;
         const companyId = this.activeCompanyId;
@@ -517,11 +517,14 @@ export class BaseerOperationsPreview extends BaseerProfitLossReport {
             this.state.filters.period.direction = 0;
             const prepared = prepareOperationsSnapshot(snapshot, this.companyName || "", !!filters.journal_ids.length);
             this.state.incomplete = !prepared.complete;
+            if (keepReport) { this.resetReportExpansion(); }
             this.state.report = prepared;
             this.resetOwnerExpansion();
             this.appliedFilters = this.cloneFilters();
         } catch (error) {
             if (token === this.requestToken && generation === this.companyGeneration) {
+                this.state.report = null;
+                this.state.incomplete = false;
                 this.state.error = this.reportError(error);
             }
         } finally {

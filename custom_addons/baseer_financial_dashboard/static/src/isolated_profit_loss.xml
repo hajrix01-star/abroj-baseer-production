@@ -28,7 +28,8 @@
             <div t-if="state.error" class="alert alert-danger o_baseer_reports_hub_alert" role="alert" t-esc="state.error"/>
             <div t-if="state.loading" class="o_baseer_reports_hub_status"
                 t-att-class="{'o_baseer_financial_refresh_status': state.report}" role="status" t-esc="labels.loading"/>
-            <div t-if="state.report" class="o_baseer_report_canvas o_baseer_financial_dashboard">
+            <div t-if="state.report" class="o_baseer_report_canvas o_baseer_financial_dashboard"
+                t-att-inert="state.loading">
                 <section class="o_baseer_report o_baseer_pl_paper" t-att-aria-label="labels.title">
                     <header class="o_baseer_financial_head" data-testid="financial-header">
                         <div>

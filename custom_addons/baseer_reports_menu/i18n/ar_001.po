@@ -10,3 +10,222 @@ msgstr ""
 #: model:ir.ui.menu,name:baseer_reports_menu.menu_baseer_reports
 msgid "Baseer Reports"
 msgstr "تقارير بصير"
+
+#. module: baseer_reports_menu
+#: model:ir.actions.act_window,name:baseer_reports_menu.action_report_execution_archive
+#: model:ir.ui.menu,name:baseer_reports_menu.menu_report_execution_archive
+msgid "Accounting Report Archive"
+msgstr "أرشيف التقارير المحاسبية"
+
+#. module: baseer_reports_menu
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_form
+msgid "Archived File"
+msgstr "ملف مؤرشف"
+
+#. module: baseer_reports_menu
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_form
+msgid "Archived Files"
+msgstr "الملفات المؤرشفة"
+
+#. module: baseer_reports_menu
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_list
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_form
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_search
+msgid "Companies"
+msgstr "الشركات"
+
+#. module: baseer_reports_menu
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_form
+msgid "Duration (ms)"
+msgstr "المدة (مللي ثانية)"
+
+#. module: baseer_reports_menu
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_search
+msgid "Failed Runs"
+msgstr "التشغيلات الفاشلة"
+
+#. module: baseer_reports_menu
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_form
+msgid "File"
+msgstr "الملف"
+
+#. module: baseer_reports_menu
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_form
+msgid "File Type"
+msgstr "نوع الملف"
+
+#. module: baseer_reports_menu
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_list
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_form
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_search
+#: model:ir.model.fields,field_description:baseer_reports_menu.field_baseer_report_execution_archive__source_id
+msgid "Heritage Execution ID"
+msgstr "معرّف التشغيل في هيريتج"
+
+#. module: baseer_reports_menu
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_form
+msgid "No files were retained for this run."
+msgstr "لا توجد ملفات محفوظة لهذا التشغيل."
+
+#. module: baseer_reports_menu
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_form
+msgid "Options Hash"
+msgstr "بصمة الخيارات"
+
+#. module: baseer_reports_menu
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_list
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_form
+msgid "Output Format"
+msgstr "صيغة المخرجات"
+
+#. module: baseer_reports_menu
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_form
+msgid "Recorded Error"
+msgstr "الخطأ المسجّل"
+
+#. module: baseer_reports_menu
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_form
+msgid "Recorded Options"
+msgstr "الخيارات المسجّلة"
+
+#. module: baseer_reports_menu
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_list
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_search
+msgid "Report"
+msgstr "التقرير"
+
+#. module: baseer_reports_menu
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_form
+msgid "Report Code"
+msgstr "رمز التقرير"
+
+#. module: baseer_reports_menu
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_form
+msgid "Report Run"
+msgstr "تشغيل التقرير"
+
+#. module: baseer_reports_menu
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_form
+msgid "Result Hash"
+msgstr "بصمة النتيجة"
+
+#. module: baseer_reports_menu
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_form
+msgid "Reused Source Run ID"
+msgstr "معرّف التشغيل الذي أُعيد استخدام نتيجته"
+
+#. module: baseer_reports_menu
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_form
+msgid "Row Count"
+msgstr "عدد الصفوف"
+
+#. module: baseer_reports_menu
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_list
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_form
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_search
+msgid "Run By"
+msgstr "المستخدم"
+
+#. module: baseer_reports_menu
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_list
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_form
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_search
+msgid "Run Date"
+msgstr "تاريخ التشغيل"
+
+#. module: baseer_reports_menu
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_form
+msgid "Run Details"
+msgstr "تفاصيل التشغيل"
+
+#. module: baseer_reports_menu
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_form
+msgid "SHA-256"
+msgstr "SHA-256"
+
+#. module: baseer_reports_menu
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_form
+msgid "Size (bytes)"
+msgstr "الحجم (بايت)"
+
+#. module: baseer_reports_menu
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_form
+msgid "Source Data Version"
+msgstr "إصدار بيانات المصدر"
+
+#. module: baseer_reports_menu
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_list
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_form
+msgid "Status"
+msgstr "الحالة"
+
+#. module: baseer_reports_menu
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_form
+msgid "The original export was not retained."
+msgstr "الملف الأصلي غير متاح في الأرشيف."
+
+#. module: baseer_reports_menu
+#: model:ir.model.fields,field_description:baseer_reports_menu.field_baseer_report_execution_archive__source_reused_id
+msgid "Cached Heritage Execution ID"
+msgstr "معرّف التشغيل المعاد استخدامه"
+
+#. module: baseer_reports_menu
+#: model:ir.model.fields.selection,name:baseer_reports_menu.selection__baseer_report_execution_archive__state__done
+msgid "Done"
+msgstr "مكتمل"
+
+#. module: baseer_reports_menu
+#: model:ir.model.fields,field_description:baseer_reports_menu.field_baseer_report_execution_archive_file__data
+msgid "Download"
+msgstr "تنزيل"
+
+#. module: baseer_reports_menu
+#: model:ir.model.fields.selection,name:baseer_reports_menu.selection__baseer_report_execution_archive__state__error
+msgid "Error"
+msgstr "فشل"
+
+#. module: baseer_reports_menu
+#: model:ir.model.fields,field_description:baseer_reports_menu.field_baseer_report_execution_archive__executed_by_id
+msgid "Executed By"
+msgstr "المستخدم"
+
+#. module: baseer_reports_menu
+#: model:ir.model.fields,field_description:baseer_reports_menu.field_baseer_report_execution_archive__has_original_output
+msgid "Has Original Output"
+msgstr "ملف التصدير الأصلي متاح"
+
+#. module: baseer_reports_menu
+#: model:ir.model.fields,field_description:baseer_reports_menu.field_baseer_report_execution_archive__move_version
+msgid "Move Version at Start"
+msgstr "إصدار القيود عند بدء التشغيل"
+
+#. module: baseer_reports_menu
+#: model:ir.model.fields.selection,name:baseer_reports_menu.selection__baseer_report_execution_archive_file__kind__output
+msgid "Original Export"
+msgstr "التصدير الأصلي"
+
+#. module: baseer_reports_menu
+#: model:res.groups,name:baseer_reports_menu.group_report_archive_reader
+msgid "Report Archive Reader"
+msgstr "قارئ أرشيف التقارير"
+
+#. module: baseer_reports_menu
+#: model:ir.model.fields.selection,name:baseer_reports_menu.selection__baseer_report_execution_archive_file__kind__payload
+msgid "Report Data Snapshot"
+msgstr "لقطة بيانات التقرير"
+
+#. module: baseer_reports_menu
+#: model:ir.model.fields.selection,name:baseer_reports_menu.selection__baseer_report_execution_archive__state__running
+msgid "Running"
+msgstr "جارٍ التشغيل"
+
+#. module: baseer_reports_menu
+#: model:ir.model.fields,field_description:baseer_reports_menu.field_baseer_report_execution_archive__source_payload_hash
+#: model_terms:ir.ui.view,arch_db:baseer_reports_menu.view_report_execution_archive_form
+msgid "Source Payload Hash"
+msgstr "بصمة بيانات المصدر"
+
+#. module: baseer_reports_menu
+#: model:ir.model.fields.selection,name:baseer_reports_menu.selection__baseer_report_execution_archive_file__kind__other
+msgid "Supporting File"
+msgstr "ملف داعم"

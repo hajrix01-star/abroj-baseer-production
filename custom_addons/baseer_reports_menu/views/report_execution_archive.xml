@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_report_execution_archive_list" model="ir.ui.view">
+        <field name="name">baseer.report.execution.archive.list</field>
+        <field name="model">baseer.report.execution.archive</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0" import="0" export_xlsx="0"
+                  limit="50" default_order="executed_at desc, id desc">
+                <field name="executed_at" string="Run Date"/>
+                <field name="name" string="Report"/>
+                <field name="company_ids" string="Companies" widget="many2many_tags"/>
+                <field name="executed_by_id" string="Run By"/>
+                <field name="result_format" string="Output Format"/>
+                <field name="state" string="Status" widget="badge"
+                       decoration-success="state == 'done'" decoration-danger="state == 'error'"
+                       decoration-info="state == 'running'"/>
+                <field name="source_id" string="Heritage Execution ID" optional="hide"
+                       widget="integer" options="{'enable_formatting': False}"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_report_execution_archive_form" model="ir.ui.view">
+        <field name="name">baseer.report.execution.archive.form</field>
+        <field name="model">baseer.report.execution.archive</field>
+        <field name="arch" type="xml">
+            <form string="Report Run" create="0" edit="0" delete="0" duplicate="0">
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="executed_at" string="Run Date"/>
+                            <field name="executed_by_id" string="Run By" options="{'no_open': True}"/>
+                            <field name="company_ids" string="Companies" widget="many2many_tags"/>
+                        </group>
+                        <group>
+                            <field name="state" string="Status" widget="badge"
+                                   decoration-success="state == 'done'" decoration-danger="state == 'error'"
+                                   decoration-info="state == 'running'"/>
+                            <field name="result_format" string="Output Format"/>
+                            <field name="duration_ms" string="Duration (ms)"/>
+                            <field name="row_count" string="Row Count"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page name="files" string="Archived Files">
+                            <field name="has_original_output" invisible="1"/>
+                            <div class="text-muted mb-2"
+                                 invisible="result_format not in ('pdf', 'xlsx') or has_original_output">
+                                The original export was not retained.
+                            </div>
+                            <div class="text-muted" invisible="file_ids or result_format in ('pdf', 'xlsx')">
+                                No files were retained for this run.
+                            </div>
+                            <field name="file_ids" nolabel="1" readonly="1"
+                                   context="{'bin_size': True}" invisible="not file_ids">
+                                <list create="0" edit="0" delete="0" open_form_view="0" limit="50">
+                                    <field name="name" column_invisible="True"/>
+                                    <field name="data" string="File" widget="binary" filename="name"/>
+                                    <field name="kind" string="File Type"/>
+                                    <field name="file_size" string="Size (bytes)"/>
+                                    <field name="sha256" string="SHA-256" optional="hide"/>
+                                </list>
+                                <form string="Archived File" create="0" edit="0" delete="0" duplicate="0">
+                                    <sheet>
+                                        <group>
+                                            <field name="name" invisible="1"/>
+                                            <field name="data" string="File" widget="binary" filename="name"/>
+                                            <field name="kind" string="File Type"/>
+                                            <field name="file_size" string="Size (bytes)"/>
+                                            <field name="sha256" string="SHA-256"/>
+                                        </group>
+                                    </sheet>
+                                </form>
+                            </field>
+                        </page>
+                        <page name="details" string="Run Details">
+                            <group>
+                                <group>
+                                    <field name="report_code" string="Report Code"/>
+                                    <field name="source_id" string="Heritage Execution ID"
+                                           options="{'enable_formatting': False}"/>
+                                    <field name="source_reused_id" string="Reused Source Run ID"
+                                           options="{'enable_formatting': False}" invisible="not source_reused_id"/>
+                                    <field name="move_version" string="Source Data Version"/>
+                                </group>
+                                <group>
+                                    <field name="options_hash" string="Options Hash"/>
+                                    <field name="result_hash" string="Result Hash"/>
+                                    <field name="source_payload_hash" string="Source Payload Hash"/>
+                                </group>
+                            </group>
+                            <group string="Recorded Options">
+                                <field name="options_snapshot" nolabel="1" colspan="2"/>
+                            </group>
+                            <group string="Recorded Error" invisible="not error_message">
+                                <field name="error_message" nolabel="1" colspan="2"/>
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_report_execution_archive_search" model="ir.ui.view">
+        <field name="name">baseer.report.execution.archive.search</field>
+        <field name="model">baseer.report.execution.archive</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name" string="Report"/>
+                <field name="source_id" string="Heritage Execution ID"/>
+                <field name="executed_by_id" string="Run By"/>
+                <field name="company_ids" string="Companies"/>
+                <filter name="run_date" string="Run Date" date="executed_at"/>
+                <separator/>
+                <filter name="failed" string="Failed Runs" domain="[('state', '=', 'error')]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_report_execution_archive" model="ir.actions.act_window">
+        <field name="name">Accounting Report Archive</field>
+        <field name="res_model">baseer.report.execution.archive</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_id" ref="view_report_execution_archive_list"/>
+        <field name="search_view_id" ref="view_report_execution_archive_search"/>
+        <field name="group_ids" eval="[Command.link(ref('baseer_reports_menu.group_report_archive_reader'))]"/>
+        <field name="domain">[('report_code', '=', 'baseer_cash_categories')]</field>
+        <field name="limit">50</field>
+    </record>
+
+    <menuitem id="menu_report_execution_archive" name="Accounting Report Archive"
+              parent="account.menu_finance_reports" action="action_report_execution_archive"
+              groups="baseer_reports_menu.group_report_archive_reader" sequence="9"/>
+</odoo>

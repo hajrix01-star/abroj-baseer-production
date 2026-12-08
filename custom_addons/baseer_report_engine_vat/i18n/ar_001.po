@@ -3,6 +3,12 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: ar\n"
 
+#. module: account
+#: model:account.journal,name:account.2_tax_adjustment
+#: model:account.journal,name:account.3_tax_adjustment
+msgid "Tax Adjustments"
+msgstr "تسويات ضريبة القيمة المضافة"
+
 #. module: baseer_report_engine_vat
 #: model:baseer.report.definition,name:baseer_report_engine_vat.report_vat
 #: model:ir.model.fields.selection,name:baseer_report_engine_vat.selection__baseer_report_definition__report_kind__vat

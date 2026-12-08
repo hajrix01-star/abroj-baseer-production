@@ -1,12 +1,17 @@
 {
     "name": "Baseer Reports Menu",
     "summary": "Unified Invoicing report page for Baseer-owned financial reports",
-    "version": "19.0.1.1.3",
+    "version": "19.0.1.1.4",
     "author": "Baseer",
     "license": "LGPL-3",
     "category": "Accounting/Reporting",
     "depends": ["account"],
-    "data": ["views/reports_menu.xml"],
+    "data": [
+        "security/report_execution_archive.xml",
+        "security/ir.model.access.csv",
+        "views/reports_menu.xml",
+        "views/report_execution_archive.xml",
+    ],
     "external_dependencies": {"python": ["openpyxl"]},
     "assets": {
         "web.assets_backend": [

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="group_report_archive_reader" model="res.groups">
+        <field name="name">Report Archive Reader</field>
+    </record>
+    <record id="rule_report_archive_company_scope" model="ir.rule">
+        <field name="name">Report archive requires every source company</field>
+        <field name="model_id" ref="model_baseer_report_execution_archive"/>
+        <field name="domain_force">[('scope_accessible', '=', True)]</field>
+    </record>
+    <record id="rule_report_archive_file_company_scope" model="ir.rule">
+        <field name="name">Archived files require every source company</field>
+        <field name="model_id" ref="model_baseer_report_execution_archive_file"/>
+        <field name="domain_force">[('archive_id.scope_accessible', '=', True)]</field>
+    </record>
+</odoo>

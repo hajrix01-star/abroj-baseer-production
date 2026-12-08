@@ -1,0 +1,116 @@
+from odoo import Command
+from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.tests import TransactionCase, tagged
+
+from ..hooks import post_init_hook
+
+
+@tagged('post_install', '-at_install')
+class TestCashReportViewer(TransactionCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        company_a = cls.env.company
+        company_b, company_c = cls.env['res.company'].create([
+            {'name': name, 'currency_id': cls.env.ref('base.SAR').id}
+            for name in ('Cash Report Assigned Company', 'Cash Report Other Company')
+        ])
+        cls.company_a, cls.company_b, cls.company_c = company_a, company_b, company_c
+        cls.reader_group = cls.env.ref('baseer_cash_report.group_cash_report_reader')
+        cls.accounting_group = cls.env.ref('account.group_account_readonly')
+        cls.legacy_group = cls.env.ref('eh_account_base.group_eh_auditor', raise_if_not_found=False)
+        group_ids = cls.reader_group.ids + cls.accounting_group.ids
+        cls.reader = cls._make_user('native_cash_reader', group_ids + (cls.legacy_group.ids if cls.legacy_group else []))
+        cls.viewer = cls.env['baseer.cash.report.viewer'].with_user(cls.reader).with_context(
+            allowed_company_ids=company_a.ids,
+        )
+        cls.filters = {'company_id': company_b.id, 'months': ['2041-04'], 'include_tax': True}
+
+        fixture = cls.env['account.move'].with_context(allowed_company_ids=company_b.ids)
+        bank, income = fixture.env['account.account'].create([
+            {'code': code, 'name': name, 'account_type': kind, 'company_ids': [Command.set(company_b.ids)]}
+            for code, name, kind in [('100100', 'Cash report bank', 'asset_cash'),
+                                     ('400100', 'Cash report income', 'income')]
+        ])
+        journal = fixture.env['account.journal'].create({
+            'name': 'Cash report journal', 'code': 'RCW', 'type': 'general', 'company_id': company_b.id,
+        })
+        move = fixture.create({
+            'company_id': company_b.id,
+            'journal_id': journal.id,
+            'date': '2041-04-04',
+            'line_ids': [
+                Command.create({'account_id': bank.id, 'debit': 40}),
+                Command.create({'account_id': income.id, 'credit': 40}),
+            ],
+        })
+        move._post(soft=False)
+        cls.bank_line = move.line_ids.filtered(lambda line: line.account_id == bank)
+
+    @classmethod
+    def _make_user(cls, login, group_ids):
+        return cls.env['res.users'].with_context(no_reset_password=True).create({
+            'name': login,
+            'login': login,
+            'company_id': cls.company_a.id,
+            'company_ids': [Command.set((cls.company_a | cls.company_b).ids)],
+            'group_ids': [Command.set(group_ids)],
+        })
+
+    def test_non_active_assigned_company_and_native_drill(self):
+        bootstrap = self.viewer.bootstrap()
+        self.assertEqual({company['id'] for company in bootstrap['companies']},
+                         {self.company_a.id, self.company_b.id})
+        self.assertEqual(bootstrap['options']['company_id'], self.company_a.id)
+        payload = self.viewer.load_report(self.filters)
+        self.assertEqual(payload['meta']['company_ids'], self.company_b.ids)
+        self.assertEqual(payload['currency']['name'], 'SAR')
+        self.assertEqual(payload['meta']['exact_totals']['actual_net_movement'], '40.00')
+        self.assertIsNone(payload['meta']['exact_rows']['baseer-total-opening_cash_balance']['amount'])
+        action = self.viewer.drill_report(self.filters, 'baseer-total-actual_net_movement', 'month_2041_04')
+        self.assertEqual(action['res_model'], 'account.move.line')
+        self.assertEqual(action['domain'], [('id', 'in', self.bank_line.ids)])
+        self.assertEqual(action['context']['allowed_company_ids'], self.company_b.ids)
+        self.assertEqual(self.viewer.env.company, self.company_a)
+
+    def test_permission_and_options_fail_closed(self):
+        legacy_ids = self.legacy_group.ids if self.legacy_group else []
+        accountant = self._make_user('native_cash_no_permission', self.accounting_group.ids + legacy_ids)
+        with self.assertRaises(AccessError):
+            self.viewer.with_user(accountant).bootstrap()
+        if not self.legacy_group:
+            without_accounting = self._make_user('native_cash_no_accounting', self.reader_group.ids)
+            with self.assertRaises(AccessError):
+                self.viewer.with_user(without_accounting).load_report(self.filters)
+
+        forged = {**self.filters, 'company_id': self.company_c.id}
+        with self.assertRaises(AccessError):
+            self.viewer.load_report(forged)
+        with self.assertRaises(AccessError):
+            self.viewer.drill_report(forged, 'baseer-total-actual_net_movement', 'month_2041_04')
+        for invalid in ({**self.filters, 'company_id': True}, {**self.filters, 'include_tax': 1},
+                        {**self.filters, 'allowed_company_ids': [self.company_c.id]}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValidationError):
+                self.viewer.load_report(invalid)
+        with self.assertRaises(UserError):
+            self.viewer.load_report({**self.filters, 'months': ['2041-04', '2041-04']})
+        with self.assertRaises(UserError):
+            self.viewer.drill_report(self.filters, 'baseer-total-actual_net_movement', 'month_2041_05')
+
+    def test_seed_access_and_revocation_with_legacy(self):
+        if not self.env.ref('baseer_cash_categories.report_cash_categories', raise_if_not_found=False):
+            self.skipTest('Requires the installed legacy cash presentation')
+        auditor = self._make_user('native_cash_legacy_auditor', self.legacy_group.ids)
+        plain = self._make_user('native_cash_legacy_plain', self.accounting_group.ids)
+        with self.assertRaises(AccessError):
+            self.viewer.with_user(auditor).bootstrap()
+
+        post_init_hook(self.env)
+        self.assertIn(self.reader_group, auditor.group_ids)
+        self.assertNotIn(self.reader_group, plain.group_ids)
+        self.assertEqual(self.viewer.with_user(auditor).bootstrap()['options']['company_id'], self.company_a.id)
+
+        auditor.write({'group_ids': [Command.unlink(self.legacy_group.id), Command.link(self.accounting_group.id)]})
+        self.assertIn(self.reader_group, auditor.group_ids)
+        with self.assertRaises(AccessError):
+            self.viewer.with_user(auditor).bootstrap()

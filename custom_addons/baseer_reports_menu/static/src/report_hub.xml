@@ -17,9 +17,7 @@
             <div t-if="state.error" class="alert alert-danger o_baseer_reports_hub_alert" role="alert" t-esc="state.error"/>
             <div t-if="state.ready &amp;&amp; !state.error &amp;&amp; selectedReport"
                 class="o_baseer_reports_hub_body">
-                <t t-component="selectedComponent" t-key="state.selectedKey" embedded="true"
-                    reportOptions="options" selectedReportKey="state.selectedKey"
-                    reportSelectorLabel="labels.choose" onReportSelect="(key) => this.selectReport(key)"/>
+                <t t-component="selectedComponent" t-key="state.selectedKey" t-props="reportProps"/>
             </div>
         </div>
     </t>

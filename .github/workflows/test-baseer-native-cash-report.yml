@@ -1,0 +1,56 @@
+name: Test native cash movement preview without Heritage
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'custom_addons/baseer_cash_report/**'
+      - 'custom_addons/baseer_cash_engine/**'
+      - 'custom_addons/baseer_reports_menu/**'
+      - '.github/workflows/test-baseer-native-cash-report.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-cash-preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres@sha256:f1c3376c26f2609ab9f29f71f824103fe2fcd8ee0346485cb6122a4f93df6f94
+        env:
+          POSTGRES_DB: postgres
+          POSTGRES_USER: odoo
+          POSTGRES_PASSWORD: odoo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U odoo -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install and test only native report dependencies
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          node --check custom_addons/baseer_cash_report/static/src/cash_report.js
+          node --check custom_addons/baseer_cash_report/static/tests/cash_report.test.js
+          docker run --rm --network host \
+            -e HOST=127.0.0.1 -e USER=odoo -e PASSWORD=odoo \
+            --mount type=bind,src="$GITHUB_WORKSPACE/custom_addons",dst=/mnt/baseer-addons,readonly \
+            odoo@sha256:f99ffac95cb39a0924622ea4118481c95651d9c84187e5b30a21c2cc4419c7dd \
+            odoo --db_host=127.0.0.1 --db_user=odoo --db_password=odoo \
+            --addons-path=/usr/lib/python3/dist-packages/odoo/addons,/mnt/baseer-addons \
+            -d baseer_native_cash_ci -i baseer_cash_report --without-demo=all \
+            --test-enable --test-tags=/baseer_cash_report,/baseer_reports_menu \
+            --stop-after-init --max-cron-threads=0 --workers=0 --log-level=test 2>&1 | tee native-cash-preview.log
+          grep -F 'Starting TestCashReportViewer.test_non_active_assigned_company_and_native_drill' native-cash-preview.log
+          grep -F 'Starting TestCashReportExport.test_cash_export_keeps_exact_cells_and_portrait_panels' native-cash-preview.log
+          if grep -Eq 'Internal Error: Incompatible units:|[1-9][0-9]* failed,|[1-9][0-9]* error\(s\)' native-cash-preview.log; then
+            exit 1
+          fi
+          grep -F '0 failed, 0 error(s)' native-cash-preview.log

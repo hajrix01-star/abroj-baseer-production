@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="baseer_cash_report.CashMovementPreview">
+        <section class="o_cash_report" t-att-dir="lang === 'ar' ? 'rtl' : 'ltr'" t-att-lang="lang" t-att-aria-label="title">
+            <header class="o_baseer_report_toolbar">
+                <div class="o_baseer_report_toolbar_identity">
+                    <ReportSelector t-if="props.embedded" options="props.reportOptions" selectedKey="props.selectedReportKey"
+                        label="props.reportSelectorLabel || labels.select" lang="lang" onSelect="props.onReportSelect"/>
+                    <h1 t-else="" class="h5 mb-0" t-esc="title"/>
+                </div>
+                <div class="o_baseer_report_exports" role="group" t-att-aria-label="labels.exports">
+                    <button type="button" class="btn btn-outline-secondary o_cash_report_xlsx" t-on-click="() => this.exportFile('xlsx')"
+                        t-att-disabled="!canUseResult || state.exporting">
+                        <i class="fa fa-file-excel-o me-1" aria-hidden="true"/> Excel
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary o_cash_report_pdf" t-on-click="() => this.exportFile('pdf')"
+                        t-att-disabled="!canUseResult || state.exporting">
+                        <i class="fa fa-file-pdf-o me-1" aria-hidden="true"/> PDF
+                    </button>
+                    <span t-if="state.exporting" class="o_baseer_report_export_status" role="status" t-esc="labels.exporting"/>
+                </div>
+            </header>
+
+            <div t-if="state.draft" class="o_cash_report_filters bg-white border-bottom px-3 py-3">
+                <form class="d-flex align-items-end flex-wrap gap-3" t-on-submit.prevent="apply">
+                    <label class="o_cash_report_company form-label mb-0">
+                        <span class="d-block mb-1" t-esc="labels.company"/>
+                        <select class="form-select o_cash_report_company_select" t-on-change="changeCompany">
+                            <option t-foreach="state.companies" t-as="company" t-key="company.id"
+                                t-att-value="company.id" t-att-selected="state.draft.company_id === company.id" t-esc="company.name"/>
+                        </select>
+                    </label>
+                    <div class="o_cash_report_month_controls d-flex align-items-end flex-wrap gap-2">
+                        <label class="form-label mb-0">
+                            <span class="d-block mb-1" t-esc="labels.month"/>
+                            <input type="month" class="form-control o_cash_report_month_input" dir="ltr" lang="en"
+                                placeholder="YYYY-MM" t-att-value="state.month" t-on-input="changeMonth"/>
+                        </label>
+                        <button type="button" class="btn btn-outline-secondary o_cash_report_add_month" t-on-click="addMonth">
+                            <i class="fa fa-plus me-1" aria-hidden="true"/> <t t-esc="labels.addMonth"/>
+                        </button>
+                        <button type="button" class="btn btn-light o_cash_report_replace_months" t-on-click="replaceMonths"
+                            t-esc="labels.onlyMonth"/>
+                    </div>
+                    <label class="form-check mb-2">
+                        <input type="checkbox" class="form-check-input o_cash_report_vat" t-att-checked="state.draft.include_tax" t-on-change="changeVat"/>
+                        <span class="form-check-label" t-esc="labels.includeTax"/>
+                    </label>
+                    <button type="submit" class="btn btn-primary o_cash_report_apply"
+                        t-att-disabled="state.loading || state.drilling || state.exporting"
+                        t-esc="dirty ? labels.apply : labels.refresh"/>
+                </form>
+                <ul class="list-unstyled d-flex flex-wrap gap-2 mb-0 mt-3" t-att-aria-label="labels.months">
+                    <li t-foreach="state.draft.months" t-as="month" t-key="month"
+                        class="o_cash_report_month_chip d-inline-flex align-items-center gap-2 rounded bg-light px-2 py-1">
+                        <bdi t-esc="monthLabel(month)"/>
+                        <button type="button" class="btn btn-sm btn-link p-0 o_cash_report_remove_month"
+                            t-att-aria-label="labels.removeMonth + ' ' + monthLabel(month)" t-att-disabled="state.draft.months.length === 1"
+                            t-on-click="() => this.removeMonth(month)">
+                            <i class="fa fa-times" aria-hidden="true"/>
+                        </button>
+                    </li>
+                </ul>
+                <p t-if="state.monthError" class="text-danger mt-2 mb-0" role="alert" t-esc="state.monthError"/>
+                <p t-if="dirty &amp;&amp; state.payload &amp;&amp; !state.loading &amp;&amp; !state.error" class="text-muted small mt-2 mb-0"
+                    role="status" t-esc="labels.unapplied"/>
+            </div>
+
+            <div class="o_baseer_report_canvas" t-att-aria-busy="state.loading ? 'true' : 'false'">
+                <p t-if="state.loading" class="o_baseer_reports_hub_status" role="status">
+                    <i class="fa fa-spinner fa-spin" aria-hidden="true"/> <t t-esc="labels.loading"/>
+                </p>
+                <p t-if="state.drilling" class="text-muted mb-2" role="status" t-esc="labels.opening"/>
+                <div t-if="state.error" class="alert alert-danger" role="alert">
+                    <t t-esc="state.error"/>
+                    <button t-if="!state.draft" type="button" class="btn btn-outline-danger btn-sm ms-2"
+                        t-on-click="bootstrap" t-esc="labels.retry"/>
+                </div>
+                <article t-if="state.payload" class="o_baseer_report o_cash_report_sheet">
+                    <header class="o_baseer_report_head">
+                        <div>
+                            <h2 class="o_baseer_report_title" t-esc="companyName"/>
+                            <p class="o_baseer_report_period mb-0">
+                                <bdi t-if="currencyName" t-esc="currencyName"/>
+                                <span t-if="currencyName" aria-hidden="true"> · </span>
+                                <t t-esc="state.applied.include_tax ? labels.includeTax : labels.excludeTax"/>
+                            </p>
+                        </div>
+                    </header>
+                    <p t-if="!visibleLines.length" class="text-muted mt-3 mb-0" role="status" t-esc="labels.empty"/>
+                    <div t-else="" class="o_cash_report_table_wrapper">
+                        <table class="table mb-0 o_cash_report_table" role="table" t-att-aria-label="title">
+                            <thead role="rowgroup">
+                                <tr role="row">
+                                    <th scope="col" role="columnheader" t-esc="state.payload.columns[0].name"/>
+                                    <th t-foreach="columns" t-as="column" t-key="column.expression_label" scope="col"
+                                        role="columnheader" class="text-end" t-esc="columnLabel(column)"/>
+                                </tr>
+                            </thead>
+                            <tbody role="rowgroup">
+                                <tr t-foreach="visibleLines" t-as="line" t-key="line.id" role="row"
+                                    t-att-class="{'o_cash_report_section': line.meta?.baseer_role === 'section' || line.meta?.baseer_role === 'net', 'o_cash_report_subtotal': line.unfoldable}">
+                                    <th scope="row" role="rowheader" class="o_cash_report_row_name">
+                                        <span class="o_cash_report_row_identity" t-att-style="'--cash-row-depth: ' + Math.min(line.level || 0, 6)">
+                                            <button t-if="line.unfoldable" type="button" class="btn btn-sm btn-link p-0 o_cash_report_toggle"
+                                                t-att-aria-expanded="state.folded[line.id] ? 'false' : 'true'"
+                                                t-att-aria-label="(state.folded[line.id] ? labels.expand : labels.collapse) + ' ' + line.name"
+                                                t-on-click="() => this.toggleRow(line)">
+                                                <i t-att-class="state.folded[line.id] ? 'fa fa-plus-square-o' : 'fa fa-minus-square-o'" aria-hidden="true"/>
+                                            </button>
+                                            <span t-esc="line.name"/>
+                                        </span>
+                                    </th>
+                                    <td t-foreach="columns" t-as="column" t-key="column.expression_label" role="cell"
+                                        class="o_cash_report_value text-end" t-att-data-column="column.expression_label">
+                                        <span class="o_cash_report_mobile_label" aria-hidden="true" t-esc="columnLabel(column)"/>
+                                        <button t-if="isDrillable(line, column)" type="button" class="o_cash_report_drill"
+                                            t-att-disabled="!canUseResult || state.drilling"
+                                            t-att-aria-label="labels.drill + ' ' + line.name + ' ' + columnLabel(column) + ' · ' + this.displayValue(line, column)"
+                                            t-on-click="() => this.drill(line, column)">
+                                            <bdi class="o_baseer_report_amount" t-esc="displayValue(line, column)"/>
+                                            <i class="fa fa-list-alt" aria-hidden="true"/>
+                                        </button>
+                                        <bdi t-else="" class="o_baseer_report_amount" t-att-aria-label="exactValue(line, column) == null ? labels.blank : undefined"
+                                            t-esc="displayValue(line, column)"/>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <aside t-if="notes.length" class="o_cash_report_notes" t-att-aria-label="labels.notes">
+                        <details>
+                            <summary t-esc="labels.notes"/>
+                            <ul class="mb-0 ps-3">
+                                <li t-foreach="notes" t-as="note" t-key="note.id" t-esc="note.name"/>
+                            </ul>
+                        </details>
+                    </aside>
+                </article>
+            </div>
+        </section>
+    </t>
+</templates>

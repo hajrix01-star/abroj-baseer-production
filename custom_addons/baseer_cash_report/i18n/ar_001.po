@@ -1,0 +1,97 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Baseer Cash Report Preview 19.0\n"
+"Language: ar_001\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5;\n"
+
+#. module: baseer_cash_report
+#: model:res.groups,name:baseer_cash_report.group_cash_report_reader
+msgid "Cash Movement Report Reader"
+msgstr "قارئ تقرير حركة النقد"
+
+#. module: baseer_cash_report
+#. odoo-python
+#: code:addons/baseer_cash_report/models/cash_report.py:0
+msgid "You do not have access to the cash movement report."
+msgstr "ليست لديك صلاحية الوصول إلى تقرير حركة النقد."
+
+#. module: baseer_cash_report
+#. odoo-python
+#: code:addons/baseer_cash_report/models/cash_report.py:0
+msgid "Select a company, calendar months, and a VAT basis."
+msgstr "اختر الشركة والأشهر وأساس احتساب الضريبة."
+
+#. module: baseer_cash_report
+#. odoo-python
+#: code:addons/baseer_cash_report/models/cash_report.py:0
+msgid "Select a valid company and VAT basis."
+msgstr "اختر شركة وأساسًا صالحًا لاحتساب الضريبة."
+
+#. module: baseer_cash_report
+#. odoo-python
+#: code:addons/baseer_cash_report/models/cash_report.py:0
+msgid "The requested company is outside your authorized companies."
+msgstr "الشركة المختارة خارج نطاق الشركات المصرّح لك بها."
+
+#. module: baseer_cash_report
+#. odoo-python
+#: code:addons/baseer_cash_report/models/cash_report.py:0
+msgid "Invalid cash report row."
+msgstr "صف تقرير حركة النقد غير صالح."
+
+#. module: baseer_cash_report
+#. odoo-python
+#: code:addons/baseer_cash_report/models/cash_report.py:0
+msgid "Invalid cash report column."
+msgstr "عمود تقرير حركة النقد غير صالح."
+
+#. module: baseer_cash_report
+#. odoo-python
+#: code:addons/baseer_cash_report/models/cash_export.py:0
+msgid "Choose Excel or PDF."
+msgstr "اختر Excel أو PDF."
+
+#. module: baseer_cash_report
+#. odoo-python
+#: code:addons/baseer_cash_report/models/cash_export.py:0
+msgid "The export is too large. Select fewer months."
+msgstr "حجم ملف التصدير كبير. اختر عددًا أقل من الأشهر."
+
+#. module: baseer_cash_report
+#. odoo-python
+#: code:addons/baseer_cash_report/models/cash_export.py:0
+msgid "Cash Movement by Category"
+msgstr "الحركة النقدية حسب الفئات"
+
+#. module: baseer_cash_report
+#. odoo-python
+#: code:addons/baseer_cash_report/models/cash_export.py:0
+msgid "Selected months"
+msgstr "الأشهر المحددة"
+
+#. module: baseer_cash_report
+#. odoo-python
+#: code:addons/baseer_cash_report/models/cash_export.py:0
+msgid "VAT"
+msgstr "ضريبة القيمة المضافة"
+
+#. module: baseer_cash_report
+#. odoo-python
+#: code:addons/baseer_cash_report/models/cash_export.py:0
+msgid "Included"
+msgstr "شاملة"
+
+#. module: baseer_cash_report
+#. odoo-python
+#: code:addons/baseer_cash_report/models/cash_export.py:0
+msgid "Excluded where evidenced"
+msgstr "مستبعدة عند توفر مستند الضريبة"
+
+#. module: baseer_cash_report
+#. odoo-python
+#: code:addons/baseer_cash_report/models/cash_export.py:0
+msgid "Evidenced sales collections"
+msgstr "مقبوضات المبيعات المثبتة"

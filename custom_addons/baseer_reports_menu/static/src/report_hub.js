@@ -3,6 +3,7 @@
 import { Component, onWillStart, useState } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { user } from "@web/core/user";
+import { useSetupAction } from "@web/search/action_hook";
 import { ReportSelector } from "@baseer_reports_menu/report_selector";
 
 const copy = {
@@ -51,11 +52,16 @@ export class BaseerReportsHub extends Component {
         this.lang = user.lang?.startsWith("ar") ? "ar" : "en";
         this.options = [];
         this.state = useState({ ready: false, selectedKey: "", error: "" });
+        useSetupAction({ getLocalState: () => ({ baseerReportsHubKey: this.state.selectedKey }) });
         onWillStart(async () => {
             try {
                 const definitions = registry.category("baseer_reports").getAll();
                 this.options = await allowedReports(definitions, (group) => user.hasGroup(group));
-                if (this.options.length) { this.selectReport(initialReportKey(this.options)); }
+                if (this.options.length) {
+                    const previousKey = this.props.state?.baseerReportsHubKey;
+                    const previouslySelected = this.options.some((option) => option.key === previousKey);
+                    this.selectReport(previouslySelected ? previousKey : initialReportKey(this.options));
+                }
             } catch (error) {
                 this.state.error = this.labels.error;
             } finally {
@@ -67,6 +73,19 @@ export class BaseerReportsHub extends Component {
     get labels() { return copy[this.lang]; }
     get selectedReport() { return this.options.find((option) => option.key === this.state.selectedKey); }
     get selectedComponent() { return this.selectedReport?.component; }
+    get reportProps() {
+        const props = {
+            embedded: true,
+            reportOptions: this.options,
+            selectedReportKey: this.state.selectedKey,
+            reportSelectorLabel: this.labels.choose,
+            onReportSelect: (key) => this.selectReport(key),
+        };
+        if (this.selectedReport?.useActionState) {
+            props.reportState = this.props.state;
+        }
+        return props;
+    }
     selectReport(key) {
         const option = this.options.find((item) => item.key === key);
         if (!option) { return; }

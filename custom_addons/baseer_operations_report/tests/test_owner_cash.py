@@ -590,6 +590,53 @@ class TestOwnerCash(TransactionCase):
         self.assertEqual(event['link_status'], 'unconfirmed')
         self.assertNotIn('category_path', event)
 
+    def test_native_vendor_payment_preserves_odoos_allocated_tax_rounding(self):
+        self.company.tax_calculation_rounding_method = 'round_globally'
+        taxes = self.env['account.tax'].create([{
+            'name': f'Owner cash included tax {index}',
+            'company_id': self.company.id,
+            'type_tax_use': 'purchase',
+            'amount': 10,
+            'price_include_override': 'tax_included',
+        } for index in (1, 2)])
+        taxes.invoice_repartition_line_ids.filtered(
+            lambda line: line.repartition_type == 'tax',
+        ).account_id = self.outstanding
+        bill = self.env['account.move'].with_company(self.company).create({
+            'move_type': 'in_invoice',
+            'partner_id': self.partner.id,
+            'journal_id': self.purchase.id,
+            'invoice_date': '2026-06-18',
+            'invoice_line_ids': [Command.create({
+                'name': 'Vendor charge including taxes',
+                'price_unit': 100,
+                'account_id': self.expense.id,
+                'tax_ids': [Command.set(taxes.ids)],
+            })],
+        })
+        bill.action_post()
+        bases, _tax_lines = bill._get_rounded_base_and_tax_lines()
+        self.assertEqual(bases[0]['tax_details']['delta_total_excluded'], 0.01)
+        self.assertEqual(bill.invoice_line_ids.balance, 83.34)
+
+        self.method.payment_account_id = self.bank.default_account_id
+        payment = self.env['account.payment.register'].with_context(
+            active_model=bill._name, active_ids=bill.ids,
+        ).create({
+            'journal_id': self.bank.id,
+            'payment_method_line_id': self.method.id,
+            'payment_date': '2026-06-20',
+        })._create_payments()
+        liquidity = payment.move_id.line_ids.filtered(
+            lambda line: line.account_id == self.bank.default_account_id,
+        )
+        result = self.report._owner_cash(self.company, '2026-06-01', '2026-06-30', [])
+        self.assertTrue(result['coverage_complete'])
+        self.assertEqual(result['liquidity_totals'], {liquidity.id: Decimal('100.00')})
+        self.assertEqual(len(result['events']), 1)
+        self.assertEqual(result['events'][0]['amount'], Decimal('100.00'))
+        self.assertEqual(result['events'][0]['line_id'], bill.invoice_line_ids.id)
+
     def test_native_read_facts_keep_events_and_coverage_identical_to_default(self):
         line = self._posted_bill_line()
         bill = line.move_id

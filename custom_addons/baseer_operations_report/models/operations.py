@@ -615,9 +615,11 @@ class BaseerOperationsReport(models.AbstractModel):
         for line in source_lines:
             base = by_id[line.id]
             details = base.get('tax_details') or {}
-            if 'total_excluded' not in details or 'taxes_data' not in details:
+            if not {'total_excluded', 'delta_total_excluded', 'taxes_data'} <= details.keys():
                 self._deny_incomplete_source()
-            if abs(money(details['total_excluded'])) != abs(money(line.balance)):
+            # Odoo includes the allocated rounding delta in the posted base.
+            posted_base = money(details['total_excluded'] + details['delta_total_excluded'])
+            if abs(posted_base) != abs(money(line.balance)):
                 self._deny_incomplete_source()
             source_tax = Decimal('0')
             for tax_data in details['taxes_data']:

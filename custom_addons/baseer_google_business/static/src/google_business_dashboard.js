@@ -1,6 +1,6 @@
 /** @odoo-module **/
 
-import { Component, onWillStart, useState } from "@odoo/owl";
+import { Component, onMounted, onWillStart, useState } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { _t } from "@web/core/l10n/translation";
 import { user } from "@web/core/user";
@@ -101,6 +101,7 @@ export class GoogleBusinessDashboard extends Component {
         };
         this.labels = (user.lang || "").toLowerCase().startsWith("ar") ? arabicLabels : englishLabels;
         onWillStart(() => this.load());
+        onMounted(() => this.refreshDashboard());
     }
 
     async load(locationId = this.state.selectedLocationId) {
@@ -138,22 +139,37 @@ export class GoogleBusinessDashboard extends Component {
     async selectLocation(event) {
         const locationId = Number(event.target.value) || false;
         await this.load(locationId);
+        if (this.state.selectedLocationId === locationId) {
+            await this.refreshDashboard();
+        }
+    }
+
+    async refreshDashboard() {
+        const locationId = this.state.data?.dashboard_refresh_location_id;
+        if (locationId) await this.sync(true, locationId);
     }
 
     setChartRange(range) {
         this.state.chartRange = range;
     }
 
-    async sync() {
-        const locationId = this.state.selectedLocationId;
+    async sync(automatic = false, locationId = this.state.selectedLocationId) {
+        const selection = this.state.selectedLocationId;
+        const reloadLocationId = automatic && this.state.data?.is_all_locations ? false : locationId;
         if (!locationId || this.state.syncing) {
             return;
         }
         this.state.syncing = true;
         try {
-            await this.orm.call("baseer.gbp.location", "action_sync_read_only", [[locationId]]);
-            this.notification.add(this.labels.refreshed, { type: "success" });
-            await this.load(locationId);
+            const method = automatic ? "action_refresh_stale_dashboard" : "action_sync_read_only";
+            const result = await this.orm.call("baseer.gbp.location", method, [[locationId]]);
+            if (automatic && result === "failed" && this.state.selectedLocationId === selection) {
+                this.notification.add(this.labels.refreshError, { type: "danger" });
+            }
+            if (!automatic) this.notification.add(this.labels.refreshed, { type: "success" });
+            if ((!automatic || result === "refreshed") && this.state.selectedLocationId === selection) {
+                await this.load(reloadLocationId);
+            }
         } catch (_error) {
             this.notification.add(this.labels.refreshError, { type: "danger" });
         } finally {

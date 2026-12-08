@@ -14,11 +14,13 @@ import re
 from datetime import date, timedelta, timezone
 from datetime import datetime as python_datetime
 from decimal import Decimal, ROUND_HALF_UP
+from time import monotonic
 
 import requests
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from odoo import SUPERUSER_ID, _, api, fields, models
+from odoo.addons.baseer_core.google_http import google_read_timeout
 from odoo.exceptions import AccessError, UserError, ValidationError
 
 
@@ -28,6 +30,8 @@ GOOGLE_INFO_ORIGIN = "https://mybusinessbusinessinformation.googleapis.com"
 GOOGLE_PERFORMANCE_ORIGIN = "https://businessprofileperformance.googleapis.com"
 REQUEST_TIMEOUT_SECONDS = 20
 SYNC_COOLDOWN_SECONDS = 60
+DASHBOARD_REFRESH_INTERVAL = timedelta(minutes=5)
+DASHBOARD_REFRESH_SECONDS = 25
 POLICY_VERSION = "legacy-reply-policy-2026-09-20"
 GOOGLE_TRANSLATION_TRAILER = re.compile(
     r"(?:\r?\n)+\s*\(Translated by Google\)\s*.*\Z",
@@ -202,7 +206,7 @@ class GbpConnection(models.Model):
                 GOOGLE_OAUTH_ORIGIN + "/token",
                 data={"grant_type": "refresh_token", "client_id": client_id,
                       "client_secret": client_secret, "refresh_token": refresh_token},
-                timeout=REQUEST_TIMEOUT_SECONDS,
+                timeout=google_read_timeout(self.env.context, REQUEST_TIMEOUT_SECONDS),
             )
         except requests.RequestException as exc:
             raise UserError(_("Google OAuth is temporarily unavailable.")) from exc
@@ -259,6 +263,7 @@ class GbpLocation(models.Model):
     profile_hours = fields.Text(readonly=True, copy=False)
     last_source_sync_at = fields.Datetime(readonly=True)
     last_sync_started_at = fields.Datetime(readonly=True, copy=False)
+    dashboard_refresh_attempt_at = fields.Datetime(copy=False, readonly=True, groups="base.group_system")
 
     @api.model_create_multi
     def create(self, values_list):
@@ -400,6 +405,10 @@ class GbpLocation(models.Model):
         overall_rating = weighted_rating / Decimal(total_location_reviews) if total_location_reviews else Decimal("0")
         actions_total = metric_values["website_clicks"] + metric_values["calls"] + metric_values["directions"]
         last_syncs = [item for item in selected.mapped("last_source_sync_at") if item]
+        can_sync = self.env.user.has_group("baseer_google_business.group_gbp_manager")
+        refresh_locations = selected.filtered(
+            lambda item: item.company_id == self.env.company and item.state != "draft",
+        ) if can_sync else self.browse()
 
         return {
             "locations": [{
@@ -411,7 +420,8 @@ class GbpLocation(models.Model):
             "selected_location_id": selected.id if len(selected) == 1 else False,
             "is_all_locations": not location_id,
             "has_source_data": bool(last_syncs or review_count or metrics or total_location_reviews),
-            "can_sync": self.env.user.has_group("baseer_google_business.group_gbp_manager"),
+            "can_sync": can_sync,
+            "dashboard_refresh_location_id": refresh_locations.id if len(refresh_locations) == 1 else False,
             "summary": {
                 "rating": display_number(overall_rating, 2),
                 "reviews": display_number(review_count),
@@ -481,6 +491,34 @@ class GbpLocation(models.Model):
             })
         return True
 
+    def action_refresh_stale_dashboard(self):
+        self.ensure_one()
+        if not self.env.user.has_group("baseer_google_business.group_gbp_manager"):
+            raise AccessError(_("Only a Google Business manager can refresh Google data."))
+        self.check_access("read")
+        if self.company_id != self.env.company or not self.active or self.state == "draft":
+            return "skipped"
+        self.env.cr.execute("SELECT pg_try_advisory_xact_lock(%s)", [self.id])
+        if not self.env.cr.fetchone()[0]:
+            return "skipped"
+        location = self.sudo()
+        location.invalidate_recordset([
+            "last_source_sync_at", "last_sync_started_at", "dashboard_refresh_attempt_at",
+        ])
+        now = fields.Datetime.now()
+        cutoff = now - DASHBOARD_REFRESH_INTERVAL
+        if any(stamp and stamp >= cutoff for stamp in (
+            location.last_source_sync_at, location.last_sync_started_at, location.dashboard_refresh_attempt_at,
+        )):
+            return "skipped"
+        location.dashboard_refresh_attempt_at = now
+        try:
+            with self.env.cr.savepoint():
+                self.with_context(_google_dashboard_read_deadline=monotonic() + DASHBOARD_REFRESH_SECONDS).action_sync_read_only()
+        except (UserError, requests.RequestException):
+            return "failed"
+        return "refreshed"
+
     def _sync_reviews_read_only(self):
         self.ensure_one()
         token = self.connection_id._read_token()
@@ -493,7 +531,7 @@ class GbpLocation(models.Model):
                 response = requests.get(
                     GOOGLE_BUSINESS_ORIGIN + "/v4/{}/reviews".format(self.external_location_id),
                     headers={"Authorization": "Bearer " + token}, params=params,
-                    timeout=REQUEST_TIMEOUT_SECONDS,
+                    timeout=google_read_timeout(self.env.context, REQUEST_TIMEOUT_SECONDS),
                 )
             except requests.RequestException as exc:
                 raise UserError(_("Google reviews are temporarily unavailable.")) from exc
@@ -550,7 +588,7 @@ class GbpLocation(models.Model):
                 GOOGLE_INFO_ORIGIN + "/v1/{}".format(self.google_location_name),
                 headers={"Authorization": "Bearer " + token},
                 params={"readMask": "name,title,storefrontAddress,phoneNumbers,websiteUri,regularHours,metadata"},
-                timeout=REQUEST_TIMEOUT_SECONDS,
+                timeout=google_read_timeout(self.env.context, REQUEST_TIMEOUT_SECONDS),
             )
         except requests.RequestException as exc:
             raise UserError(_("Google profile information is temporarily unavailable.")) from exc
@@ -599,7 +637,7 @@ class GbpLocation(models.Model):
                     self.google_location_name
                 ),
                 headers={"Authorization": "Bearer " + self.connection_id._read_token()},
-                params=params, timeout=REQUEST_TIMEOUT_SECONDS,
+                params=params, timeout=google_read_timeout(self.env.context, REQUEST_TIMEOUT_SECONDS),
             )
         except requests.RequestException:
             return False

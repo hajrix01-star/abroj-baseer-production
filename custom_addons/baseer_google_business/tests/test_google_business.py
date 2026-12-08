@@ -3,10 +3,10 @@ from datetime import timedelta
 
 import requests
 from psycopg2 import IntegrityError
-from odoo import fields
+from odoo import Command, fields
 
 from odoo.tests.common import TransactionCase
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 
 from ..models.google_business import _google_datetime, _original_google_review_text
 
@@ -16,6 +16,11 @@ class TestGoogleBusinessPolicy(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.company = cls.env.company
+        cls.manager = cls.env["res.users"].create({
+            "name": "Google Business manager",
+            "login": "gbp-policy-manager",
+            "group_ids": [Command.set([cls.env.ref("baseer_google_business.group_gbp_manager").id])],
+        })
         cls.connection = cls.env["baseer.gbp.connection"].create({
             "name": "Test secure connection",
             "company_id": cls.company.id,
@@ -35,6 +40,35 @@ class TestGoogleBusinessPolicy(TransactionCase):
             "external_review_id": "review-%s" % stars,
             "star_rating": stars,
         })
+
+    def test_open_refresh_throttles_failures_without_changing_saved_data(self):
+        self.location.state = "connected"
+        location = self.location.with_user(self.manager)
+        with patch.object(type(location), "action_sync_read_only", side_effect=UserError("Offline")) as read:
+            self.assertEqual(location.action_refresh_stale_dashboard(), "failed")
+            self.assertEqual(location.action_refresh_stale_dashboard(), "skipped")
+        read.assert_called_once()
+        self.assertFalse(self.location.last_source_sync_at)
+
+    def test_opening_all_locations_refreshes_only_the_active_company_target(self):
+        self.location.state = "connected"
+        other_company = self.env["res.company"].create({"name": "Other Google Business company"})
+        other_connection = self.connection.copy({
+            "company_id": other_company.id, "external_connection_id": "other-refresh-company",
+            "external_account_id": "accounts/other-refresh-company",
+        })
+        other_location = self.location.copy({
+            "company_id": other_company.id, "connection_id": other_connection.id,
+            "external_location_id": "accounts/test/locations/other-refresh-company",
+        })
+        self.manager.company_ids = [Command.link(other_company.id)]
+        dashboard = self.location.with_user(self.manager).with_context(
+            allowed_company_ids=[self.company.id, other_company.id],
+        )
+        data = dashboard.get_dashboard_data()
+        self.assertTrue(data["is_all_locations"])
+        self.assertEqual(data["dashboard_refresh_location_id"], self.location.id)
+        self.assertFalse(dashboard.get_dashboard_data(other_location.id)["dashboard_refresh_location_id"])
 
     def test_google_translation_trailer_is_not_kept_in_review_text(self):
         source = "تعليق العميل الأصلي\n\n(Translated by Google)\nThe translated review"
@@ -87,9 +121,7 @@ class TestGoogleBusinessPolicy(TransactionCase):
             {"location_id": self.location.id, "metric_key": "website_clicks", "metric_date": today, "value": 7},
             {"location_id": self.location.id, "metric_key": "calls", "metric_date": today, "value": 3},
         ])
-        dashboard = self.env["baseer.gbp.location"].with_user(
-            self.env.ref("base.user_admin")
-        ).get_dashboard_data(self.location.id)
+        dashboard = self.location.with_user(self.manager).get_dashboard_data(self.location.id)
         self.assertEqual(dashboard["summary"]["reviews"], "1")
         self.assertEqual(dashboard["summary"]["replied_reviews"], "1")
         self.assertEqual(dashboard["summary"]["reply_rate"], "100.0")
@@ -105,9 +137,7 @@ class TestGoogleBusinessPolicy(TransactionCase):
             "connection_id": self.connection.id,
             "external_location_id": "accounts/test/locations/no-source",
         })
-        dashboard = self.env["baseer.gbp.location"].with_user(
-            self.env.ref("base.user_admin")
-        ).get_dashboard_data(empty_location.id)
+        dashboard = self.location.with_user(self.manager).get_dashboard_data(empty_location.id)
         self.assertFalse(dashboard["has_source_data"])
 
     def test_direct_rpc_style_writes_cannot_bypass_reply_workflow(self):
@@ -136,7 +166,6 @@ class TestGoogleBusinessPolicy(TransactionCase):
             ).write({"token_ciphertext": "forged"})
 
     def test_timeout_keeps_reply_in_unknown_state_without_raising(self):
-        manager = self.env.ref("base.user_admin")
         review = self._review(5)
         self.location.write({"last_source_sync_at": fields.Datetime.now()})
         outbox = self.env["baseer.gbp.reply.outbox"].with_context(gbp_internal_workflow=True).create({
@@ -146,7 +175,7 @@ class TestGoogleBusinessPolicy(TransactionCase):
         with patch.object(type(self.connection), "_writer_is_allowed", return_value=True), \
                 patch.object(type(self.connection), "_read_token", return_value="test-token"), \
                 patch("odoo.addons.baseer_google_business.models.google_business.requests.put", side_effect=requests.RequestException):
-            result = outbox.with_user(manager).action_send()
+            result = outbox.with_user(self.manager).action_send()
         self.assertEqual(outbox.state, "unknown")
         self.assertEqual(result["tag"], "display_notification")
 

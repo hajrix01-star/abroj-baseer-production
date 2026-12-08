@@ -11,11 +11,13 @@ import json
 import os
 from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP
+from time import monotonic
 
 import requests
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from odoo import SUPERUSER_ID, _, api, fields, models
+from odoo.addons.baseer_core.google_http import GoogleDashboardReadTimeout, google_read_timeout
 from odoo.exceptions import AccessError, UserError, ValidationError
 
 
@@ -23,6 +25,8 @@ GOOGLE_OAUTH_ORIGIN = "https://oauth2.googleapis.com"
 GOOGLE_ADS_ORIGIN = "https://googleads.googleapis.com/v25"
 GOOGLE_ADS_SCOPE = "https://www.googleapis.com/auth/adwords"
 REQUEST_TIMEOUT_SECONDS = 20
+DASHBOARD_REFRESH_INTERVAL = timedelta(minutes=5)
+DASHBOARD_REFRESH_SECONDS = 25
 VALUE_SCALE = Decimal("1000000")
 MAX_REPORT_DAYS = 731
 
@@ -403,6 +407,7 @@ class GadsConnection(models.Model):
     last_sync_at = fields.Datetime(copy=False, readonly=True)
     last_error_at = fields.Datetime(copy=False, readonly=True)
     last_error_code = fields.Char(copy=False, readonly=True)
+    dashboard_refresh_attempt_at = fields.Datetime(copy=False, readonly=True, groups="base.group_system")
 
     @api.constrains("customer_id", "login_customer_id")
     def _check_customer_ids(self):
@@ -419,7 +424,15 @@ class GadsConnection(models.Model):
         if not self.env.user.has_group("baseer_google_ads.group_gads_manager"):
             raise AccessError(_("You do not have permission to synchronize Google Ads."))
 
+    @api.model_create_multi
+    def create(self, values_list):
+        self._require_system()
+        return super().create(values_list)
+
     def write(self, values):
+        binding = {"company_id", "legacy_connection_id", "customer_id", "login_customer_id", "state"}
+        if binding.intersection(values) and not self.env.su:
+            self._require_system()
         protected = {"token_ciphertext", "token_nonce", "token_key_version"}
         if protected.intersection(values) and (
             self.env.uid != SUPERUSER_ID or not self.env.context.get("gads_internal_secret_write")
@@ -461,7 +474,7 @@ class GadsConnection(models.Model):
                 "grant_type": "refresh_token", "client_id": client_id,
                 "client_secret": client_secret,
                 "refresh_token": _decrypt_secret(self.token_nonce, self.token_ciphertext),
-            }, timeout=REQUEST_TIMEOUT_SECONDS)
+            }, timeout=google_read_timeout(self.env.context, REQUEST_TIMEOUT_SECONDS))
         except requests.RequestException as exc:
             raise UserError(_("Google OAuth is temporarily unavailable.")) from exc
         if response.status_code != 200:
@@ -493,7 +506,8 @@ class GadsConnection(models.Model):
         try:
             response = requests.post(
                 "%s/customers/%s/googleAds:searchStream" % (GOOGLE_ADS_ORIGIN, self.customer_id),
-                headers=self._google_headers(), json={"query": query}, timeout=REQUEST_TIMEOUT_SECONDS,
+                headers=self._google_headers(), json={"query": query},
+                timeout=google_read_timeout(self.env.context, REQUEST_TIMEOUT_SECONDS),
             )
         except requests.RequestException as exc:
             raise UserError(_("Google Ads is temporarily unavailable.")) from exc
@@ -513,6 +527,41 @@ class GadsConnection(models.Model):
             record._sync_recent_campaign_facts()
             record._sync_detail_datasets()
         return True
+
+    def action_refresh_stale_dashboard(self):
+        self.ensure_one()
+        self._require_manager()
+        self.check_access("read")
+        if self.company_id != self.env.company or self.state != "active":
+            return "skipped"
+        self.env.cr.execute(
+            "SELECT id FROM baseer_gads_connection WHERE id = %s FOR UPDATE SKIP LOCKED", [self.id],
+        )
+        if not self.env.cr.fetchone():
+            return "skipped"
+        connection = self.sudo()
+        connection.invalidate_recordset(["company_id", "state", "last_sync_at", "dashboard_refresh_attempt_at"])
+        if connection.company_id != self.env.company or connection.state != "active":
+            return "skipped"
+        now = fields.Datetime.now()
+        cutoff = now - DASHBOARD_REFRESH_INTERVAL
+        if any(stamp and stamp >= cutoff for stamp in (
+            connection.last_sync_at, connection.dashboard_refresh_attempt_at,
+        )):
+            return "skipped"
+        connection.dashboard_refresh_attempt_at = now
+        connection = connection.with_context(_google_dashboard_read_deadline=monotonic() + DASHBOARD_REFRESH_SECONDS)
+        try:
+            with self.env.cr.savepoint():
+                connection._sync_recent_campaign_facts()
+        except (UserError, requests.RequestException):
+            return "failed"
+        try:
+            with self.env.cr.savepoint():
+                connection._sync_detail_datasets()
+        except GoogleDashboardReadTimeout:
+            pass
+        return "refreshed"
 
     def _sync_recent_campaign_facts(self):
         """First vertical slice: bounded campaign/day fact ingestion, no Google writes."""
@@ -629,6 +678,8 @@ class GadsConnection(models.Model):
                         "last_error_code": False,
                     })
                     total_rows += len(rows)
+            except GoogleDashboardReadTimeout:
+                raise
             except Exception as error:
                 failed += 1
                 error_text = str(error).lower()
@@ -811,7 +862,8 @@ class GadsDashboard(models.AbstractModel):
             connections = connections.filtered(lambda item: item.id == requested_connection_id)
         elif len(connections) > 1:
             # A report must never silently blend unrelated advertising accounts.
-            connections = connections[:1]
+            active_company = connections.filtered(lambda item: item.company_id == self.env.company)
+            connections = (active_company or connections)[:1]
         if not connections:
             raise AccessError(_("This Google Ads connection is not available to you."))
         base_domain = [("connection_id", "in", connections.ids), ("metric_date", ">=", start), ("metric_date", "<=", end)]
@@ -1043,6 +1095,10 @@ class GadsDashboard(models.AbstractModel):
                              "last_sync": fields.Datetime.to_string(item.last_sync_at) if item.last_sync_at else False}
                             for item in available_connections],
             "selected_connection_id": connections.id,
+            "can_refresh_dashboard": (
+                self.env.user.has_group("baseer_google_ads.group_gads_manager")
+                and connections.company_id == self.env.company and connections.state == "active"
+            ),
             "period": {"from": fields.Date.to_string(start), "to": fields.Date.to_string(end),
                        "covered_days": coverage, "total_days": (end - start).days + 1},
             "summary": {"impressions": str(totals["impressions"]), "clicks": str(totals["clicks"]),

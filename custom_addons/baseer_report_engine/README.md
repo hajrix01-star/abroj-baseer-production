@@ -2,7 +2,7 @@
 
 Odoo 19 Community addon. It stores financial report definitions as data and computes them from `account.move.line` for the companies active in the session.
 
-Install `baseer_report_engine`. Open **Invoicing → Accounting → New Version → Balance Sheet (New)**. The module includes Balance Sheet and Profit and Loss (New). Profit and Loss covers the selected period, including six income and expense account types. Trial Balance is available as an account grid, and General Ledger provides cumulative account balances and paged journal items.
+Install `baseer_report_engine`. Open **Invoicing → Reporting → Balance Sheet**. The module includes Balance Sheet and Profit and Loss. Profit and Loss covers the selected period, including six income and expense account types. Trial Balance is available as an account grid, and General Ledger provides cumulative account balances and paged journal items.
 
 The engine depends only on `account`, `analytic` and `web`. It does not depend on Odoo Enterprise accounting reports, OCA, or ERP Heritage.
 

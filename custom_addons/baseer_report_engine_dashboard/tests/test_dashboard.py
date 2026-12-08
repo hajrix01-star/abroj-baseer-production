@@ -49,7 +49,7 @@ class TestDashboard(TransactionCase):
 
     def test_report_shortcuts_hide_with_restricted_parent_menu(self):
         reader = new_test_user(self.env, login='dashboard_reader_restricted_parent', groups='account.group_account_readonly')
-        parent = self.env.ref('baseer_report_engine.menu_new_version')
+        parent = self.env.ref('account.menu_finance_reports')
         parent.group_ids = [Command.set(self.env.ref('account.group_account_manager').ids)]
         reports = self.env['baseer.accounting.dashboard'].with_user(reader).get_dashboard({})['reports']
         self.assertFalse(reports)
@@ -153,7 +153,7 @@ class TestDashboard(TransactionCase):
         self.env['res.lang']._activate_lang('ar_001')
         self.env['ir.module.module']._load_module_terms(['baseer_report_engine_dashboard'], ['ar_001'], overwrite=True)
         menu = self.env.ref('baseer_report_engine_dashboard.menu_dashboard')
-        self.assertEqual(menu.with_context(lang='ar_001').name, 'لوحة المحاسبة (جديد)')
+        self.assertEqual(menu.with_context(lang='ar_001').name, 'لوحة المحاسبة')
         reports = self.env['baseer.accounting.dashboard'].with_context(lang='ar_001').get_dashboard()['reports']
         labels = {report['xmlid']: report['label'] for report in reports}
         self.assertEqual(labels['baseer_report_engine.action_balance_sheet'], 'الميزانية العمومية')

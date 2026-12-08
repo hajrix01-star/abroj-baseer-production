@@ -189,7 +189,7 @@ class TestPartnerLedgerGrouping(EngineCase):
         self.env['res.lang']._activate_lang('ar_001')
         self.env['ir.module.module']._load_module_terms(['baseer_report_engine'], ['ar_001'], overwrite=True)
         for xmlid in ('menu_partner_ledger', 'action_partner_ledger'):
-            self.assertEqual(self.env.ref('baseer_report_engine.' + xmlid).with_context(lang='ar_001').name, 'دفتر الأستاذ العام للشركاء (جديد)')
+            self.assertEqual(self.env.ref('baseer_report_engine.' + xmlid).with_context(lang='ar_001').name, 'دفتر الأستاذ العام للشركاء')
         self.assertEqual(engine._definition('partner_ledger').with_context(lang='ar_001').name, 'دفتر الأستاذ العام للشركاء')
 
     def test_query_count_independent_of_partners(self):

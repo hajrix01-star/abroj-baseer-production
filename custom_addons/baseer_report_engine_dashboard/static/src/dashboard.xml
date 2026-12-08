@@ -3,7 +3,7 @@
     <t t-name="baseer_report_engine_dashboard.Dashboard">
         <div class="o_bre_dashboard h-100 overflow-auto">
             <div class="o_control_panel o_bre_toolbar">
-                <h1 class="o_breadcrumb">Accounting Dashboard (New)</h1>
+                <h1 class="o_breadcrumb">Accounting Dashboard</h1>
                 <div class="o_bre_controls">
                     <button
                         class="btn"

@@ -64,7 +64,7 @@ class VatReportCase(EngineCase):
         self.env['res.lang']._activate_lang('ar_001')
         self.env['ir.module.module']._load_module_terms(['baseer_report_engine_vat'], ['ar_001'], overwrite=True)
         menu = self.env.ref('baseer_report_engine_vat.menu_vat')
-        self.assertEqual(menu.with_context(lang='ar_001').name, 'تقرير ضريبة القيمة المضافة (جديد)')
+        self.assertEqual(menu.with_context(lang='ar_001').name, 'تقرير ضريبة القيمة المضافة')
 
     def test_saudi_chart_invoices_and_legacy_parity(self):
         company = self._company('Saudi chart VAT')

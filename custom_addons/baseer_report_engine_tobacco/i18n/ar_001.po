@@ -9,13 +9,9 @@ msgid "Tobacco Service Fee Report"
 msgstr "تقرير رسوم خدمة التبغ"
 
 #. module: baseer_report_engine_tobacco
+#: model:ir.model.fields.selection,name:baseer_report_engine_tobacco.selection__baseer_report_definition__report_kind__tobacco
 #: model:ir.ui.menu,name:baseer_report_engine_tobacco.menu_tobacco
 #: model:ir.actions.client,name:baseer_report_engine_tobacco.action_tobacco
-msgid "Tobacco Service Fee (New)"
-msgstr "رسوم خدمة التبغ (جديد)"
-
-#. module: baseer_report_engine_tobacco
-#: model:ir.model.fields.selection,name:baseer_report_engine_tobacco.selection__baseer_report_definition__report_kind__tobacco
 msgid "Tobacco Service Fee"
 msgstr "رسوم خدمة التبغ"
 

@@ -12,14 +12,10 @@ msgstr "تسويات ضريبة القيمة المضافة"
 #. module: baseer_report_engine_vat
 #: model:baseer.report.definition,name:baseer_report_engine_vat.report_vat
 #: model:ir.model.fields.selection,name:baseer_report_engine_vat.selection__baseer_report_definition__report_kind__vat
-msgid "VAT Report"
-msgstr "تقرير ضريبة القيمة المضافة"
-
-#. module: baseer_report_engine_vat
 #: model:ir.ui.menu,name:baseer_report_engine_vat.menu_vat
 #: model:ir.actions.client,name:baseer_report_engine_vat.action_vat
-msgid "VAT Report (New)"
-msgstr "تقرير ضريبة القيمة المضافة (جديد)"
+msgid "VAT Report"
+msgstr "تقرير ضريبة القيمة المضافة"
 
 #. module: baseer_report_engine_vat
 #. odoo-python

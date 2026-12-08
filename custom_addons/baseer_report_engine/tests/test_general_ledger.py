@@ -83,7 +83,7 @@ class TestGeneralLedger(EngineCase):
             self.env['ir.module.module']._load_module_terms(['baseer_report_engine'], [lang], overwrite=True)
             html, _ = self.env['ir.actions.report'].with_company(company).with_context(lang=lang, allowed_company_ids=[company.id])._render_qweb_html('baseer_report_engine.report_pdf', docids=self.env.ref('baseer_report_engine.report_general_ledger').ids, data={'report_code': 'general_ledger', 'options': expanded})
             self.assertIn(title.encode(), html)
-        self.assertEqual(self.env.ref('baseer_report_engine.menu_general_ledger').with_context(lang='ar_001').name, 'دفتر الأستاذ العام (جديد)')
+        self.assertEqual(self.env.ref('baseer_report_engine.menu_general_ledger').with_context(lang='ar_001').name, 'دفتر الأستاذ العام')
 
     def test_filters_access_and_query_scaling(self):
         from odoo import Command

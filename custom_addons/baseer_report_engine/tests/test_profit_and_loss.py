@@ -54,7 +54,7 @@ class TestProfitAndLoss(EngineCase):
         self.env['res.lang']._activate_lang('ar_001')
         self.env['ir.module.module']._load_module_terms(['baseer_report_engine'], ['ar_001'], overwrite=True)
         menu = self.env.ref('baseer_report_engine.menu_profit_and_loss')
-        self.assertEqual(menu.parent_id, self.env.ref('baseer_report_engine.menu_new_version'))
+        self.assertEqual(menu.parent_id, self.env.ref('account.menu_finance_reports'))
         self.assertEqual(menu.sequence, 20)
         for code, english, arabic in [
             ('profit_and_loss', 'Profit and Loss', 'الربح والخسارة'),
@@ -63,10 +63,10 @@ class TestProfitAndLoss(EngineCase):
             ('cash_flow', 'Cash Flow Statement', 'كشف التدفقات النقدية'),
         ]:
             definition = self.env.ref('baseer_report_engine.report_' + code)
-            for lang, name, suffix in [('en_US', english, ' (New)'), ('ar_001', arabic, ' (جديد)')]:
+            for lang, name in [('en_US', english), ('ar_001', arabic)]:
                 self.assertEqual(definition.with_context(lang=lang).name, name)
                 for prefix in ('action_', 'menu_'):
-                    self.assertEqual(self.env.ref('baseer_report_engine.' + prefix + code).with_context(lang=lang).name, name + suffix)
+                    self.assertEqual(self.env.ref('baseer_report_engine.' + prefix + code).with_context(lang=lang).name, name)
             if code != 'profit_and_loss':
                 html, output = self.env['ir.actions.report'].with_company(self.company).with_context(lang='ar_001', allowed_company_ids=[self.company.id])._render_qweb_html(
                     'baseer_report_engine.report_pdf', docids=definition.ids, data={'report_code': code, 'options': self._options()})

@@ -6,18 +6,9 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 
 #. module: baseer_report_engine
-#: model:ir.ui.menu,name:baseer_report_engine.menu_new_version
-msgid "New Version"
-msgstr "النسخة الجديدة"
-
-#. module: baseer_report_engine
+#: model:baseer.report.definition,name:baseer_report_engine.report_balance_sheet
 #: model:ir.actions.client,name:baseer_report_engine.action_balance_sheet
 #: model:ir.ui.menu,name:baseer_report_engine.menu_balance_sheet
-msgid "Balance Sheet (New)"
-msgstr "الميزانية العمومية (جديد)"
-
-#. module: baseer_report_engine
-#: model:baseer.report.definition,name:baseer_report_engine.report_balance_sheet
 msgid "Balance Sheet"
 msgstr "الميزانية العمومية"
 
@@ -625,13 +616,9 @@ msgid "A formula expression needs a formula."
 msgstr "تعبير المعادلة يحتاج إلى معادلة."
 
 #. module: baseer_report_engine
+#: model:baseer.report.definition,name:baseer_report_engine.report_profit_and_loss
 #: model:ir.actions.client,name:baseer_report_engine.action_profit_and_loss
 #: model:ir.ui.menu,name:baseer_report_engine.menu_profit_and_loss
-msgid "Profit and Loss (New)"
-msgstr "الربح والخسارة (جديد)"
-
-#. module: baseer_report_engine
-#: model:baseer.report.definition,name:baseer_report_engine.report_profit_and_loss
 msgid "Profit and Loss"
 msgstr "الربح والخسارة"
 
@@ -955,19 +942,17 @@ msgstr "بحث..."
 #. odoo-python
 #: code:addons/baseer_report_engine/models/engine.py:0
 #: model:baseer.report.definition,name:baseer_report_engine.report_general_ledger
+#: model:ir.actions.client,name:baseer_report_engine.action_general_ledger
+#: model:ir.ui.menu,name:baseer_report_engine.menu_general_ledger
 msgid "General Ledger"
 msgstr "دفتر الأستاذ العام"
 
 #. module: baseer_report_engine
 #: model:baseer.report.definition,name:baseer_report_engine.report_trial_balance
-msgid "Trial Balance"
-msgstr "ميزان المراجعة"
-
-#. module: baseer_report_engine
 #: model:ir.ui.menu,name:baseer_report_engine.menu_trial_balance
 #: model:ir.actions.client,name:baseer_report_engine.action_trial_balance
-msgid "Trial Balance (New)"
-msgstr "ميزان المراجعة (جديد)"
+msgid "Trial Balance"
+msgstr "ميزان المراجعة"
 
 #. module: baseer_report_engine
 #: selection:baseer.report.definition,report_kind:0
@@ -1004,12 +989,6 @@ msgstr "الفترة الافتراضية"
 #: code:addons/baseer_report_engine/models/grid.py:0
 msgid "Undistributed Profits/Losses"
 msgstr "الأرباح/الخسائر غير الموزعة"
-
-#. module: baseer_report_engine
-#: model:ir.actions.client,name:baseer_report_engine.action_general_ledger
-#: model:ir.ui.menu,name:baseer_report_engine.menu_general_ledger
-msgid "General Ledger (New)"
-msgstr "دفتر الأستاذ العام (جديد)"
 
 #. module: baseer_report_engine
 #. odoo-python
@@ -1057,14 +1036,10 @@ msgstr "إجمالي دفتر الأستاذ العام"
 #. module: baseer_report_engine
 #: model:baseer.report.definition,name:baseer_report_engine.report_partner_ledger
 #: selection:baseer.report.definition,report_kind:0
-msgid "Partner Ledger"
-msgstr "دفتر الأستاذ العام للشركاء"
-
-#. module: baseer_report_engine
 #: model:ir.actions.client,name:baseer_report_engine.action_partner_ledger
 #: model:ir.ui.menu,name:baseer_report_engine.menu_partner_ledger
-msgid "Partner Ledger (New)"
-msgstr "دفتر الأستاذ العام للشركاء (جديد)"
+msgid "Partner Ledger"
+msgstr "دفتر الأستاذ العام للشركاء"
 
 #. module: baseer_report_engine
 #. odoo-python
@@ -1175,25 +1150,17 @@ msgstr "القيود غير المسواة"
 
 #. module: baseer_report_engine
 #: model:baseer.report.definition,name:baseer_report_engine.report_aged_receivable
+#: model:ir.actions.client,name:baseer_report_engine.action_aged_receivable
+#: model:ir.ui.menu,name:baseer_report_engine.menu_aged_receivable
 msgid "Aged Receivable"
 msgstr "المتأخر المدين"
 
 #. module: baseer_report_engine
 #: model:baseer.report.definition,name:baseer_report_engine.report_aged_payable
-msgid "Aged Payable"
-msgstr "حسابات دائنة مستحقة متأخرة"
-
-#. module: baseer_report_engine
-#: model:ir.actions.client,name:baseer_report_engine.action_aged_receivable
-#: model:ir.ui.menu,name:baseer_report_engine.menu_aged_receivable
-msgid "Aged Receivable (New)"
-msgstr "المتأخر المدين (جديد)"
-
-#. module: baseer_report_engine
 #: model:ir.actions.client,name:baseer_report_engine.action_aged_payable
 #: model:ir.ui.menu,name:baseer_report_engine.menu_aged_payable
-msgid "Aged Payable (New)"
-msgstr "حسابات دائنة مستحقة متأخرة (جديد)"
+msgid "Aged Payable"
+msgstr "حسابات دائنة مستحقة متأخرة"
 
 #. module: baseer_report_engine
 #. odoo-python
@@ -1322,14 +1289,10 @@ msgstr "النقد وما في حكمه في نهاية الفترة"
 
 #. module: baseer_report_engine
 #: model:baseer.report.definition,name:baseer_report_engine.report_cash_flow
-msgid "Cash Flow Statement"
-msgstr "كشف التدفقات النقدية"
-
-#. module: baseer_report_engine
 #: model:ir.actions.client,name:baseer_report_engine.action_cash_flow
 #: model:ir.ui.menu,name:baseer_report_engine.menu_cash_flow
-msgid "Cash Flow Statement (New)"
-msgstr "كشف التدفقات النقدية (جديد)"
+msgid "Cash Flow Statement"
+msgstr "كشف التدفقات النقدية"
 
 #. module: baseer_report_engine
 #: model:ir.model.fields.selection,name:baseer_report_engine.selection__baseer_report_definition__report_kind__cash_flow

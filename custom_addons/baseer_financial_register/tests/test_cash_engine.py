@@ -1,8 +1,11 @@
 from decimal import Decimal
+from unittest.mock import patch
 
 from odoo import Command
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError
+from odoo.fields import Domain
 from odoo.tests import TransactionCase, tagged
+from odoo.tools import OrderedSet
 
 
 @tagged('post_install', '-at_install')
@@ -85,6 +88,28 @@ class BaseerFinancialRegisterCashEngineCase(TransactionCase):
         }
         totals = payload['meta']['exact_totals']
         self.assertEqual({key: totals[key] for key in expected_totals}, expected_totals)
+
+        action = register.action_open_register_cash('2041-04')
+        scoped = register.with_context(action['context'])
+        action_domain = Domain(action['domain'])
+        self.assertEqual(set(scoped.search(action_domain).ids), set(rows))
+
+        visible = scoped._search_register_cash_visible('in', OrderedSet([True]))
+        self.assertEqual(set(scoped.search(visible).ids), set(rows))
+        with self.assertRaisesRegex(UserError, 'Choose a valid cash movement filter'):
+            scoped._search_register_cash_visible('in', OrderedSet([1]))
+
+        for search, expected in (
+            (scoped._search_register_cash_receipts, {receipt.id, offsetting_cash.id}),
+            (scoped._search_register_cash_payments, {payment.id, offsetting_cash.id}),
+        ):
+            nonzero = search('not in', OrderedSet([0]))
+            self.assertEqual(set(scoped.search(action_domain & nonzero).ids), expected)
+
+        # A valid action must surface a cash-engine failure rather than a rejected domain.
+        with patch.object(type(scoped), '_register_cash_snapshot', side_effect=UserError('Cash calculation failed')):
+            with self.assertRaisesRegex(UserError, 'Cash calculation failed'):
+                scoped.search(action_domain)
 
         branch_manager = env['res.users'].with_context(no_reset_password=True).create({
             'name': 'Register cash branch manager', 'login': 'register_cash_engine_branch_manager',

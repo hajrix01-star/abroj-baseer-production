@@ -1,7 +1,7 @@
 <odoo>
     <record id="action_tobacco" model="ir.actions.client">
         <field name="name">Tobacco Service Fee</field>
-        <field name="tag">baseer_report_engine</field>
+        <field name="tag">baseer_accounting_tobacco_register</field>
         <field name="context">{'report_code': 'tobacco_service_fee'}</field>
     </record>
     <menuitem id="menu_tobacco" name="Tobacco Service Fee"

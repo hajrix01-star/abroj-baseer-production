@@ -1,5 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates xml:space="preserve">
+<t t-name="baseer_report_engine_tobacco.AccountingTobaccoRegister">
+    <div class="o_action d-flex flex-column h-100">
+        <div t-if="state.canOpenDetails" class="d-flex justify-content-end px-3 pt-2 flex-shrink-0">
+            <button t-if="state.detailed" type="button" class="btn btn-secondary" t-on-click="showAccounting">Accounting view</button>
+            <button t-else="" type="button" class="btn btn-secondary" t-on-click="showDetailed">POS details</button>
+        </div>
+        <div class="flex-grow-1 overflow-auto">
+            <BaseerTobaccoReport t-if="state.detailed"/>
+            <BaseerReportEngine t-else="" t-props="props"/>
+        </div>
+    </div>
+</t>
 <t t-name="baseer_report_engine_tobacco.Report" t-inherit="baseer_report_engine.Report" t-inherit-mode="extension">
     <xpath expr="//Dropdown[@menuClass=&quot;'o_bre_dropdown o_bre_date_menu'&quot;]" position="attributes"><attribute name="t-if">!isTobacco</attribute></xpath>
     <xpath expr="//Dropdown[@menuClass=&quot;'o_bre_dropdown o_bre_date_menu'&quot;]" position="before"><input t-if="isTobacco" type="month" class="form-control o_bre_tobacco_month" t-att-aria-label="tobaccoLabels.month" t-att-value="(state.options.date_from || '').slice(0, 7)" t-on-change="tobaccoChooseMonth"/></xpath>

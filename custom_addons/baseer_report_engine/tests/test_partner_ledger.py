@@ -201,6 +201,9 @@ class TestPartnerLedgerGrouping(EngineCase):
                 scoped.get_ledger_lines(code, options, hidden.id)
         with self.assertRaises(AccessError):
             scoped.get_partner_action(hidden.id)
+        with self.assertRaises(AccessError) as denied:
+            scoped.get_move_line_action('aged_receivable', options, f'partner_{hidden.id}', 'total', hidden.id)
+        self.assertNotIn('Alpha ledger', str(denied.exception))
         with self.assertRaises(AccessError):
             scoped.get_report('partner_ledger', dict(options, partner_ids=hidden.ids))
 

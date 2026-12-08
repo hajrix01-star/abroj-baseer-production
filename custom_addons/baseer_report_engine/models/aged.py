@@ -233,8 +233,10 @@ class BaseerAgedEngine(models.AbstractModel):
     def _aged_page(self, options, partner_id, offset, limit):
         if type(partner_id) is not int or partner_id < 0:
             raise AccessError(_('Choose an account from this line.'))
-        if partner_id:
-            self.env['res.partner'].browse(partner_id).check_access('read')
+        if partner_id and not self.env['res.partner'].with_context(active_test=False).search_count(
+            [('id', '=', partner_id)], limit=1,
+        ):
+            raise AccessError(_('Choose an account from this line.'))
         date = fields.Date.to_date(options['date_to'])
         unfiltered = dict(options, partner_ids=[], partner_category_ids=[], unreconciled=False)
         model = self.env['account.move.line']
@@ -315,8 +317,10 @@ class BaseerAgedEngine(models.AbstractModel):
         keys = ('at_date', 'period1', 'period2', 'period3', 'period4', 'older')
         if type(partner_id) is not int or partner_id < 0 or line_code != 'partner_%s' % partner_id or column_key not in keys + ('total', 'end'):
             raise ValidationError(_('The report options are not valid.'))
-        if partner_id:
-            self.env['res.partner'].browse(partner_id).check_access('read')
+        if partner_id and not self.env['res.partner'].with_context(active_test=False).search_count(
+            [('id', '=', partner_id)], limit=1,
+        ):
+            raise AccessError(_('Choose an account from this line.'))
         entries = self._aged_entries(options)
         if not any(pid == partner_id for pid, _line, _bucket, _value in entries):
             raise AccessError(_('Choose an account from this line.'))

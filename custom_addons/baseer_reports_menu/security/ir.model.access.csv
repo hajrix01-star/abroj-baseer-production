@@ -1,0 +1,3 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_report_execution_archive_reader,report.execution.archive.reader,model_baseer_report_execution_archive,group_report_archive_reader,1,0,0,0
+access_report_execution_archive_file_reader,report.execution.archive.file.reader,model_baseer_report_execution_archive_file,group_report_archive_reader,1,0,0,0

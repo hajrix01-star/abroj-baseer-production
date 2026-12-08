@@ -1,7 +1,7 @@
 {
     'name': 'Baseer Cash Report Preview',
     'summary': 'Native Odoo presentation of the existing cash movement report',
-    'version': '19.0.1.0.0',
+    'version': '19.0.1.0.1',
     'author': 'Baseer',
     'license': 'LGPL-3',
     'category': 'Accounting/Reporting',

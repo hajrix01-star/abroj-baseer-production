@@ -9,6 +9,7 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 _logger = logging.getLogger(__name__)
 _READER_GROUP = 'baseer_cash_report.group_cash_report_reader'
 _LEGACY_REPORT_MODEL = 'eh.account.dynamic.report'
+_LEGACY_CASH_MODULE = 'baseer_cash_categories'
 
 
 @contextmanager
@@ -35,14 +36,25 @@ class BaseerCashReportViewer(models.AbstractModel):
     _name = 'baseer.cash.report.viewer'
     _description = 'Baseer Cash Movement Report Viewer'
 
-    def _legacy_can_read(self):
+    def _legacy_can_read(self, *, allow_inactive_adapter=True):
         if _LEGACY_REPORT_MODEL not in self.env:
-            return True
+            return allow_inactive_adapter
 
-        menu = self.env.ref('baseer_cash_categories.menu_cash_categories', raise_if_not_found=False)
-        report = self.env.ref('baseer_cash_categories.report_cash_categories', raise_if_not_found=False)
-        if not menu or menu._name != 'ir.ui.menu' or not report or report._name != _LEGACY_REPORT_MODEL:
+        lookup = self.env['ir.model.data']._xmlid_to_res_model_res_id
+        menu_model, menu_id = lookup(f'{_LEGACY_CASH_MODULE}.menu_cash_categories')
+        report_model, report_id = lookup(f'{_LEGACY_CASH_MODULE}.report_cash_categories')
+        if not menu_id and not report_id:
+            # Heritage Base can stay installed after its cash adapter has been removed.
+            return allow_inactive_adapter and not self.env['ir.module.module'].sudo().search_count([
+                ('name', '=', _LEGACY_CASH_MODULE),
+                ('state', 'not in', ('uninstalled', 'uninstallable')),
+            ], limit=1)
+
+        if menu_model != 'ir.ui.menu' or report_model != _LEGACY_REPORT_MODEL:
             return False
+
+        menu = self.env[menu_model].browse(menu_id)
+        report = self.env[report_model].browse(report_id)
         try:
             visible = self.env['ir.ui.menu']._visible_menu_ids()
             while menu:

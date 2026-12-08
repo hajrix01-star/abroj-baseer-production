@@ -1,8 +1,11 @@
+from unittest.mock import patch
+
 from odoo import Command
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import TransactionCase, tagged
 
 from ..hooks import post_init_hook
+from ..models.cash_report import _LEGACY_CASH_MODULE, _LEGACY_REPORT_MODEL
 
 
 @tagged('post_install', '-at_install')
@@ -114,3 +117,51 @@ class TestCashReportViewer(TransactionCase):
         self.assertIn(self.reader_group, auditor.group_ids)
         with self.assertRaises(AccessError):
             self.viewer.with_user(auditor).bootstrap()
+
+    def test_native_entitlement_after_legacy_adapter_removal(self):
+        reader = self._make_user('native_cash_after_adapter', self.reader_group.ids + self.accounting_group.ids)
+        accountant = self._make_user('native_cash_unassigned_after_adapter', self.accounting_group.ids)
+        viewer = self.viewer.with_user(reader)
+        modules = self.env['ir.module.module']
+        adapter = modules.search([('name', '=', _LEGACY_CASH_MODULE)], limit=1)
+        if not adapter:
+            adapter = modules.create({'name': _LEGACY_CASH_MODULE})
+        adapter.state = 'uninstalled'
+
+        env_type = type(self.env)
+        original_contains = env_type.__contains__
+        data_type = type(self.env['ir.model.data'])
+        original_lookup = data_type._xmlid_to_res_model_res_id
+        menu_xmlid = f'{_LEGACY_CASH_MODULE}.menu_cash_categories'
+        report_xmlid = f'{_LEGACY_CASH_MODULE}.report_cash_categories'
+        legacy_xmlids = {menu_xmlid: (False, False), report_xmlid: (False, False)}
+
+        def contains(env, model):
+            return model == _LEGACY_REPORT_MODEL or original_contains(env, model)
+
+        def lookup(model_data, xmlid, raise_if_not_found=False):
+            if xmlid in legacy_xmlids:
+                return legacy_xmlids[xmlid]
+            return original_lookup(model_data, xmlid, raise_if_not_found=raise_if_not_found)
+
+        with (
+            patch.object(env_type, '__contains__', contains),
+            patch.object(data_type, '_xmlid_to_res_model_res_id', lookup),
+        ):
+            self.assertEqual(viewer.bootstrap()['options']['company_id'], self.company_a.id)
+            post_init_hook(self.env)
+            self.assertNotIn(self.reader_group, accountant.group_ids)
+            with self.assertRaises(AccessError):
+                self.viewer.with_user(accountant).bootstrap()
+
+            for state in ('installed', 'to upgrade', 'to remove', 'to install'):
+                adapter.state = state
+                with self.subTest(adapter_state=state), self.assertRaises(AccessError):
+                    viewer.bootstrap()
+
+            adapter.state = 'uninstalled'
+            for xmlid, model in ((menu_xmlid, 'ir.ui.menu'), (report_xmlid, _LEGACY_REPORT_MODEL)):
+                legacy_xmlids[xmlid] = (model, 1)
+                with self.subTest(present_xmlid=xmlid), self.assertRaises(AccessError):
+                    viewer.bootstrap()
+                legacy_xmlids[xmlid] = (False, False)

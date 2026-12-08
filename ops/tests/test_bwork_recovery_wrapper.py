@@ -564,11 +564,16 @@ if value="$(bwork_recovery_archive_schema_hash)"; then printf 'ACCEPTED=%s\\n' "
         pinned = re.search(r'^readonly BWORK_RECOVERY_HELPER_SHA256=([a-f0-9]{64})$', TEXT, re.M)
         self.assertIsNotNone(pinned)
         self.assertEqual(pinned[1], helper_sha)
-        wrapper_sha = hashlib.sha256(WRAPPER.read_bytes()).hexdigest()
         installer = (ROOT / 'ops/production/upgrade-bwork-deploy-wrapper.sh').read_text()
         target = re.search(r'^readonly NEW_SHA=([a-f0-9]{64})$', installer, re.M)
         self.assertIsNotNone(target)
-        self.assertEqual(target[1], wrapper_sha)
+        # The BWork installer attests an older control-plane artifact. Its
+        # LIVE_SOURCE is an app release, not the source of the new wrapper.
+        approved_wrapper_source = '56d729bb0b168fec73ceed136af15f0363dc1638'
+        wrapper_blob = subprocess.check_output(
+            ['git', 'show', f'{approved_wrapper_source}:ops/production/baseer-production-deploy'], cwd=ROOT,
+        )
+        self.assertEqual(target[1], hashlib.sha256(wrapper_blob).hexdigest())
 
     def test_quiescence_rejects_named_bind_alias_and_parent_filestore_writers(self):
         body = '''

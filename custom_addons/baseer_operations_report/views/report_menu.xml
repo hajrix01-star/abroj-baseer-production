@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_operations_gross" model="ir.actions.client">
+        <field name="name">Sales and Payments Summary</field>
+        <field name="tag">baseer_reports_hub</field>
+        <field name="context">{'baseer_report_key': 'operations_gross'}</field>
+    </record>
+    <menuitem id="menu_operations_gross" name="Sales and Payments Summary"
+        parent="account.menu_finance_reports" action="action_operations_gross" sequence="80"
+        groups="account.group_account_readonly,account.group_account_user,account.group_account_manager"/>
+</odoo>

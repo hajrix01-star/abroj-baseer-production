@@ -101,6 +101,13 @@
 .o_baseer_reports_hub.o_action:focus-visible { outline: 2px solid #087d84; outline-offset: -2px; }
 .o_baseer_reports_hub_brand { color: #697783; font-size: 0.8rem; }
 .o_baseer_reports_hub_body { width: 100%; margin: 0; padding: 0 0 3rem; }
+.o_baseer_direct_report .o_baseer_reports_hub_body > main > .o_baseer_report_toolbar,
+.o_baseer_tobacco_hub > .o_baseer_report_toolbar,
+.o_cash_report > .o_baseer_report_toolbar {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 5;
+}
 .o_baseer_reports_hub_status { padding: 2.5rem 1rem; color: #697783; text-align: center; }
 .o_baseer_reports_hub_status i { margin-inline-end: 0.5rem; }
 .o_baseer_reports_hub_alert { max-width: 900px; margin: 1.4rem auto; }

@@ -31,19 +31,19 @@
                 <section class="o_baseer_report o_baseer_pl_paper" t-att-aria-label="labels.title">
                     <header class="o_baseer_financial_head" data-testid="financial-header">
                         <div>
-                            <p class="o_baseer_financial_eyebrow" t-esc="labels.financialPerformance"/>
+                            <p t-if="!props.embedded" class="o_baseer_financial_eyebrow" t-esc="labels.financialPerformance"/>
                             <h1 class="o_baseer_report_title" t-esc="labels.title"/>
                             <p class="o_baseer_pl_tax_note" data-testid="tax-inclusive-note" t-esc="labels.taxInclusiveNote"/>
                             <p class="o_baseer_report_period"><span t-esc="state.report.company.name"/> · <span t-if="primaryPeriod" t-esc="reportPeriodCaption"/></p>
                         </div>
-                        <span class="o_baseer_financial_currency"><i class="fa fa-building-o" aria-hidden="true"/> <span t-esc="state.report.company.currency_code"/></span>
+                        <span t-if="!props.embedded" class="o_baseer_financial_currency"><i class="fa fa-building-o" aria-hidden="true"/> <span t-esc="state.report.company.currency_code"/></span>
                     </header>
                     <p t-if="state.report.is_partial_journals" class="o_baseer_pl_partial" role="status" t-esc="labels.selectedJournals"/>
                     <div t-if="reconciliation &amp;&amp; reconciliation.ok === false" class="alert alert-danger o_baseer_pl_reconciliation_warning" role="alert" data-testid="reconciliation-warning">
                         <div t-foreach="reconciliationWarningLines" t-as="line" t-key="line_index" t-esc="line"/>
                     </div>
 
-                    <section class="o_baseer_financial_kpis" data-testid="financial-kpis" t-att-aria-label="labels.keyIndicators">
+                    <section t-if="!props.embedded" class="o_baseer_financial_kpis" data-testid="financial-kpis" t-att-aria-label="labels.keyIndicators">
                         <article t-foreach="dashboard.cards" t-as="card" t-key="card.key" t-att-data-testid="'financial-kpi-' + card.key" t-att-class="'o_baseer_financial_kpi is-' + card.key + (card.value.negative ? ' is-negative' : '')">
                             <div class="o_baseer_financial_kpi_top"><span t-esc="dashboardLabel(card.key)"/><i t-att-class="'fa ' + dashboardIcon(card.key)" aria-hidden="true"/></div>
                             <strong class="o_baseer_financial_kpi_value"><button t-if="['income', 'cost_of_sales', 'gross_profit', 'expense', 'net_income'].includes(card.key) &amp;&amp; primaryPeriod" type="button" class="o_baseer_amount_link" t-on-click="() => this.drill.open({kind: 'row', row_key: card.key, period_key: primaryPeriod.key})" t-esc="dashboardValue(card)"/><t t-else="" t-esc="dashboardValue(card)"/></strong>
@@ -54,7 +54,7 @@
                     </section>
 
                     <div class="o_baseer_financial_grid o_baseer_financial_grid_analysis">
-                        <section class="o_baseer_financial_panel o_baseer_financial_waterfall" data-testid="financial-waterfall" t-att-aria-label="labels.waterfallTitle">
+                        <section t-if="!props.embedded" class="o_baseer_financial_panel o_baseer_financial_waterfall" data-testid="financial-waterfall" t-att-aria-label="labels.waterfallTitle">
                             <header><div><h2 t-esc="labels.waterfallTitle"/><p t-esc="labels.waterfallCaption"/></div><span class="o_baseer_financial_panel_badge" t-esc="labels.postedShort"/></header>
                             <div class="o_baseer_financial_waterfall_body" role="list">
                                 <t t-foreach="dashboard.waterfall" t-as="step" t-key="step.key">
@@ -163,7 +163,7 @@
                         </section>
                     </div>
 
-                    <div class="o_baseer_financial_grid o_baseer_financial_grid_detail">
+                    <div t-if="!props.embedded" class="o_baseer_financial_grid o_baseer_financial_grid_detail">
                         <section class="o_baseer_financial_panel o_baseer_financial_revenue" data-testid="financial-revenue-accounts" t-att-aria-label="labels.revenueAccountsTitle">
                             <header><div><h2 t-esc="labels.revenueAccountsTitle"/><p t-esc="labels.revenueAccountsCaption"/></div><i class="fa fa-line-chart" aria-hidden="true"/></header>
                             <div t-if="dashboard.revenue_accounts.length" class="o_baseer_financial_account_list">

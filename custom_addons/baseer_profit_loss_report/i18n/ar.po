@@ -4,6 +4,12 @@ msgstr ""
 "Language: ar\n"
 
 #. module: baseer_profit_loss_report
+#: model:ir.actions.client,name:baseer_profit_loss_report.action_profit_loss
+#: model:ir.ui.menu,name:baseer_profit_loss_report.menu_profit_loss
+msgid "Profit and Loss (VAT Inclusive)"
+msgstr "الربح والخسارة شامل الضريبة"
+
+#. module: baseer_profit_loss_report
 #. odoo-python
 #: code:addons/baseer_profit_loss_report/models/profit_loss.py:0
 msgid "Income"

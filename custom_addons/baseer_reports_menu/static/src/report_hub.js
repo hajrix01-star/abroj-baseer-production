@@ -9,17 +9,17 @@ import { ReportSelector } from "@baseer_reports_menu/report_selector";
 
 const copy = {
     ar: {
-        title: "تقارير بصير",
+        title: "التقارير",
         choose: "اختر تقريرًا",
         loading: "جارٍ تحميل التقارير…",
-        empty: "لا توجد تقارير بصير متاحة لصلاحياتك.",
+        empty: "لا توجد تقارير متاحة لصلاحياتك.",
         error: "تعذر فتح التقرير. تحقق من صلاحياتك ثم أعد المحاولة.",
     },
     en: {
-        title: "Baseer Reports",
+        title: "Reports",
         choose: "Choose a report",
         loading: "Loading reports…",
-        empty: "No Baseer reports are available for your access rights.",
+        empty: "No reports are available for your access rights.",
         error: "Could not open the report. Check your access rights and try again.",
     },
 };
@@ -76,6 +76,7 @@ export class BaseerReportsHub extends Component {
 
     setup() {
         this.lang = user.lang?.startsWith("ar") ? "ar" : "en";
+        this.requestedReportKey = this.props.action?.context?.baseer_report_key;
         this.menu = useService("menu");
         this.permittedReports = [];
         this.state = useState({ ready: false, options: [], selectedKey: "", error: "" });
@@ -89,7 +90,10 @@ export class BaseerReportsHub extends Component {
         useBus(userBus, "ACTIVE_COMPANIES_CHANGED", refreshOptions);
         onWillStart(async () => {
             try {
-                const definitions = registry.category("baseer_reports").getAll();
+                const reports = registry.category("baseer_reports");
+                const definitions = this.requestedReportKey
+                    ? [reports.get(this.requestedReportKey, null)].filter(Boolean)
+                    : reports.getAll();
                 this.permittedReports = await allowedReports(definitions, (group) => user.hasGroup(group));
                 this.updateOptions(this.props.state?.baseerReportsHubKey);
             } catch (error) {
@@ -101,7 +105,9 @@ export class BaseerReportsHub extends Component {
     }
 
     updateOptions(previousKey) {
-        const options = reportsWithoutAccountingDuplicates(this.permittedReports, this.menu.getAll(), user.activeCompanies.length);
+        const options = this.requestedReportKey
+            ? this.permittedReports
+            : reportsWithoutAccountingDuplicates(this.permittedReports, this.menu.getAll(), user.activeCompanies.length);
         this.state.options = options;
         this.state.selectedKey = options.some((option) => option.key === previousKey)
             ? previousKey : initialReportKey(options);
@@ -112,13 +118,15 @@ export class BaseerReportsHub extends Component {
     get selectedReport() { return this.options.find((option) => option.key === this.state.selectedKey); }
     get selectedComponent() { return this.selectedReport?.component; }
     get reportProps() {
-        const props = {
-            embedded: true,
-            reportOptions: this.options,
-            selectedReportKey: this.state.selectedKey,
-            reportSelectorLabel: this.labels.choose,
-            onReportSelect: (key) => this.selectReport(key),
-        };
+        const props = { embedded: true };
+        if (!this.requestedReportKey) {
+            Object.assign(props, {
+                reportOptions: this.options,
+                selectedReportKey: this.state.selectedKey,
+                reportSelectorLabel: this.labels.choose,
+                onReportSelect: (key) => this.selectReport(key),
+            });
+        }
         if (this.selectedReport?.useActionState) {
             props.reportState = this.props.state;
         }

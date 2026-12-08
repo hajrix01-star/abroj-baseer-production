@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
     <record id="action_baseer_reports_hub" model="ir.actions.client">
-        <field name="name">Baseer Reports</field>
+        <field name="name">Reports</field>
         <field name="tag">baseer_reports_hub</field>
     </record>
-    <menuitem id="menu_baseer_reports" name="Baseer Reports" sequence="8"
+    <menuitem id="menu_baseer_reports" name="Reports" sequence="8"
         parent="account.menu_finance_reports" action="action_baseer_reports_hub"
         groups="account.group_account_readonly,account.group_account_invoice,account.group_account_user,account.group_account_manager"/>
-    <!-- Explicitly restore the parent on upgrade from the former top-level app. -->
+    <!-- Retain the XML ID for modules that reference inactive legacy entries. -->
     <record id="menu_baseer_reports" model="ir.ui.menu">
         <field name="parent_id" ref="account.menu_finance_reports"/>
+        <field name="active" eval="False"/>
     </record>
 </odoo>

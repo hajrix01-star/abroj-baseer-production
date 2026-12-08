@@ -8,6 +8,7 @@
                     lang="lang" onSelect="props.onReportSelect"/>
                 <ReportExportButtons reportKey="'tobacco'" filters="state.appliedFilters || undefined" lang="lang"
                     disabled="state.loading || state.printing || !state.data || state.data.overflow"/>
+                <t t-slot="toolbarExtra"/>
                 <div class="o_baseer_report_filters" role="group" t-att-aria-label="labels.title">
                     <label class="o_baseer_report_select_filter"><span class="visually-hidden" t-esc="labels.period"/>
                         <select name="period" t-att-aria-label="labels.period" t-on-change="updateFilter">

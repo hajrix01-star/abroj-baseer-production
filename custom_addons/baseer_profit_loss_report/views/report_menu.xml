@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_profit_loss" model="ir.actions.client">
+        <field name="name">Profit and Loss (VAT Inclusive)</field>
+        <field name="tag">baseer_reports_hub</field>
+        <field name="context">{'baseer_report_key': 'profit_loss'}</field>
+    </record>
+    <menuitem id="menu_profit_loss" name="Profit and Loss (VAT Inclusive)"
+        parent="account.menu_finance_reports" action="action_profit_loss" sequence="21"
+        groups="account.group_account_readonly,account.group_account_user,account.group_account_manager"/>
+</odoo>

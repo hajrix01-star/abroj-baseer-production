@@ -8,8 +8,8 @@ msgstr ""
 #. module: baseer_reports_menu
 #: model:ir.actions.client,name:baseer_reports_menu.action_baseer_reports_hub
 #: model:ir.ui.menu,name:baseer_reports_menu.menu_baseer_reports
-msgid "Baseer Reports"
-msgstr "تقارير بصير"
+msgid "Reports"
+msgstr "التقارير"
 
 #. module: baseer_reports_menu
 #: model:ir.actions.act_window,name:baseer_reports_menu.action_report_execution_archive

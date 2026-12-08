@@ -2,13 +2,17 @@
 <templates xml:space="preserve">
 <t t-name="baseer_report_engine_tobacco.AccountingTobaccoRegister">
     <div class="o_action d-flex flex-column h-100">
-        <div t-if="state.views.detailed &amp;&amp; state.views.accounting" class="d-flex justify-content-end px-3 pt-2 flex-shrink-0">
-            <button t-if="state.detailed" type="button" class="btn btn-secondary" t-on-click="showAccounting">Accounting view</button>
-            <button t-else="" type="button" class="btn btn-secondary" t-on-click="showDetailed">POS details</button>
-        </div>
         <div class="flex-grow-1 overflow-auto">
-            <BaseerTobaccoReport t-if="state.detailed"/>
-            <BaseerReportEngine t-elif="state.views.accounting" t-props="props"/>
+            <BaseerTobaccoReport t-if="state.detailed">
+                <t t-set-slot="toolbarExtra">
+                    <button t-if="state.views.accounting" type="button" class="btn btn-secondary" t-on-click="showAccounting">Accounting view</button>
+                </t>
+            </BaseerTobaccoReport>
+            <BaseerReportEngine t-elif="state.views.accounting" t-props="props">
+                <t t-set-slot="toolbarExtra">
+                    <button t-if="state.views.detailed" type="button" class="btn btn-secondary" t-on-click="showDetailed">POS details</button>
+                </t>
+            </BaseerReportEngine>
             <p t-else="" class="alert alert-warning m-3">This register requires access to Accounting and Point of Sale.</p>
         </div>
     </div>

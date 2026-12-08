@@ -1,3 +1,4 @@
+from ast import literal_eval
 from base64 import b64decode, b64encode
 from hashlib import sha256
 from unittest import SkipTest
@@ -124,6 +125,10 @@ class TestReportExecutionArchive(HttpCase):
         )
         payload = compress_payload({"lines": ["original"]})
         source.complete_execution(row_count=1, result_payload=payload)
+        other = self.env["eh.account.report.execution"].start_execution(
+            "analytic_balance", "Existing other report", {"company_ids": self.company.ids}, self.company.ids,
+        )
+        other.complete_execution(row_count=1, result_payload=payload)
         codes = ("baseer_cash_categories",)
         first = import_report_executions(self.env, codes)
         second = import_report_executions(self.env, codes)
@@ -137,6 +142,12 @@ class TestReportExecutionArchive(HttpCase):
         self.assertEqual(target.file_ids.kind, "payload")
         self.assertEqual(target.file_ids.sha256, sha256(payload).hexdigest())
         self.assertEqual(target.file_ids.data, b64encode(payload))
+        self.assertFalse(self.archive_model.search([("source_id", "=", other.id)]))
+        import_report_executions(self.env)
+        whole_archive = self.archive_model.search([("source_id", "in", [source.id, other.id])])
+        self.assertEqual(set(whole_archive.mapped("report_code")), {"baseer_cash_categories", "analytic_balance"})
+        self.assertEqual(len(whole_archive.file_ids), 2)
+        self.assertEqual(literal_eval(self.env.ref("baseer_reports_menu.action_report_execution_archive").domain), [])
         target.file_ids.write({"data": b64encode(b"damaged")})
         with self.assertRaises(ValidationError):
             import_report_executions(self.env, codes)

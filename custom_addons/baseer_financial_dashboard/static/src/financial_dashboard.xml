@@ -38,6 +38,9 @@
     </t>
 
     <t t-name="baseer_financial_dashboard.SalesPayments" t-inherit="baseer_operations_report.Preview" t-inherit-mode="primary">
+        <xpath expr="//main[hasclass('o_baseer_go_report')]" position="attributes">
+            <attribute name="t-att-aria-busy">state.loading ? 'true' : 'false'</attribute>
+        </xpath>
         <xpath expr="//div[hasclass('o_baseer_reports_hub_status')]" position="attributes">
             <attribute name="t-att-class">{'o_baseer_financial_refresh_status': state.report}</attribute>
         </xpath>

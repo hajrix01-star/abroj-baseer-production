@@ -1,6 +1,9 @@
+from contextlib import nullcontext
 from datetime import date, timedelta
+from unittest.mock import patch
 
-from odoo.exceptions import ValidationError
+from odoo import Command
+from odoo.exceptions import AccessError, ValidationError
 from odoo.tests import tagged
 
 from .common import EngineCase
@@ -16,6 +19,54 @@ class TestAged(EngineCase):
         self.payable = self._account(self.company, 'AP001', 'liability_payable')
         self.other = self._account(self.company, 'OT001', 'asset_current')
         self.journal = self._journal(self.company, 'AGE')
+
+    def test_employee_advances_are_excluded_only_in_the_configuring_company(self):
+        other_company = self._company('Other aging company')
+        other_journal = self._journal(other_company, 'AGE')
+        other_offset = self._account(other_company, 'OT002', 'asset_current')
+        loan = self._account(self.company, 'AR002', 'asset_receivable')
+        loan.write({'company_ids': [Command.link(other_company.id)]})
+        partner = self.env['res.partner'].create({'name': 'Customer with an advance'})
+        advance_only = self.env['res.partner'].create({'name': 'Employee with an advance'})
+        invoice = self._entry(self.company, self.journal, '2041-04-01', self.receivable, self.other, 100)
+        settled = self._entry(self.company, self.journal, '2041-05-01', self.other, self.receivable, 30)
+        future = self._entry(self.company, self.journal, '2041-07-01', self.other, self.receivable, 20)
+        receivable_lines = (invoice | settled | future).line_ids.filtered(lambda line: line.account_id == self.receivable)
+        receivable_lines.partner_id = partner
+        receivable_lines.reconcile()
+        invoice_line = invoice.line_ids.filtered(lambda line: line.account_id == self.receivable)
+
+        excluded = self._entry(self.company, self.journal, '2041-04-01', loan, self.other, 40)
+        excluded.line_ids.filtered(lambda line: line.account_id == loan).partner_id = advance_only
+        retained = self._entry(other_company, other_journal, '2041-04-01', loan, other_offset, 25)
+        retained_line = retained.line_ids.filtered(lambda line: line.account_id == loan)
+        retained_line.partner_id = partner
+        self._entry(self.company, self.journal, '2041-04-01', self.other, self.payable, 20)
+        engine = self.engine.with_context(allowed_company_ids=[self.company.id, other_company.id])
+        options = self._options(unfold_all=True)
+        code = 'aged_receivable'
+
+        configured_pairs = [(self.company.id, loan.id)]
+        if 'baseer_loan_account_id' in self.company._fields:
+            self.company.baseer_loan_account_id = loan
+            configuration = nullcontext()
+        else:
+            configuration = patch.object(type(engine), '_employee_advance_accounts', return_value=configured_pairs)
+
+        with configuration:
+            self.assertEqual(self._value(engine.get_report(code, options), 'total', 'total'), '95.00')
+            page = engine.get_ledger_lines(code, options, partner.id)
+            expected_ids = {invoice_line.id, retained_line.id}
+            self.assertEqual({row['id'] for row in page['rows']}, expected_ids)
+            action = engine.get_move_line_action(code, options, f'partner_{partner.id}', 'total', partner.id)
+            self.assertEqual(set(action['domain'][0][2]), expected_ids)
+            with self.assertRaises(AccessError):
+                engine.get_move_line_action(code, options, f'partner_{advance_only.id}', 'total', advance_only.id)
+            payload = engine._export_payload(code, options)
+            rows = next(row for row in payload['lines'] if row.get('partner_id') == partner.id)['ledger']['rows']
+            self.assertEqual({row['id'] for row in rows}, expected_ids)
+            payable = engine.get_report('aged_payable', options)
+            self.assertEqual(self._value(payable, 'total', 'total'), '20.00')
 
     def test_combined_analytic_aging_totals_match_details(self):
         plans = self.env['account.analytic.plan'].create([{'name': 'Aging branch'}, {'name': 'Aging channel'}])

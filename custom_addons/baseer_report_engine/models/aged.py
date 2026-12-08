@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, ValidationError
+from odoo.fields import Domain
 from odoo.tools.misc import format_date
 from odoo.tools import SQL
 
@@ -15,12 +16,31 @@ class BaseerAgedEngine(models.AbstractModel):
     _inherit = 'baseer.report.engine'
 
     @api.model
+    def _employee_advance_accounts(self):
+        companies = self.env.companies
+        if 'baseer_loan_account_id' not in companies._fields:
+            return []
+        return [(company.id, company.baseer_loan_account_id.id)
+                for company in companies if company.baseer_loan_account_id]
+
+    @api.model
+    def _aged_candidate_domain(self, options, date):
+        unfiltered = dict(options, partner_ids=[], partner_category_ids=[], unreconciled=False)
+        domain = (Domain(self._base_domain(options))
+                  & Domain(self._partner_domain(unfiltered))
+                  & Domain('date', '<=', date))
+        if not options['aged_payable']:
+            for company_id, account_id in self._employee_advance_accounts():
+                domain &= ~(Domain('company_id', '=', company_id) & Domain('account_id', '=', account_id))
+        return domain
+
+    @api.model
     def _aged_entries(self, options, line_ids=None):
         date = fields.Date.to_date(options['date_to'])
-        unfiltered = dict(options, partner_ids=[], partner_category_ids=[], unreconciled=False)
-        lines = self.env['account.move.line'].search(
-            self._base_domain(options) + self._partner_domain(unfiltered) + [('date', '<=', date)] + ([('id', 'in', line_ids)] if line_ids is not None else []),
-            order='date, move_name, id')
+        domain = self._aged_candidate_domain(options, date)
+        if line_ids is not None:
+            domain &= Domain('id', 'in', line_ids)
+        lines = self.env['account.move.line'].search(domain, order='date, move_name, id')
         partials = self.env['account.partial.reconcile'].search([
             '|', ('debit_move_id', 'in', lines.ids), ('credit_move_id', 'in', lines.ids)]) if lines else self.env['account.partial.reconcile']
         by_line = defaultdict(list)
@@ -73,13 +93,12 @@ class BaseerAgedEngine(models.AbstractModel):
     def _aged_allocated_sql(self, options):
         """Open allocations before partner filtering, including future attribution."""
         date = fields.Date.to_date(options['date_to'])
-        unfiltered = dict(options, partner_ids=[], partner_category_ids=[], unreconciled=False)
         model = self.env['account.move.line']
         model.flush_model(['date', 'move_name', 'balance', 'partner_id', 'company_id',
                            'date_maturity', 'move_id', 'analytic_distribution'])
         self.env['account.move'].flush_model(['invoice_date'])
         self.env['account.partial.reconcile'].flush_model(['debit_move_id', 'credit_move_id', 'amount', 'max_date'])
-        query = model._search(self._base_domain(options) + self._partner_domain(unfiltered) + [('date', '<=', date)])
+        query = model._search(self._aged_candidate_domain(options, date))
         candidates = query.select(SQL('account_move_line.id'), SQL('account_move_line.date'),
             SQL('account_move_line.move_name'), SQL('account_move_line.partner_id'),
             SQL('account_move_line.balance'), SQL('account_move_line.company_id'),
@@ -238,11 +257,10 @@ class BaseerAgedEngine(models.AbstractModel):
         ):
             raise AccessError(_('Choose an account from this line.'))
         date = fields.Date.to_date(options['date_to'])
-        unfiltered = dict(options, partner_ids=[], partner_category_ids=[], unreconciled=False)
         model = self.env['account.move.line']
         model.flush_model(['date', 'move_name', 'balance', 'partner_id', 'company_id'])
         self.env['account.partial.reconcile'].flush_model(['debit_move_id', 'credit_move_id', 'amount', 'max_date'])
-        query = model._search(self._base_domain(options) + self._partner_domain(unfiltered) + [('date', '<=', date)])
+        query = model._search(self._aged_candidate_domain(options, date))
         candidates = query.select(SQL('account_move_line.id'), SQL('account_move_line.date'),
                                   SQL('account_move_line.move_name'), SQL('account_move_line.partner_id'),
                                   SQL('account_move_line.balance'), SQL('account_move_line.company_id'))

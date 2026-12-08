@@ -3,6 +3,7 @@
 import { Component, onWillStart, useState } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { user } from "@web/core/user";
+import { useBus, useService } from "@web/core/utils/hooks";
 import { useSetupAction } from "@web/search/action_hook";
 import { ReportSelector } from "@baseer_reports_menu/report_selector";
 
@@ -21,6 +22,15 @@ const copy = {
         empty: "No Baseer reports are available for your access rights.",
         error: "Could not open the report. Check your access rights and try again.",
     },
+};
+
+const accountingMenus = {
+    aged_payable: "baseer_report_engine.menu_aged_payable",
+    aged_receivable: "baseer_report_engine.menu_aged_receivable",
+    balance_sheet: "baseer_report_engine.menu_balance_sheet",
+    general_ledger: "baseer_report_engine.menu_general_ledger",
+    trial_balance: "baseer_report_engine.menu_trial_balance",
+    vat: "baseer_report_engine_vat.menu_vat",
 };
 
 export async function allowedReports(definitions, hasGroup) {
@@ -43,6 +53,21 @@ export function initialReportKey(options) {
     return options.find((option) => option.key === "profit_loss")?.key || options[0]?.key || "";
 }
 
+export function reportsWithoutAccountingDuplicates(reports, menus) {
+    const visibleActions = new Set(menus.filter((menu) => menu.actionID && menu.xmlid).map((menu) => menu.xmlid));
+    return reports
+        .filter((report) => !visibleActions.has(accountingMenus[report.key]))
+        .map((report) => {
+            if (report.key === "profit_loss" && visibleActions.has("baseer_report_engine.menu_profit_and_loss")) {
+                return { ...report, label: {
+                    ar: "الربح والخسارة شامل الضريبة",
+                    en: "Profit and Loss (VAT Inclusive)",
+                } };
+            }
+            return report;
+        });
+}
+
 export class BaseerReportsHub extends Component {
     static template = "baseer_reports_menu.Hub";
     static components = { ReportSelector };
@@ -50,18 +75,20 @@ export class BaseerReportsHub extends Component {
 
     setup() {
         this.lang = user.lang?.startsWith("ar") ? "ar" : "en";
-        this.options = [];
-        this.state = useState({ ready: false, selectedKey: "", error: "" });
+        this.menu = useService("menu");
+        this.permittedReports = [];
+        this.state = useState({ ready: false, options: [], selectedKey: "", error: "" });
         useSetupAction({ getLocalState: () => ({ baseerReportsHubKey: this.state.selectedKey }) });
+        useBus(this.env.bus, "MENUS:APP-CHANGED", () => {
+            if (this.state.ready && !this.state.error) {
+                this.updateOptions(this.state.selectedKey);
+            }
+        });
         onWillStart(async () => {
             try {
                 const definitions = registry.category("baseer_reports").getAll();
-                this.options = await allowedReports(definitions, (group) => user.hasGroup(group));
-                if (this.options.length) {
-                    const previousKey = this.props.state?.baseerReportsHubKey;
-                    const previouslySelected = this.options.some((option) => option.key === previousKey);
-                    this.selectReport(previouslySelected ? previousKey : initialReportKey(this.options));
-                }
+                this.permittedReports = await allowedReports(definitions, (group) => user.hasGroup(group));
+                this.updateOptions(this.props.state?.baseerReportsHubKey);
             } catch (error) {
                 this.state.error = this.labels.error;
             } finally {
@@ -70,6 +97,14 @@ export class BaseerReportsHub extends Component {
         });
     }
 
+    updateOptions(previousKey) {
+        const options = reportsWithoutAccountingDuplicates(this.permittedReports, this.menu.getAll());
+        this.state.options = options;
+        this.state.selectedKey = options.some((option) => option.key === previousKey)
+            ? previousKey : initialReportKey(options);
+    }
+
+    get options() { return this.state.options; }
     get labels() { return copy[this.lang]; }
     get selectedReport() { return this.options.find((option) => option.key === this.state.selectedKey); }
     get selectedComponent() { return this.selectedReport?.component; }

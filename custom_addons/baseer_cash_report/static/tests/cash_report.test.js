@@ -71,13 +71,13 @@ async function mountPreview(lang = "en_US", props = {}) {
 
 test("Cash preview restores the preceding company and months from its action state", async () => {
     const options = { company_id: 8, months: ["2026-10", "2026-11"], include_tax: false };
-    const { calls } = await mountPreview("en_US", { reportState: { nativeCashPreview: { options, folded: {} } } });
+    const { calls } = await mountPreview("en_US", { state: { nativeCashPreview: { options, folded: {} } } });
     expect(calls[1]).toEqual({ model: "baseer.cash.report.viewer", method: "load_report", args: [options] });
 });
 
-test("Cash preview uses its dedicated hub entitlement and formats exact values without rounding", () => {
-    const descriptor = registry.category("baseer_reports").get("cash_category_preview");
-    expect(descriptor.groups).toEqual(["baseer_cash_report.group_cash_report_reader"]);
+test("Cash movement uses a standalone action and formats exact values without rounding", () => {
+    expect(registry.category("actions").get("baseer_cash_movement")).toBe(CashMovementPreview);
+    expect(registry.category("baseer_reports").contains("cash_category_preview")).toBe(false);
     expect(displayCashValue("-1234567890123456.09", "monetary")).toBe("-1,234,567,890,123,456.09");
     expect(displayCashValue("0.00", "monetary")).toBe("0.00");
     expect(displayCashValue(null, "monetary")).toBe("—");

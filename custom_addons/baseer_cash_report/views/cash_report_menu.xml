@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_cash_movement" model="ir.actions.client">
+        <field name="name">Cash Movement by Category</field>
+        <field name="tag">baseer_cash_movement</field>
+    </record>
+    <menuitem id="menu_cash_movement" name="Cash Movement by Category" sequence="81"
+        parent="account.menu_finance_reports" action="action_cash_movement"
+        groups="baseer_cash_report.group_cash_report_reader"/>
+</odoo>

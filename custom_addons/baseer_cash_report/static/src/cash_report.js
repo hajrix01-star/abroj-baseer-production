@@ -6,11 +6,10 @@ import { registry } from "@web/core/registry";
 import { user } from "@web/core/user";
 import { useService } from "@web/core/utils/hooks";
 import { useSetupAction } from "@web/search/action_hook";
-import { ReportSelector } from "@baseer_reports_menu/report_selector";
 
 const MODEL = "baseer.cash.report.viewer";
 const MONTH = /^(?!0000)\d{4}-(0[1-9]|1[0-2])$/;
-const TITLES = { ar: "حركة النقد حسب الفئات (معاينة)", en: "Cash Movement by Category (Preview)" };
+const TITLES = { ar: "حركة النقد حسب الفئات", en: "Cash Movement by Category" };
 const COPY = {
     ar: {
         company: "الشركة", month: "الشهر", addMonth: "إضافة الشهر", onlyMonth: "هذا الشهر فقط",
@@ -25,7 +24,7 @@ const COPY = {
         invalidMonth: "اختر شهرًا صالحًا.", maxMonths: "اختر 12 شهرًا بحد أقصى.",
         monthSpan: "يجب أن تقع الأشهر المختارة ضمن فترة مدتها 24 شهرًا.",
         removeMonth: "إزالة الشهر", drill: "فتح القيود", expand: "توسيع", collapse: "طي",
-        select: "اختر تقريرًا", unapplied: "تغيّرت الفلاتر. طبّقها لعرض النتائج المحدّثة.",
+        unapplied: "تغيّرت الفلاتر. طبّقها لعرض النتائج المحدّثة.",
     },
     en: {
         company: "Company", month: "Month", addMonth: "Add month", onlyMonth: "This month only",
@@ -40,7 +39,7 @@ const COPY = {
         invalidMonth: "Choose a valid month.", maxMonths: "Select no more than 12 months.",
         monthSpan: "Selected months must fit within a 24-month span.",
         removeMonth: "Remove month", drill: "Open journal items", expand: "Expand", collapse: "Collapse",
-        select: "Choose a report", unapplied: "Filters changed. Apply them to update the results.",
+        unapplied: "Filters changed. Apply them to update the results.",
     },
 };
 
@@ -64,7 +63,6 @@ export function displayCashValue(exact, type) {
 
 export class CashMovementPreview extends Component {
     static template = "baseer_cash_report.CashMovementPreview";
-    static components = { ReportSelector };
     static props = ["*"];
 
     setup() {
@@ -132,7 +130,7 @@ export class CashMovementPreview extends Component {
                 this.state.error = this.labels.noCompanies;
                 return;
             }
-            const previous = this.props.reportState?.nativeCashPreview;
+            const previous = this.props.state?.nativeCashPreview;
             const available = result.companies.some(({ id }) => id === previous?.options?.company_id);
             this.state.draft = snapshot(available ? previous.options : result.options);
             this.state.month = this.state.draft.months[0];
@@ -243,12 +241,4 @@ export class CashMovementPreview extends Component {
     }
 }
 
-registry.category("baseer_reports").add("cash_category_preview", {
-    key: "cash_category_preview",
-    label: TITLES,
-    sequence: 65,
-    kind: "component",
-    component: CashMovementPreview,
-    useActionState: true,
-    groups: ["baseer_cash_report.group_cash_report_reader"],
-});
+registry.category("actions").add("baseer_cash_movement", CashMovementPreview);

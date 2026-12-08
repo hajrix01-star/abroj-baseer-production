@@ -1,12 +1,12 @@
 {
     'name': 'Baseer Cash Report Preview',
     'summary': 'Native Odoo presentation of the existing cash movement report',
-    'version': '19.0.1.0.1',
+    'version': '19.0.1.0.2',
     'author': 'Baseer',
     'license': 'LGPL-3',
     'category': 'Accounting/Reporting',
     'depends': ['baseer_cash_engine', 'baseer_reports_menu'],
-    'data': ['security/cash_report_groups.xml'],
+    'data': ['security/cash_report_groups.xml', 'views/cash_report_menu.xml'],
     'post_init_hook': 'post_init_hook',
     'assets': {
         'web.assets_backend': [

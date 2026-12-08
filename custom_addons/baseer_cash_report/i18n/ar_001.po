@@ -63,8 +63,10 @@ msgstr "حجم ملف التصدير كبير. اختر عددًا أقل من �
 #. module: baseer_cash_report
 #. odoo-python
 #: code:addons/baseer_cash_report/models/cash_export.py:0
+#: model:ir.actions.client,name:baseer_cash_report.action_cash_movement
+#: model:ir.ui.menu,name:baseer_cash_report.menu_cash_movement
 msgid "Cash Movement by Category"
-msgstr "الحركة النقدية حسب الفئات"
+msgstr "حركة النقد حسب الفئات"
 
 #. module: baseer_cash_report
 #. odoo-python

@@ -1,0 +1,176 @@
+.o_cash_report {
+    .o_cash_report_company {
+        flex: 0 1 17rem;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .o_cash_report_month_controls input {
+        max-width: 100%;
+    }
+
+    .o_cash_report_sheet {
+        max-width: 82rem;
+    }
+
+    .o_cash_report_table_wrapper {
+        max-width: 100%;
+        overflow-x: auto;
+    }
+
+    .o_cash_report_table {
+        --bs-table-color: var(--baseer-report-ink);
+
+        thead th {
+            min-width: 6.5rem;
+            color: var(--baseer-report-muted);
+            font-weight: 600;
+            vertical-align: middle;
+        }
+
+        th:first-child {
+            min-width: 10rem;
+        }
+
+        .o_cash_report_row_name {
+            font-weight: 400;
+        }
+
+        .o_cash_report_section > * {
+            --bs-table-bg: #eef5f7;
+            font-weight: 600;
+        }
+
+        .o_cash_report_subtotal .o_cash_report_row_name {
+            font-weight: 600;
+        }
+    }
+
+    .o_cash_report_row_identity {
+        display: inline-flex;
+        align-items: baseline;
+        gap: .4rem;
+        padding-inline-start: calc(.55rem * var(--cash-row-depth, 0));
+        overflow-wrap: anywhere;
+    }
+
+    .o_cash_report_toggle,
+    .o_cash_report_remove_month {
+        min-width: 1.75rem;
+        min-height: 1.75rem;
+    }
+
+    .o_cash_report_drill {
+        display: inline-flex;
+        position: relative;
+        align-items: center;
+        justify-content: flex-end;
+        gap: .25rem;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--baseer-report-accent);
+        font: inherit;
+        text-align: end;
+        white-space: nowrap;
+
+        &:hover:not(:disabled) {
+            text-decoration: underline;
+        }
+
+        &:disabled {
+            color: inherit;
+        }
+
+        i {
+            font-size: .66em;
+        }
+    }
+
+    :is(button, input, select, summary):focus-visible {
+        outline: 2px solid var(--baseer-report-accent, #087d84);
+        outline-offset: 2px;
+    }
+
+    .o_cash_report_mobile_label { display: none; }
+
+    .o_cash_report_notes {
+        margin-top: 1rem;
+        color: var(--baseer-report-muted);
+
+        li { margin-block: .3rem; }
+        summary { cursor: pointer; font-weight: 600; }
+    }
+}
+
+@media (max-width: 767.98px) {
+    .o_cash_report {
+        .o_cash_report_table_wrapper {
+            overflow: visible;
+        }
+
+        .o_cash_report_table {
+            display: block;
+
+            thead {
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                overflow: hidden;
+                clip-path: inset(50%);
+                white-space: nowrap;
+            }
+
+            tbody { display: block; }
+
+            tr {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                padding: .55rem 0;
+                border-bottom: 1px solid var(--baseer-report-line);
+            }
+
+            :is(th, td) {
+                min-width: 0;
+                border: 0;
+            }
+
+            th.o_cash_report_row_name {
+                min-width: 0;
+                grid-column: 1 / -1;
+                font-weight: 600;
+            }
+
+            td.o_cash_report_value {
+                display: grid;
+                justify-items: start;
+                align-content: start;
+                gap: .15rem;
+                text-align: start !important;
+            }
+        }
+
+        .o_cash_report_mobile_label {
+            display: block;
+            color: var(--baseer-report-muted);
+            font-size: .8em;
+            font-weight: 400;
+        }
+
+        :is(.o_cash_report_drill, .o_cash_report_toggle, .o_cash_report_remove_month) {
+            min-height: 2.75rem;
+        }
+
+        .o_cash_report_drill,
+        .o_cash_report_value .o_baseer_report_amount {
+            max-width: 100%;
+            min-width: 0;
+            white-space: normal;
+            overflow-wrap: anywhere;
+        }
+
+        .o_cash_report_remove_month {
+            min-width: 2.75rem;
+        }
+    }
+}

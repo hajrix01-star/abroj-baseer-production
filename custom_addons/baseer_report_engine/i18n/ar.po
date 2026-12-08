@@ -1212,6 +1212,18 @@ msgid "Total Aged Payable"
 msgstr "إجمالي أعمار الديون الدائنة"
 
 #. module: baseer_report_engine
+#. odoo-python
+#: code:addons/baseer_report_engine/models/aged.py:0
+msgid "Supplier Payables"
+msgstr "مستحقات الموردين"
+
+#. module: baseer_report_engine
+#. odoo-python
+#: code:addons/baseer_report_engine/models/aged.py:0
+msgid "Supplier Debit Balances"
+msgstr "الأرصدة المدينة للموردين"
+
+#. module: baseer_report_engine
 #: model:ir.model.fields.selection,name:baseer_report_engine.selection__baseer_report_definition__report_kind__aged
 msgid "Aged"
 msgstr "الأعمار"

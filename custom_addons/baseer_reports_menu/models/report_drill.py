@@ -7,10 +7,8 @@ from odoo.exceptions import AccessError, ValidationError
 PROVIDERS = {
     'activity': 'baseer.account.activity',
     'general_ledger': 'baseer.general.ledger.report',
-    'balance_sheet': 'baseer.balance.sheet.report',
     'profit_loss': 'baseer.profit.loss.report',
     'aged_receivable': 'baseer.aged.receivable.report',
-    'aged_payable': 'baseer.aged.payable.report',
     'vat': 'baseer.tax.report.wizard',
     'tobacco': 'baseer.pos.tobacco.report.wizard',
 }

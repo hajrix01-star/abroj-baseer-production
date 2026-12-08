@@ -25,9 +25,7 @@ const copy = {
 };
 
 const accountingMenus = {
-    aged_payable: "baseer_report_engine.menu_aged_payable",
     aged_receivable: "baseer_report_engine.menu_aged_receivable",
-    balance_sheet: "baseer_report_engine.menu_balance_sheet",
     general_ledger: "baseer_report_engine.menu_general_ledger",
     vat: "baseer_report_engine_vat.menu_vat",
 };

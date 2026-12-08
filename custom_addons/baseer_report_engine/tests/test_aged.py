@@ -111,6 +111,38 @@ class TestAged(EngineCase):
         with self.assertRaises(ValidationError):
             self.engine.get_report('aged_receivable', self._options(aging_basis='bad'))
 
+    def test_payables_keep_supplier_debits_visible_in_a_netted_bucket(self):
+        partner = self.env['res.partner'].create({'name': 'Supplier with an advance'})
+        self.payable.reconcile = True
+        bill = self._entry(self.company, self.journal, '2041-06-01', self.other, self.payable, 100)
+        payment = self._entry(self.company, self.journal, '2041-06-02', self.payable, self.other, 30)
+        advance = self._entry(self.company, self.journal, '2041-06-03', self.payable, self.other, 25)
+        bill_line, payment_line, advance_line = [
+            move.line_ids.filtered(lambda line: line.account_id == self.payable)
+            for move in (bill, payment, advance)
+        ]
+        (bill_line | payment_line | advance_line).partner_id = partner
+        (bill_line | payment_line).reconcile()
+        options = self._options()
+        code = 'aged_payable'
+        report = self.engine.get_report(code, options)
+        row = next(row for row in report['lines'] if row.get('partner_id') == partner.id)
+        for line in (row, report['lines'][-1]):
+            amounts = {amount['key']: amount['value'] for amount in line['amounts']}
+            self.assertEqual(amounts['period1'], '45.00')
+            self.assertEqual(amounts['total'], '45.00')
+            self.assertEqual(amounts['gross_payable'], '70.00')
+            self.assertEqual(amounts['supplier_debit'], '25.00')
+        page = self.engine.get_ledger_lines(code, options, partner.id)
+        batch = self.engine.get_partner_items_batch(code, options)[partner.id]
+        self.assertEqual(page['rows'], batch['items'])
+        for column, source in (('gross_payable', bill_line), ('supplier_debit', advance_line)):
+            action = self.engine.get_move_line_action(code, options, row['code'], column, partner.id)
+            self.assertEqual(action['domain'], [('id', 'in', source.ids)])
+        payload = self.engine._export_payload(code, dict(options, unfold_all=True))
+        self.assertEqual(payload['columns'][-3:], report['columns'][-3:])
+        self.assertEqual(payload['lines'][-1]['amounts'], report['lines'][-1]['amounts'])
+
     def test_boundary_matrix_for_both_bases(self):
         asof = date(2041, 6, 30)
         for n in (30, 15):

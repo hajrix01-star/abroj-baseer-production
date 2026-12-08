@@ -7,6 +7,7 @@ umask 027
 
 declare -A APPROVED_MODULE_SET=()
 phase_guard_active=0
+heritage_retirement=0
 
 die() {
     printf 'QA_DEPLOY=FAILED\nREASON=%s\n' "$*" >&2

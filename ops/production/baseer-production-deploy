@@ -28,6 +28,7 @@ dms_old_compose_files=()
 dms_new_compose_files=()
 dms_runtime_required=0
 zatca_bootstrap_recompute_requested=0
+heritage_retirement=0
 die() {
     printf 'DEPLOY=FAILED\nREASON=%s\n' "$*" >&2
     # Explicit policy/acceptance failures may sit on the right of an OR list,

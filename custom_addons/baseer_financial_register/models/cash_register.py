@@ -1,5 +1,6 @@
 """Cash preview: consume the existing report's final fragments, never retrace them."""
 from calendar import monthrange
+from collections.abc import Set
 from contextvars import ContextVar
 from datetime import date
 from decimal import Decimal
@@ -136,8 +137,10 @@ class CashFinancialRegister(models.Model):
     @api.model
     def _cash_nonzero_search(self, key, operator, value):
         self._register_require_access()
+        if operator not in ('=', '!=', 'in', 'not in'):
+            return NotImplemented
         values = value if operator in ('in', 'not in') else [value]
-        if operator not in ('=', '!=', 'in', 'not in') or values not in ([0], (0,)):
+        if not isinstance(values, (list, tuple, Set)) or tuple(values) != (0,):
             return NotImplemented
         _month, _company, _report, rows = self._register_cash_snapshot()
         predicate = Domain('id', 'in', [ident for ident, row in rows.items() if row[key]])
@@ -157,7 +160,8 @@ class CashFinancialRegister(models.Model):
         if operator not in ('=', '!=', 'in', 'not in'):
             return NotImplemented
         values = value if operator in ('in', 'not in') else [value]
-        if not isinstance(values, (list, tuple)) or any(type(item) is not bool for item in values):
+        # Odoo 19 normalizes domains to membership tests with an OrderedSet.
+        if not isinstance(values, (list, tuple, Set)) or any(type(item) is not bool for item in values):
             raise UserError(_('Choose a valid cash movement filter.'))
         _month, _company, _report, rows = self._register_cash_snapshot()
         predicate = Domain('id', 'in', sorted(rows))

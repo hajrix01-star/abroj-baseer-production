@@ -8,7 +8,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from odoo import SUPERUSER_ID
-from odoo.addons.baseer_reports_menu.archive_import import _execution_values
+from odoo.addons.baseer_reports_menu.archive_import import _execution_values, import_report_executions
 from odoo.exceptions import AccessError
 from odoo.tools import SQL, config
 
@@ -361,8 +361,7 @@ def retire(env):
                 and "account.edi.document" in env and "l10n_sa_uuid" in env["account.move"]._fields,
                 "The expected production ZATCA accounting models are unavailable")
     legacy = review_legacy_state(env)
-    archive_before = archive_proof(env, check_source=True)
-    archive_acl_before = archive_reader_scope(env)
+    archive_before = archive_proof(env)
     cash_acl_before = cash_reader_scope(env)
     sar_companies = env["res.company"].search([("active", "=", True), ("currency_id.name", "=", "SAR")], order="id")
     companies = sar_companies.filtered(lambda company: env["account.move"].search_count([
@@ -377,6 +376,13 @@ def retire(env):
     print(json.dumps({"heritage_legacy_preferences": legacy}, default=str, sort_keys=True), flush=True)
 
     env.cr.rollback()
+    # Source report runs can arrive after the last archive release. Copy them
+    # under the same stopped service and recovery pair as the removal.
+    import_report_executions(env)
+    archive_complete = archive_proof(env, check_source=True)
+    require(all(archive_complete.get(key) == row for key, row in archive_before.items()),
+            "The final Heritage archive catch-up altered earlier evidence")
+    archive_acl_before = archive_reader_scope(env)
     heritage.button_immediate_uninstall()
 
     begin_read_only(env)
@@ -387,7 +393,7 @@ def retire(env):
             == {name: state for name, state in states_before.items() if name not in HERITAGE_MODULES},
             "An unrelated module changed state or version")
     require(env.ref("baseer_report_engine.action_cash_flow"), "The approved cash flow action is unavailable")
-    require(archive_proof(env) == archive_before, "Evidence in the native report archive changed")
+    require(archive_proof(env) == archive_complete, "Evidence in the native report archive changed")
     require(archive_reader_scope(env) == archive_acl_before, "Native report archive access changed")
     require(cash_reader_scope(env) == cash_acl_before, "Replacement cash reader access changed")
     reports_after = report_proof(env, env["res.company"].browse(company_ids), cash_acl_before)
@@ -399,8 +405,9 @@ def retire(env):
         "heritage_retirement": {
             "removed_modules": sorted(HERITAGE_MODULES), "financial_period": [str(START), str(END)],
             "company_reports": reports_after, "native_cash_readers": len(cash_acl_before),
-            "archive_executions": len(archive_before),
-            "archive_files": sum(len(row[2]) for row in archive_before.values()),
+            "archive_executions": len(archive_complete),
+            "archive_files": sum(len(row[2]) for row in archive_complete.values()),
+            "archived_at_cutover": len(archive_complete) - len(archive_before),
             "accounting_and_edi": accounting_after,
             "zatca_modules": {module: states_after.get(module) for module in ZATCA_MODULES},
         },

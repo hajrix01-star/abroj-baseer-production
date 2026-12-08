@@ -6,5 +6,5 @@
     </record>
     <menuitem id="menu_tobacco" name="Tobacco Service Fee"
         parent="account.menu_finance_reports" action="action_tobacco" sequence="90"
-        groups="account.group_account_readonly,account.group_account_user,account.group_account_manager"/>
+        groups="account.group_account_readonly,account.group_account_invoice,account.group_account_user,account.group_account_manager"/>
 </odoo>

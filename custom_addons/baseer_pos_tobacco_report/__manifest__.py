@@ -1,7 +1,7 @@
 {
     'name': 'Baseer POS Tobacco Fee Register',
     'summary': 'Operational tobacco fee register from completed POS sales',
-    'version': '19.0.1.5.5',
+    'version': '19.0.1.5.4',
     'author': 'Baseer',
     'license': 'LGPL-3',
     'category': 'Accounting/Reporting',
@@ -14,6 +14,7 @@
     'assets': {
         'web.assets_backend': [
             'baseer_pos_tobacco_report/static/src/js/tobacco_report.js',
+            'baseer_pos_tobacco_report/static/src/js/report_registration.js',
             'baseer_pos_tobacco_report/static/src/xml/tobacco_report.xml',
             'baseer_pos_tobacco_report/static/src/scss/tobacco_report.scss',
         ],

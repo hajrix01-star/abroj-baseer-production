@@ -28,6 +28,12 @@ msgid "POS details"
 msgstr "تفاصيل نقاط البيع"
 
 #. module: baseer_report_engine_tobacco
+#. odoo-javascript
+#: code:addons/baseer_report_engine_tobacco/static/src/tobacco.xml:0
+msgid "This register requires access to Accounting and Point of Sale."
+msgstr "يتطلب هذا الكشف صلاحية الوصول إلى المحاسبة ونقاط البيع."
+
+#. module: baseer_report_engine_tobacco
 #. odoo-python
 #. odoo-javascript
 #: code:addons/baseer_report_engine_tobacco/models/tobacco.py:0

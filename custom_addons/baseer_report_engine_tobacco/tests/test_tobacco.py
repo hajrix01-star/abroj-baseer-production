@@ -67,6 +67,18 @@ class TobaccoReportCase(EngineCase):
         self.assertEqual(action.tag, 'baseer_accounting_tobacco_register')
         self.assertIn('tobacco_service_fee', action.context)
 
+    def test_reporting_menu_preserves_detailed_and_accounting_access(self):
+        menu_id = self.env.ref('baseer_report_engine_tobacco.menu_tobacco').id
+        for label, groups, expected in (
+            ('accounting', 'account.group_account_readonly', True),
+            ('invoice_pos', 'account.group_account_invoice,point_of_sale.group_pos_user', True),
+            ('invoice_only', 'account.group_account_invoice', False),
+        ):
+            with self.subTest(role=label):
+                user = new_test_user(self.env, login=f'tobacco_menu_{label}', groups=groups)
+                visible = self.env['ir.ui.menu'].with_user(user)._visible_menu_ids()
+                self.assertEqual(menu_id in visible, expected)
+
     def test_account_discovery_and_company_sections(self):
         from odoo import Command
 

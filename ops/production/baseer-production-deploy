@@ -204,6 +204,7 @@ load_policy() {
     local seen_dashboard2_retirement=0
     dashboard2_retirement=0
     local seen_bwork_retirement=0 bwork_retirement=0
+    local seen_spreadsheet_plus_retirement=0 spreadsheet_plus_retirement=0
     addon_retirement=''
     policy="$POLICY_DIR/$release_id.env"
     [ -f "$policy" ] && [ ! -L "$policy" ] || die 'release policy is missing or unsafe'
@@ -219,6 +220,7 @@ load_policy() {
             HERITAGE_RETIREMENT) [ "$seen_heritage_retirement" -eq 0 ] || die 'duplicate Heritage retirement policy'; heritage_retirement=$value; seen_heritage_retirement=1 ;;
             DASHBOARD2_RETIREMENT) [ "$seen_dashboard2_retirement" -eq 0 ] || die 'duplicate Dashboard 2 retirement policy'; dashboard2_retirement=$value; seen_dashboard2_retirement=1 ;;
             BWORK_RETIREMENT) [ "$seen_bwork_retirement" -eq 0 ] || die 'duplicate BWork retirement policy'; bwork_retirement=$value; seen_bwork_retirement=1 ;;
+            SPREADSHEET_PLUS_RETIREMENT) [ "$seen_spreadsheet_plus_retirement" -eq 0 ] || die 'duplicate Spreadsheet Plus retirement policy'; spreadsheet_plus_retirement=$value; seen_spreadsheet_plus_retirement=1 ;;
             POLICY_REVISION) [ "$seen_revision" -eq 0 ] || die 'duplicate policy revision'; policy_revision=$value; seen_revision=1 ;;
             APPROVED_RUN_ID) [ "$seen_approval_run" -eq 0 ] || die 'duplicate policy approval run'; approved_run_id=$value; seen_approval_run=1 ;;
             ''|'#'*) ;;
@@ -284,6 +286,14 @@ load_policy() {
             && [ "$seen_third_party_modules_field" -eq 0 ] && [ "$seen_heritage_retirement" -eq 0 ] \
             && [ "$seen_dashboard2_retirement" -eq 0 ] && [ "$seen_zatca_bootstrap" -eq 0 ] || die 'invalid BWork retirement policy'
         addon_retirement=bwork
+    fi
+    if [ "$release_id" = baseer-spreadsheet-plus-retirement-prod ] || [ "$seen_spreadsheet_plus_retirement" -eq 1 ]; then
+        [ "$release_id" = baseer-spreadsheet-plus-retirement-prod ] && [ "$spreadsheet_plus_retirement" = 1 ] \
+            && [ "$policy_modules" = baseer_financial_dashboard ] \
+            && [ "$seen_third_party_modules_field" -eq 0 ] && [ "$seen_heritage_retirement" -eq 0 ] \
+            && [ "$seen_dashboard2_retirement" -eq 0 ] && [ "$seen_bwork_retirement" -eq 0 ] && [ "$seen_zatca_bootstrap" -eq 0 ] \
+            || die 'invalid Spreadsheet Plus retirement policy'
+        addon_retirement=spreadsheet_plus
     fi
 }
 
@@ -357,6 +367,11 @@ fetch_reviewed_source() {
         git -C "$fetch_repo" show "$commit:ops/shared/$addon_retirement-retirement.py" > "$stage/$addon_retirement-retirement.py"
     fi
     bwork_source_guard "$stage/source" "$fetch_repo"
+    if [ -f "$old_release/SPREADSHEET_PLUS_RETIRED" ]; then
+        case ",$policy_modules," in
+            *,baseer_spreadsheet_dashboards_plus,*) die 'Spreadsheet Plus is retired from this environment' ;;
+        esac
+    fi
     if [ -f "$old_release/BWORK_RETIRED" ]; then
         [ -z "$bwork_requested" ] || die 'BWork is retired from this environment'
     fi
@@ -1251,6 +1266,13 @@ elif [ -n "$addon_retirement" ]; then
             fi
         done
         printf '%s\n' "$commit" > "$release/BWORK_RETIRED"
+    elif [ "$addon_retirement" = spreadsheet_plus ]; then
+        retired_path="$release/custom_addons/baseer_spreadsheet_dashboards_plus"
+        [ ! -L "$release/custom_addons" ] && [ -d "$retired_path" ] && [ ! -L "$retired_path" ] \
+            || die 'Spreadsheet Plus runtime addon directory is unsafe'
+        install -d -o root -g root -m 0700 "$backup/retired-addons"
+        mv -- "$retired_path" "$backup/retired-addons/"
+        printf '%s\n' "$commit" > "$release/SPREADSHEET_PLUS_RETIRED"
     fi
 else
     "${compose[@]}" run --rm --no-deps -e "DMS_ADDONS_PATH=${dms_addons_path:-}" --entrypoint sh odoo -lc "$odoo_command" > "$backup/module-upgrade.log" 2>&1
@@ -1294,6 +1316,7 @@ if [ -n "$addon_retirement" ]; then
     case "$addon_retirement" in
         dashboard2) removed_modules=baseer_dashboard2 ;;
         bwork) removed_modules=baseer_bwork,baseer_bwork_admin,baseer_bwork_dashboard,baseer_bwork_procurement ;;
+        spreadsheet_plus) removed_modules=baseer_spreadsheet_dashboards_plus ;;
     esac
     printf '%s_RETIREMENT=GO\nREMOVED_MODULES=%s\n' "${addon_retirement^^}" "$removed_modules" | tee -a "$backup/result.env"
 fi

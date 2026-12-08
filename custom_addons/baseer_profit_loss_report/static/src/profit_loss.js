@@ -167,17 +167,22 @@ export class BaseerProfitLossReport extends Component {
         };
         Object.assign(this.state.filters, this.emptyFilters(), { company_id: defaults.company_id || context.default_company_id || 0, recognition_basis: recognitionBasis, period: defaultPeriod, comparison: { ...this.emptyFilters().comparison, ...comparison }, journal_ids: [...(defaults.journal_ids || [])] });
     }
-    invalidate() {
+    invalidate({ keepReport = false } = {}) {
         this.requestToken += 1;
         this.state.loading = false;
         this.state.printing = false;
-        this.state.report = null;
         this.state.error = "";
+        if (!keepReport) {
+            this.state.report = null;
+            this.resetReportExpansion();
+        }
+        this.appliedFilters = null;
+    }
+    resetReportExpansion() {
         this.state.expanded = {};
         this.state.expandedCategories = {};
         this.state.pages = {};
         this.state.accountLoading = {};
-        this.appliedFilters = null;
     }
     async refreshActiveCompany() {
         this.invalidate();

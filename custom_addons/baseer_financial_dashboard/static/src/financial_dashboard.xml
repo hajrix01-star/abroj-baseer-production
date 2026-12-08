@@ -38,11 +38,18 @@
     </t>
 
     <t t-name="baseer_financial_dashboard.SalesPayments" t-inherit="baseer_operations_report.Preview" t-inherit-mode="primary">
+        <xpath expr="//main[hasclass('o_baseer_go_report')]" position="attributes">
+            <attribute name="t-att-aria-busy">state.loading ? 'true' : 'false'</attribute>
+        </xpath>
+        <xpath expr="//div[hasclass('o_baseer_reports_hub_status')]" position="attributes">
+            <attribute name="t-att-class">{'o_baseer_financial_refresh_status': state.report}</attribute>
+        </xpath>
         <xpath expr="//ReportExportButtons" position="attributes">
             <attribute name="revisions">state.report ? state.report.periods.map((period) => ({key: period.key, revision: period.revision})) : []</attribute>
         </xpath>
         <xpath expr="//div[hasclass('o_baseer_report_canvas')]" position="replace">
-            <div t-if="state.report" class="o_baseer_report_canvas o_baseer_financial_dashboard o_baseer_financial_sales_dashboard">
+            <div t-if="state.report" class="o_baseer_report_canvas o_baseer_financial_dashboard o_baseer_financial_sales_dashboard"
+                t-att-inert="state.loading">
                 <t t-set="salesDashboardData" t-value="salesDashboard"/>
                 <section t-if="salesDashboardData" class="o_baseer_report o_baseer_pl_paper" t-att-aria-label="state.report.title || labels.title">
                     <header class="o_baseer_financial_head">

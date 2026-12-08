@@ -253,6 +253,7 @@ class BaseerLedgerEngine(models.AbstractModel):
             ['date', 'move_id', 'move_name', 'name', 'partner_id', 'currency_id', 'company_id',
              'account_id', 'amount_currency', 'debit', 'credit', 'balance', 'analytic_distribution'],
             order='date, move_name, id') if ids else model.browse()
+        partner_names = self._report_partner_names(lines.partner_id.ids)
         grouped = {key: [] for key in keys}
         for line in lines:
             key = (line.account_id.id, line.company_id.id)
@@ -279,7 +280,7 @@ class BaseerLedgerEngine(models.AbstractModel):
                     formatted_dates[line.date] = (format_date(self.env, line.date), fields.Date.to_string(line.date))
                 date, date_raw = formatted_dates[line.date]
                 rows.append({'type': 'item', 'id': line.id, 'name': name, 'date': date, 'date_raw': date_raw,
-                             'partner': line.partner_id.display_name or '',
+                             'partner': partner_names.get(line.partner_id.id, ''),
                              'currency': format_amount(self.env, line.amount_currency * float(share), line.currency_id) if line.currency_id and line.currency_id != line.company_id.currency_id else '',
                              'amounts': self._ledger_amounts(values)})
             has_more = limit is not None and offset + limit < counts.get(key, 0)
@@ -360,17 +361,27 @@ class BaseerLedgerEngine(models.AbstractModel):
         domain = self._partner_domain(options)
         opening, period = self._ledger_partner_data(options, domain)
         ids = set(opening) | set(period)
-        partners = self.env['res.partner'].browse([x for x in ids if x]).exists()
-        names = {p.id: p.display_name for p in partners}
-        rows, totals = [], _zeros()
+        names = self._report_partner_names(ids)
+        restricted_ids = ids - names.keys() - {0}
+        rows, totals, restricted_totals = [], _zeros(), _zeros()
         for partner_id in sorted(ids, key=lambda x: (not bool(x), names.get(x, '').casefold(), x)):
             initial, movement = opening.get(partner_id, _zeros()), period.get(partner_id, _zeros())
             values = {k: initial[k] + movement[k] for k in totals}
             for k in totals:
                 totals[k] += values[k]
+            if partner_id in restricted_ids:
+                for key, value in values.items():
+                    restricted_totals[key] += value
+                continue
             rows.append({'id': partner_id, 'partner_id': partner_id, 'code': 'partner_%s' % partner_id,
                          'name': names.get(partner_id) or _('Unknown Partner'), 'level': 0, 'display': 'line',
                          'foldable': True, 'has_accounts': True, 'accounts': [], 'amounts': self._ledger_amounts(values, True)})
+        if restricted_ids:
+            rows.append({
+                'code': 'restricted_partners', 'name': _('Restricted Partners'), 'level': 0, 'display': 'line',
+                'foldable': False, 'has_accounts': False, 'accounts': [],
+                'amounts': self._ledger_amounts(restricted_totals),
+            })
         rows.append({'code': 'total', 'name': _('Total'), 'level': 0, 'display': 'total', 'foldable': False,
                      'has_accounts': False, 'accounts': [], 'amounts': self._ledger_amounts(totals)})
         payload = self._build(report, options)
@@ -384,6 +395,17 @@ class BaseerLedgerEngine(models.AbstractModel):
         payload['options']['account_filter_label'] = (_('Trade Partners') if set(options['account_types']) == {'receivable', 'payable'}
             else ', '.join(dict(self._partner_type_labels())[k] for k in options['account_types']))
         return payload
+
+    @api.model
+    def _report_partner_names(self, partner_ids):
+        if not partner_ids:
+            return {}
+        # Historical entries can reference archived contacts or contacts
+        # restricted to another company. Keep move lines in their own scope.
+        partners = self.env['res.partner'].with_context(active_test=False).search_fetch(
+            [('id', 'in', list(partner_ids))], ['display_name'],
+        )
+        return {partner.id: partner.display_name for partner in partners}
 
     @api.model
     def _partner_type_labels(self):
@@ -516,6 +538,8 @@ class BaseerLedgerEngine(models.AbstractModel):
         keys = available if partner_keys is None else set(partner_keys)
         if not keys <= available:
             raise AccessError(_('Choose an account from this line.'))
+        if partner_keys is None:
+            keys = keys & (self._report_partner_names(keys).keys() | {0})
         if not keys:
             return {}
         partners = self.env['res.partner'].browse([key for key in keys if key]).exists()

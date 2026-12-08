@@ -196,8 +196,22 @@ msgstr "يجب أن تكون الأشهر المختارة ضمن فترة لا 
 #. module: baseer_cash_engine
 #. odoo-python
 #: code:addons/baseer_cash_engine/models/cash_engine.py:0
-msgid "The monthly preview limit is 30,000 read and trace records. Select fewer months."
-msgstr "تجاوز التقرير سعة المعاينة. قلّل عدد الأشهر المختارة."
+msgid ""
+"The cash report exceeded the limit of %(limit)s read and trace records. "
+"Select fewer months, or ask your administrator to review the report."
+msgstr ""
+"تجاوز تقرير حركة النقد الحد البالغ %(limit)s سجلًا للقراءة والتتبّع. "
+"قلّل عدد الأشهر المختارة، أو اطلب من مسؤول النظام مراجعة التقرير."
+
+#. module: baseer_cash_engine
+#. odoo-python
+#: code:addons/baseer_cash_engine/models/cash_engine.py:0
+msgid ""
+"Cash reconciliation exceeded the %(limit)s-visit limit in one month. "
+"Ask your administrator to review the cash movements for that month."
+msgstr ""
+"تجاوز تتبّع تسويات النقد حد %(limit)s عملية تتبّع لأسطر القيود خلال شهر واحد. "
+"اطلب من مسؤول النظام مراجعة الحركات النقدية لذلك الشهر."
 
 #. module: baseer_cash_engine
 #. odoo-python

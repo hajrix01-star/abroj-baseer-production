@@ -49,7 +49,7 @@ class ReportExecutionArchive(models.Model):
     def _compute_scope_accessible(self):
         allowed = set(self._archive_company_scope())
         for archive in self:
-            company_ids = set(archive.company_ids.ids)
+            company_ids = set(archive.with_context(active_test=False).company_ids.ids)
             archive.scope_accessible = (
                 bool(company_ids) and len(company_ids) == archive.company_scope_size and company_ids <= allowed
             )
@@ -66,7 +66,7 @@ class ReportExecutionArchive(models.Model):
             selected = tuple(int(company_id) for company_id in active_cookie.replace(",", "-").split("-"))
         except ValueError:
             return ()
-        return selected if set(selected) <= set(self.env.user.company_ids.ids) else ()
+        return selected if set(selected) <= set(self.env.user._get_company_ids()) else ()
 
     @api.model
     def _search_scope_accessible(self, operator, value):

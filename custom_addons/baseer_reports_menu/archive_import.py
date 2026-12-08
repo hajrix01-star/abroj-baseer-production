@@ -109,9 +109,9 @@ def import_report_executions(env, report_codes=None):
     )):
         raise ValidationError("Explicit report codes are required for this migration.")
 
-    source_model = env[_LEGACY_EXECUTION].with_context(bin_size=False)
+    source_model = env[_LEGACY_EXECUTION].with_context(bin_size=False, active_test=False)
     attachment_model = env["ir.attachment"].with_context(bin_size=False, skip_res_field_check=True)
-    execution_model = env[_ARCHIVE_EXECUTION]
+    execution_model = env[_ARCHIVE_EXECUTION].with_context(active_test=False)
     file_model = env[_ARCHIVE_FILE].with_context(bin_size=False)
     domain = [("report_code", "in", list(report_codes))] if report_codes is not None else []
     last_id = 0
@@ -129,13 +129,31 @@ def import_report_executions(env, report_codes=None):
             values = _execution_values(source)
             archive = archives.get(source.id)
             if archive:
+                original_companies = set(source.company_ids.ids)
+                archived_companies = set(archive.company_ids.ids)
+                same_scope = (
+                    archive.company_scope_size == values["company_scope_size"]
+                    and archived_companies == original_companies
+                )
+                inactive_companies = set(source.company_ids.filtered(lambda company: not company.active).ids)
+                recover_inactive_scope = (
+                    archive.company_scope_size == 0 and values["company_scope_size"] > 0
+                    and archived_companies < original_companies
+                    and original_companies - archived_companies <= inactive_companies
+                )
                 if (
                     (archive.executed_by_id.id or False) != values["executed_by_id"]
-                    or any(archive[key] != value for key, value in values.items() if key != "executed_by_id")
-                    or set(archive.company_ids.ids) != set(source.company_ids.ids)
+                    or any(archive[key] != value for key, value in values.items()
+                           if key not in ("executed_by_id", "company_scope_size"))
+                    or not (same_scope or recover_inactive_scope)
                     or source.payload_hash and archive.source_payload_hash != source.payload_hash
                 ):
                     raise ValidationError(f"Archived execution {source.id} no longer matches its source.")
+                if recover_inactive_scope:
+                    archive.write({
+                        "company_ids": [Command.set(source.company_ids.ids)],
+                        "company_scope_size": values["company_scope_size"],
+                    })
             else:
                 archive = execution_model.create({
                     **values,

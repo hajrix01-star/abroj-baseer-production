@@ -165,3 +165,29 @@ class TestReportExecutionArchive(HttpCase):
         self.assertEqual(target.company_scope_size, 0)
         with self.assertRaises(AccessError):
             target.with_user(self.reader).with_context(allowed_company_ids=self.companies.ids).read(["name"])
+
+    def test_archive_restores_only_missing_inactive_company_links(self):
+        if "eh.account.report.execution" not in self.env:
+            raise SkipTest("Migration source is only installed on the Heritage rehearsal database.")
+        source = self.env["eh.account.report.execution"].start_execution(
+            "profit_and_loss", "Prior two-company report", {"company_ids": self.companies.ids}, self.companies.ids,
+        )
+        source.complete_execution(row_count=1)
+        import_report_executions(self.env)
+        target = self.archive_model.search([("source_id", "=", source.id)])
+        target.write({"company_scope_size": 0, "company_ids": [Command.set(self.company.ids)]})
+        self.other_company.active = False
+
+        import_report_executions(self.env)
+        self.assertEqual(target.company_scope_size, 2)
+        self.assertEqual(target.with_context(active_test=False).company_ids, self.companies)
+        self.assertEqual(self.archive_model.search_count([("source_id", "=", source.id)]), 1)
+        restricted = target.with_user(self.reader).with_context(allowed_company_ids=self.company.ids)
+        with self.assertRaises(AccessError):
+            restricted.read(["name"])
+        self.authenticate(self.reader.login, "synthetic")
+        response = self.url_open(
+            f"/web/content/{self.file_model._name}/{self.file.id}/data?download=1",
+            cookies={"cids": "-".join(map(str, self.companies.ids))},
+        )
+        self.assertIn(response.status_code, (403, 404))

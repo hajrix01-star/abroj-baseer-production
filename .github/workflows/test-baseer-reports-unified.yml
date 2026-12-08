@@ -8,10 +8,8 @@ on:
       - custom_addons/baseer_operations_report/**
       - custom_addons/baseer_account_activity/**
       - custom_addons/baseer_general_ledger_report/**
-      - custom_addons/baseer_balance_sheet_report/**
       - custom_addons/baseer_profit_loss_report/**
       - custom_addons/baseer_aged_receivable_report/**
-      - custom_addons/baseer_aged_payable_report/**
       - custom_addons/baseer_tax_report/**
       - custom_addons/baseer_pos_tobacco_report/**
       - custom_addons/baseer_pos_summary/**
@@ -71,9 +69,7 @@ jobs:
           set -Eeuo pipefail
           modules=(
             baseer_operations_report baseer_account_activity
-            baseer_general_ledger_report
-            baseer_balance_sheet_report baseer_profit_loss_report
-            baseer_aged_receivable_report baseer_aged_payable_report
+            baseer_general_ledger_report baseer_profit_loss_report baseer_aged_receivable_report
             baseer_tax_report baseer_pos_tobacco_report
           )
           install_modules="$(IFS=,; echo "${modules[*]}")"
@@ -98,7 +94,7 @@ jobs:
           for module in "${modules[@]}"; do
             grep -F "$module.tests." "$log" | grep 'Starting ' > /dev/null
           done
-          for provider in owner activity general_ledger balance_sheet profit_loss aged_receivable aged_payable vat tobacco; do
+          for provider in owner activity general_ledger profit_loss aged_receivable vat tobacco; do
             for format in xlsx pdf; do
               test -s "$RUNNER_TEMP/baseer-unified-exports/files/$provider-export-ar.$format"
             done

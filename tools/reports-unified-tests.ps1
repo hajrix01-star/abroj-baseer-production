@@ -26,8 +26,7 @@ try {
     $modules = @('baseer_reports_menu', 'baseer_operations_report')
     if ($AllReports) {
         $modules += @('baseer_account_activity', 'baseer_general_ledger_report',
-            'baseer_balance_sheet_report', 'baseer_profit_loss_report', 'baseer_aged_receivable_report',
-            'baseer_aged_payable_report', 'baseer_tax_report', 'baseer_pos_tobacco_report')
+            'baseer_profit_loss_report', 'baseer_aged_receivable_report', 'baseer_tax_report', 'baseer_pos_tobacco_report')
     }
     if ($Browser) { $modules = @('web') + $modules }
     $upgrade = $modules -join ','

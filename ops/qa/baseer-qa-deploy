@@ -8,6 +8,9 @@ umask 027
 declare -A APPROVED_MODULE_SET=()
 phase_guard_active=0
 heritage_retirement=0
+dashboard2_retirement=0
+dashboard2_container=''
+dashboard2_admitted_traffic=0
 
 die() {
     printf 'QA_DEPLOY=FAILED\nREASON=%s\n' "$*" >&2
@@ -193,8 +196,9 @@ load_policy() {
     local key value seen_release=0 seen_commit=0 seen_modules=0 seen_third_party=0 seen_revision=0 seen_run=0
     policy="$POLICY_DIR/$release_id.env"
     require_safe_file "$policy" 600
-    local seen_heritage_retirement=0
+    local seen_heritage_retirement=0 seen_dashboard2_retirement=0
     heritage_retirement=0
+    dashboard2_retirement=0
     while IFS='=' read -r key value || [ -n "$key" ]; do
         case "$key" in
             RELEASE_ID) [ "$seen_release" -eq 0 ] || die 'duplicate RELEASE_ID'; policy_release_id=$value; seen_release=1 ;;
@@ -202,6 +206,7 @@ load_policy() {
             MODULES) [ "$seen_modules" -eq 0 ] || die 'duplicate MODULES'; policy_modules=$value; seen_modules=1 ;;
             THIRD_PARTY_MODULES) [ "$seen_third_party" -eq 0 ] || die 'duplicate THIRD_PARTY_MODULES'; policy_third_party_modules=$value; seen_third_party=1 ;;
             HERITAGE_RETIREMENT) [ "$seen_heritage_retirement" -eq 0 ] || die 'duplicate Heritage retirement policy'; heritage_retirement=$value; seen_heritage_retirement=1 ;;
+            DASHBOARD2_RETIREMENT) [ "$seen_dashboard2_retirement" -eq 0 ] || die 'duplicate Dashboard 2 retirement policy'; dashboard2_retirement=$value; seen_dashboard2_retirement=1 ;;
             POLICY_REVISION) [ "$seen_revision" -eq 0 ] || die 'duplicate POLICY_REVISION'; policy_revision=$value; seen_revision=1 ;;
             APPROVED_RUN_ID) [ "$seen_run" -eq 0 ] || die 'duplicate APPROVED_RUN_ID'; approved_run_id=$value; seen_run=1 ;;
             ''|'#'*) ;;
@@ -233,6 +238,17 @@ load_policy() {
             && [ "$policy_modules" = baseer_cash_report ] && [ "$seen_third_party" -eq 0 ] \
             || die 'invalid Heritage retirement policy'
     fi
+    if [ "$release_id" = baseer-dashboard2-retirement-qa ] || [ "$seen_dashboard2_retirement" -eq 1 ]; then
+        [ "$release_id" = baseer-dashboard2-retirement-qa ] && [ "$dashboard2_retirement" = 1 ] \
+            && [ "$policy_modules" = baseer_financial_dashboard,baseer_pos_summary ] \
+            && [ "$seen_third_party" -eq 0 ] && [ "$seen_heritage_retirement" -eq 0 ] \
+            || die 'invalid Dashboard 2 retirement policy'
+    fi
+}
+
+require_dashboard2_retirement_helper() {
+    [ "$(git -C "$1" ls-tree "$2" -- ops/shared/dashboard2-retirement.py | awk '{print $1}')" = 100644 ] \
+        || die 'Dashboard 2 retirement helper is missing or unsafe'
 }
 
 third_party_module_path() {
@@ -446,6 +462,18 @@ stop_heritage_runner() {
     [ -z "$runner" ]
 }
 
+stop_dashboard2_runner() {
+    [ -n "${dashboard2_container:-}" ] || return 0
+    [ "$dashboard2_container" = "baseer-dashboard2-retirement-qa-$run_id" ] || return 1
+    local runner
+    runner="$(docker ps -aq --filter "name=^/$dashboard2_container$")" || return 1
+    [ -n "$runner" ] || return 0
+    [ "$(docker inspect -f '{{index .Config.Labels "com.baseer.dashboard2-retirement"}}' "$runner")" = "$run_id" ] || return 1
+    docker rm --force "$runner" >/dev/null || return 1
+    runner="$(docker ps -aq --filter "name=^/$dashboard2_container$")" || return 1
+    [ -z "$runner" ]
+}
+
 rollback() {
     local status=${1:-$?} rollback_failed=0 stop_failed=0
     [ "$status" -ne 0 ] || status=1
@@ -456,11 +484,19 @@ rollback() {
         printf 'QA_DEPLOY=HERITAGE_POST_RESTART_CHECK_FAILED\n' >&2
         exit 70
     fi
+    if [ "${dashboard2_admitted_traffic:-0}" -eq 1 ]; then
+        printf 'QA_DEPLOY=DASHBOARD2_POST_RESTART_CHECK_FAILED\n' > "$backup/result.env"
+        printf 'QA_DEPLOY=DASHBOARD2_POST_RESTART_CHECK_FAILED\n' >&2
+        exit 70
+    fi
     if [ "${release_switched:-0}" -eq 1 ]; then
         compose_cmd stop "$ODOO_SERVICE" >/dev/null 2>&1 || { rollback_failed=1; stop_failed=1; }
     fi
     if [ -n "${heritage_container:-}" ]; then
         stop_heritage_runner || rollback_failed=1
+    fi
+    if [ -n "${dashboard2_container:-}" ]; then
+        stop_dashboard2_runner || rollback_failed=1
     fi
     if [ "${database_mutated:-0}" -eq 1 ] && [ "$rollback_failed" -eq 0 ]; then
         restore_pair >/dev/null 2>&1 || rollback_failed=1
@@ -639,6 +675,9 @@ select_active_target
 load_config
 verify_source_identity
 load_policy
+if [ "$dashboard2_retirement" -eq 1 ]; then
+    [ "$target" = primary ] || die 'Dashboard 2 retirement requires the primary QA target'
+fi
 verify_third_party_runtime_path
 install -d -o root -g root -m 0700 "$RELEASES" "$BACKUPS" "$STAGING"
 verify_preview_scope
@@ -665,6 +704,9 @@ git init --bare --quiet "$stage.git"
 git -C "$stage.git" remote add origin "$QA_SOURCE_REMOTE"
 source_ssh git -C "$stage.git" fetch --no-tags --quiet origin main:refs/heads/source-main "$commit"
 git -C "$stage.git" cat-file -e "$commit^{commit}" || die 'candidate commit is missing'
+if [ "$dashboard2_retirement" -eq 1 ]; then
+    git -C "$stage.git" merge-base --is-ancestor "$commit" refs/heads/source-main || die 'Dashboard 2 retirement source is not on main'
+fi
 if [ "$explicit_preview" = 1 ] || ! git -C "$stage.git" merge-base --is-ancestor "$live_commit" "$commit"; then
     verify_refresh_source_advance "$stage.git" "$old_release" "$live_commit" "$commit"
 fi
@@ -685,7 +727,7 @@ fi
 mkdir -m 0700 "$stage"
 copy_qa_source
 for module in "${APPROVED_MODULES[@]}"; do
-    [ "$heritage_retirement" -eq 0 ] || continue
+    [ "$heritage_retirement" -eq 0 ] && [ "$dashboard2_retirement" -eq 0 ] || continue
     rm -rf -- "$stage/custom_addons/$module"
     mkdir -p "$stage/custom_addons"
     git -C "$stage.git" archive --format=tar "$commit" "custom_addons/$module" | \
@@ -701,6 +743,10 @@ if [ "$heritage_retirement" -eq 1 ]; then
     [ "$(git -C "$stage.git" ls-tree "$commit" -- "$helper" | awk '{print $1}')" = 100644 ] \
         || die 'Heritage retirement helper is missing or unsafe'
     git -C "$stage.git" show "$commit:$helper" > "$stage.heritage-retirement.py"
+fi
+if [ "$dashboard2_retirement" -eq 1 ]; then
+    require_dashboard2_retirement_helper "$stage.git" "$commit"
+    git -C "$stage.git" show "$commit:ops/shared/dashboard2-retirement.py" > "$stage.dashboard2-retirement.py"
 fi
 bwork_source_guard "$stage" "$stage.git"
 rm -rf -- "$stage.git"
@@ -720,6 +766,10 @@ for module in "${APPROVED_MODULES[@]}" ${policy_third_party_modules:+"$policy_th
         [ "$state" = installed ] || die 'native cash viewer must already be installed'
         continue
     fi
+    if [ "$dashboard2_retirement" -eq 1 ]; then
+        [ "$state" = installed ] || die "Dashboard 2 replacement module must already be installed: $module"
+        continue
+    fi
     case "${BWORK_MODULE_MODE[$module]:-}" in
         UPGRADE) upgrade_modules+=("$module"); continue ;;
         INSTALL) install_modules+=("$module"); continue ;;
@@ -735,6 +785,11 @@ mkdir -m 0700 "$backup"
 if [ "$heritage_retirement" -eq 1 ]; then
     install -o root -g root -m 0600 "$stage.heritage-retirement.py" "$backup/heritage-retirement.py"
     rm -- "$stage.heritage-retirement.py"
+fi
+if [ "$dashboard2_retirement" -eq 1 ]; then
+    install -o root -g root -m 0600 "$stage.dashboard2-retirement.py" "$backup/dashboard2-retirement.py"
+    rm -- "$stage.dashboard2-retirement.py"
+    install -o root -g root -m 0600 /dev/null "$backup/dashboard2-retirement.log"
 fi
 service_quiesced=1
 compose_cmd stop "$ODOO_SERVICE"
@@ -769,18 +824,31 @@ if [ "$heritage_retirement" -eq 1 ]; then
     [ -z "$existing_runner" ] || die 'Heritage retirement container name is already in use'
     heritage_container=$runner_name
 fi
+if [ "$dashboard2_retirement" -eq 1 ]; then
+    sha256sum -c "$backup/recovery.sha256" > "$backup/dashboard2-recovery-check.log"
+    runner_name="baseer-dashboard2-retirement-qa-$run_id"
+    existing_runner="$(docker ps -aq --filter "name=^/$runner_name$")" || die 'cannot verify the Dashboard 2 retirement container name'
+    [ -z "$existing_runner" ] || die 'Dashboard 2 retirement container name is already in use'
+    dashboard2_container=$runner_name
+fi
 database_mutated=1
 if [ "$heritage_retirement" -eq 1 ]; then
     compose_cmd run --rm --no-deps -T --name "$heritage_container" --label "com.baseer.heritage-retirement=$run_id" \
         -e "BASEER_HERITAGE_DATABASE=$QA_DATABASE" --entrypoint sh "$ODOO_SERVICE" -lc "$heritage_shell_command" \
         < "$backup/heritage-retirement.py" > "$backup/heritage-retirement.log" 2>&1
     grep -Fxq 'HERITAGE_RETIREMENT=GO' "$backup/heritage-retirement.log" || die 'Heritage retirement checks did not pass'
+elif [ "$dashboard2_retirement" -eq 1 ]; then
+    compose_cmd run --rm --no-deps -T --name "$dashboard2_container" --label "com.baseer.dashboard2-retirement=$run_id" \
+        -e "BASEER_DASHBOARD2_RETIREMENT_DB=$QA_DATABASE" --entrypoint sh "$ODOO_SERVICE" -lc "$heritage_shell_command" \
+        < "$backup/dashboard2-retirement.py" > "$backup/dashboard2-retirement.log" 2>&1
+    grep -Fxq 'DASHBOARD2_RETIREMENT=GO' "$backup/dashboard2-retirement.log" || die 'Dashboard 2 retirement checks did not pass'
 else
     compose_cmd run --rm --no-deps --entrypoint sh "$ODOO_SERVICE" -lc "$odoo_command" > "$backup/module-upgrade.log" 2>&1
 fi
 bwork_verify "$release" "$backup/bwork-verified.json" compose_cmd
 smoke_since="$(date -u +%Y-%m-%dT%H:%M:%SZ)" || die 'cannot timestamp QA smoke attempt'
 if [ "$heritage_retirement" -eq 1 ]; then heritage_admitted_traffic=1; fi
+if [ "$dashboard2_retirement" -eq 1 ]; then dashboard2_admitted_traffic=1; fi
 start_qa_app
 wait_for_login
 verify_preview_app_source || die 'running Noorix preview did not mount the approved report source'
@@ -794,5 +862,8 @@ printf 'QA_DEPLOY=GO\nRELEASE_ID=%s\nRELEASE=%s\nBACKUP=%s\nCOMMIT=%s\nMODULES=%
     "$release_id" "$release" "$backup" "$commit" "$policy_modules" "${policy_third_party_modules:-}" > "$backup/result.env"
 if [ "$heritage_retirement" -eq 1 ]; then
     printf 'HERITAGE_RETIREMENT=GO\nREMOVED_MODULES=baseer_arabic_ui,baseer_cash_categories,eh_account_base,eh_account_dynamic_reports\n' | tee -a "$backup/result.env"
+fi
+if [ "$dashboard2_retirement" -eq 1 ]; then
+    printf 'DASHBOARD2_RETIREMENT=GO\nREMOVED_MODULES=baseer_dashboard2\n' | tee -a "$backup/result.env"
 fi
 printf 'QA_DEPLOY=GO\nRELEASE=%s\nBACKUP=%s\n' "$release" "$backup"

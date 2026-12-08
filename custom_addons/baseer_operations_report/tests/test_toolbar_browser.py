@@ -40,17 +40,19 @@ class TestReportToolbarBrowser(HttpCase):
                 'حركة حساب', 'Account Activity', 'الربح والخسارة', 'Profit and Loss',
                 'ملخص المبيعات والمدفوعات', 'Sales and Payments Summary',
                 'دفتر الأستاذ العام', 'General Ledger',
-                'أعمار الذمم المدينة', 'Aged Receivables',
             ]);
             const switcher = () => [...document.querySelectorAll('.o_baseer_reports_hub_body .o_baseer_report_switcher')]
                 .find(el => visible(el) && !el.disabled);
             (await waitFor(switcher, 'report selector')).click();
             const menu = await waitFor(() => {
                 // Desktop navbar entries also use dropdown-item; count report choices only.
-                const items = [...document.querySelectorAll('.dropdown-item')]
-                    .filter(el => visible(el) && reportTitles.has(el.textContent.trim()));
-                return items.length === 7 && items;
-            }, 'all seven authorized reports');
+                const choices = [...document.querySelectorAll('.dropdown-item')].filter(visible);
+                if (choices.some(el => ['أعمار الذمم المدينة', 'Aged Receivables'].includes(el.textContent.trim()))) {
+                    throw new Error('The retired receivables widget is still selectable');
+                }
+                const items = choices.filter(el => reportTitles.has(el.textContent.trim()));
+                return items.length === 6 && items;
+            }, 'the six remaining hub reports');
             const titles = menu.map(el => el.textContent.trim());
             for (let index = 0; index < titles.length; index++) {
                 if (index) { switcher().click(); }
@@ -102,7 +104,7 @@ class TestReportToolbarBrowser(HttpCase):
                     throw new Error(titles[index] + ': incorrect reading direction');
                 }
             }
-            console.log('BASEER_SEVEN_TOOLBARS_PASS __LANG__ ' + innerWidth);
+            console.log('BASEER_REPORT_TOOLBARS_PASS __LANG__ ' + innerWidth);
             console.log('test successful');
         })().catch(error => { console.error(error); throw error; });
         """.replace('__DIRECTION__', 'rtl' if lang.startswith('ar') else 'ltr').replace('__LANG__', lang)

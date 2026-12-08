@@ -1,7 +1,7 @@
 {
     'name': 'Baseer Report Engine',
     'summary': 'Declarative financial reports on journal items',
-    'version': '19.0.1.3.8',
+    'version': '19.0.1.3.9',
     'author': 'Baseer',
     'license': 'LGPL-3',
     'category': 'Accounting/Reporting',

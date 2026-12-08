@@ -5,6 +5,7 @@ from unittest.mock import patch
 from odoo import Command
 from odoo.exceptions import AccessError, ValidationError
 from odoo.tests import tagged
+from odoo.tools.safe_eval import safe_eval
 
 from .common import EngineCase
 
@@ -19,6 +20,23 @@ class TestAged(EngineCase):
         self.payable = self._account(self.company, 'AP001', 'liability_payable')
         self.other = self._account(self.company, 'OT001', 'asset_current')
         self.journal = self._journal(self.company, 'AGE')
+
+    def test_legacy_receivable_action_uses_the_canonical_report_without_a_second_menu(self):
+        action = self.env.ref('baseer_report_engine.action_legacy_aged_receivable')
+        canonical = self.env.ref('baseer_report_engine.action_aged_receivable')
+        self.assertEqual(action.tag, canonical.tag)
+        self.assertNotIn('baseer_legacy_receivable', safe_eval(canonical.context))
+        self.assertEqual(safe_eval(action.context), {
+            'report_code': 'aged_receivable',
+            'baseer_legacy_receivable': True,
+            'baseer_options': {
+                'account_types': ['receivable', 'non_trade_receivable'],
+                'posted_only': True, 'aging_basis': 'due_date',
+            },
+        })
+        self.assertFalse(self.env['ir.ui.menu'].with_context(active_test=False).search_count([
+            ('action', '=', f'ir.actions.client,{action.id}'),
+        ]))
 
     def test_employee_advances_are_excluded_only_in_the_configuring_company(self):
         other_company = self._company('Other aging company')

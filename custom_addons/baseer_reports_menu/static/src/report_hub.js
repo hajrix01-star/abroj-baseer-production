@@ -1,6 +1,6 @@
 /** @odoo-module **/
 
-import { Component, onWillStart, useState } from "@odoo/owl";
+import { Component, onMounted, onWillStart, useState } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { user, userBus } from "@web/core/user";
 import { useBus, useService } from "@web/core/utils/hooks";
@@ -25,10 +25,24 @@ const copy = {
 };
 
 const accountingMenus = {
-    aged_receivable: "baseer_report_engine.menu_aged_receivable",
     general_ledger: "baseer_report_engine.menu_general_ledger",
     vat: "baseer_report_engine_vat.menu_vat",
 };
+
+const LEGACY_RECEIVABLE = "aged_receivable";
+const RECEIVABLE_MENU = "baseer_report_engine.menu_aged_receivable";
+
+export function legacyReceivableActionOptions(menus, context = {}) {
+    if (!menus.some((menu) => menu.xmlid === RECEIVABLE_MENU && menu.actionID)) {
+        return null;
+    }
+    const cutoff = context?.baseer_options?.cutoff_date || context?.cutoff_date;
+    const options = { stackPosition: "replaceCurrentAction" };
+    if (typeof cutoff === "string" && /^\d{4}-\d{2}-\d{2}$/.test(cutoff)) {
+        options.additionalContext = { baseer_legacy_receivable_cutoff: cutoff };
+    }
+    return options;
+}
 
 export async function allowedReports(definitions, hasGroup) {
     const allowed = await Promise.all(definitions.map(async (definition) => {
@@ -54,6 +68,7 @@ export function reportsWithoutAccountingDuplicates(reports, menus, activeCompany
     const visibleActions = new Set(menus.filter((menu) => menu.actionID && menu.xmlid).map((menu) => menu.xmlid));
     return reports
         .filter((report) => {
+            if (report.key === LEGACY_RECEIVABLE) { return false; }
             // The accounting VAT report requires one active company.
             if (report.key === "vat" && activeCompanyCount !== 1) { return true; }
             return !visibleActions.has(accountingMenus[report.key]);
@@ -78,6 +93,9 @@ export class BaseerReportsHub extends Component {
         this.lang = user.lang?.startsWith("ar") ? "ar" : "en";
         this.requestedReportKey = this.props.action?.context?.baseer_report_key;
         this.menu = useService("menu");
+        this.action = useService("action");
+        const restoreKey = this.props.state?.baseerReportsHubKey;
+        const forwardReceivables = (this.requestedReportKey || restoreKey) === LEGACY_RECEIVABLE;
         this.permittedReports = [];
         this.state = useState({ ready: false, options: [], selectedKey: "", error: "" });
         useSetupAction({ getLocalState: () => ({ baseerReportsHubKey: this.state.selectedKey }) });
@@ -88,7 +106,23 @@ export class BaseerReportsHub extends Component {
         };
         useBus(this.env.bus, "MENUS:APP-CHANGED", refreshOptions);
         useBus(userBus, "ACTIVE_COMPANIES_CHANGED", refreshOptions);
+        onMounted(async () => {
+            if (!forwardReceivables) { return; }
+            try {
+                const options = legacyReceivableActionOptions(this.menu.getAll(), this.props.action?.context);
+                if (!options) {
+                    this.state.error = this.labels.error;
+                    this.state.ready = true;
+                    return;
+                }
+                await this.action.doAction("baseer_report_engine.action_legacy_aged_receivable", options);
+            } catch {
+                this.state.error = this.labels.error;
+                this.state.ready = true;
+            }
+        });
         onWillStart(async () => {
+            if (forwardReceivables) { return; }
             try {
                 const reports = registry.category("baseer_reports");
                 const definitions = this.requestedReportKey

@@ -8,6 +8,8 @@ from odoo import Command
 from odoo.exceptions import AccessError, ValidationError
 from odoo.tests.common import TransactionCase, tagged
 
+from odoo.addons.baseer_reports_menu.report_document import render_xlsx
+
 
 @tagged('post_install', '-at_install', 'reports_unified_export')
 class TestAgedReceivableUnifiedExport(TransactionCase):
@@ -62,12 +64,15 @@ class TestAgedReceivableUnifiedExport(TransactionCase):
             allowed_company_ids=self.company.ids,
         )._get_export_document(filters)['rows'][0]['cells']['open'], Decimal('100.00'))
         for lang, suffix in (('en_US', 'en'), ('ar_001', 'ar')):
-            for file_format, magic in (('xlsx', b'PK'), ('pdf', b'%PDF-')):
-                payload, _mimetype, _name = self.env['baseer.report.export'].with_context(
-                    lang=lang,
-                )._export('aged_receivable', filters, file_format)
-                self.assertTrue(payload.startswith(magic))
-                self._evidence(f'aged_receivable-export-{suffix}.{file_format}', payload)
+            localized_document = self.report.with_context(lang=lang)._get_export_document(filters)
+            xlsx = render_xlsx(localized_document)
+            pdf = self.env['baseer.report.export'].with_context(lang=lang)._render_pdf_documents(
+                [localized_document], landscape=True,
+            )
+            self.assertTrue(xlsx.startswith(b'PK'))
+            self.assertTrue(pdf.startswith(b'%PDF-'))
+            self._evidence(f'aged_receivable-export-{suffix}.xlsx', xlsx)
+            self._evidence(f'aged_receivable-export-{suffix}.pdf', pdf)
 
     def test_full_historical_pdf_projection_keeps_decimal_and_rejects_foreign_company(self):
         report = self.env['baseer.aged.receivable.report']

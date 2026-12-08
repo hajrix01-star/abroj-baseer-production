@@ -127,7 +127,7 @@ jobs:
             --test-enable --stop-after-init --max-cron-threads=0 --workers=0 --log-level=test \
             2>&1 | tee "$RUNNER_TEMP/baseer-operations-browser.log"
           grep -Fq '0 failed, 0 error(s) of 8 tests' "$RUNNER_TEMP/baseer-operations-browser.log"
-          test "$(grep -Ec 'browser: BASEER_SEVEN_TOOLBARS_PASS (ar_001|en_US) (1280|375)' "$RUNNER_TEMP/baseer-operations-browser.log")" -eq 4
+          test "$(grep -Ec 'browser: BASEER_REPORT_TOOLBARS_PASS (ar_001|en_US) (1280|375)' "$RUNNER_TEMP/baseer-operations-browser.log")" -eq 4
           test "$(grep -Fc 'BASEER_UNIFIED_DRILL_METRICS' "$RUNNER_TEMP/baseer-operations-browser.log")" -ge 2
           grep -Fq 'TestOperationsBrowser.test_preview_filters_detail_and_scroll.browser: test successful' "$RUNNER_TEMP/baseer-operations-browser.log"
           grep -Fq 'TestOperationsBrowserMobile.test_preview_filters_detail_and_scroll.browser: test successful' "$RUNNER_TEMP/baseer-operations-browser.log"

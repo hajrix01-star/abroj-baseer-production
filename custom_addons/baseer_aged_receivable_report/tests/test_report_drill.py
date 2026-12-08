@@ -45,7 +45,7 @@ class TestAgedReceivableDrill(TransactionCase):
             self.report._get_drilldown({**self.filters, 'company_id': self.env.company.id + 999999},
                                        {'kind': 'summary', 'metric': 'net'}, 1)
 
-    def test_central_dispatch_rebuilds_actual_cutoff_and_rechecks_source_membership(self):
+    def test_collector_rebuilds_actual_cutoff_and_rechecks_source_membership(self):
         Account = self.env['account.account'].with_company(self.env.company)
         receivable = Account.create({'code': '968801', 'name': 'AR drill', 'account_type': 'asset_receivable',
                                      'reconcile': True, 'company_ids': [Command.set(self.env.company.ids)]})
@@ -72,16 +72,16 @@ class TestAgedReceivableDrill(TransactionCase):
         payment_line = payment.line_ids.filtered(lambda line: line.account_id == receivable)
         (receivable_line + payment_line).reconcile()
         filters = {'company_id': self.env.company.id, 'cutoff_date': '2026-10-23'}
-        result = self.env['baseer.report.drill'].get_drilldown('aged_receivable', filters, {'kind': 'summary', 'metric': 'receivables'}, 1)
+        result = self.report._get_drilldown(filters, {'kind': 'summary', 'metric': 'receivables'}, 1)
         self.assertEqual(result['value'], '15.00')
-        earlier = self.env['baseer.report.drill'].get_drilldown('aged_receivable', {**filters, 'cutoff_date': '2026-10-15'}, {'kind': 'summary', 'metric': 'receivables'}, 1)
-        bucket = self.env['baseer.report.drill'].get_drilldown('aged_receivable', filters, {'kind': 'bucket', 'side': 'receivable', 'bucket': 'd1_30'}, 1)
-        partner_detail = self.env['baseer.report.drill'].get_drilldown('aged_receivable', filters, {'kind': 'partner', 'partner_id': partner.id, 'metric': 'receivables'}, 1)
+        earlier = self.report._get_drilldown({**filters, 'cutoff_date': '2026-10-15'}, {'kind': 'summary', 'metric': 'receivables'}, 1)
+        bucket = self.report._get_drilldown(filters, {'kind': 'bucket', 'side': 'receivable', 'bucket': 'd1_30'}, 1)
+        partner_detail = self.report._get_drilldown(filters, {'kind': 'partner', 'partner_id': partner.id, 'metric': 'receivables'}, 1)
         self.assertEqual(earlier['value'], '25.00')
         self.assertEqual(bucket['value'], partner_detail['value'])
-        action = self.env['baseer.report.drill'].open_source('aged_receivable', filters, result['rows'][0]['source'])
+        action = self.report._open_drill_source(filters, result['rows'][0]['source'])
         self.assertEqual(action['res_model'], 'account.move.line')
         self.assertEqual(action['views'], [[False, 'list'], [False, 'form']])
         income_line = move.line_ids.filtered(lambda line: line.account_id == income)
         with self.assertRaises(AccessError):
-            self.env['baseer.report.drill'].open_source('aged_receivable', filters, {**result['rows'][0]['source'], 'line_id': income_line.id})
+            self.report._open_drill_source(filters, {**result['rows'][0]['source'], 'line_id': income_line.id})

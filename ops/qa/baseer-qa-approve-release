@@ -53,6 +53,7 @@ parse_policy() {
     local seen_bwork_retirement=0 bwork_retirement=0
     local seen_spreadsheet_plus_retirement=0 spreadsheet_plus_retirement=0
     local seen_legacy_reports_retirement=0 legacy_reports_retirement=0
+    local seen_aged_receivable_retirement=0 aged_receivable_retirement=0
     addon_retirement=''
     while IFS='=' read -r key value || [ -n "$key" ]; do
         case "$key" in
@@ -65,6 +66,7 @@ parse_policy() {
             BWORK_RETIREMENT) [ "$seen_bwork_retirement" -eq 0 ] || die 'duplicate BWork retirement policy'; bwork_retirement=$value; seen_bwork_retirement=1 ;;
             SPREADSHEET_PLUS_RETIREMENT) [ "$seen_spreadsheet_plus_retirement" -eq 0 ] || die 'duplicate Spreadsheet Plus retirement policy'; spreadsheet_plus_retirement=$value; seen_spreadsheet_plus_retirement=1 ;;
             LEGACY_REPORTS_RETIREMENT) [ "$seen_legacy_reports_retirement" -eq 0 ] || die 'duplicate legacy report retirement policy'; legacy_reports_retirement=$value; seen_legacy_reports_retirement=1 ;;
+            AGED_RECEIVABLE_RETIREMENT) [ "$seen_aged_receivable_retirement" -eq 0 ] || die 'duplicate aged receivable retirement policy'; aged_receivable_retirement=$value; seen_aged_receivable_retirement=1 ;;
             ''|'#'*) ;;
             *) die "unknown policy key: $key" ;;
         esac
@@ -121,6 +123,15 @@ parse_policy() {
             && [ "$seen_spreadsheet_plus_retirement" -eq 0 ] \
             || die 'invalid legacy report retirement policy'
         addon_retirement=legacy_reports
+    fi
+    if [ "$release_id" = baseer-aged-receivable-retirement-qa ] || [ "$seen_aged_receivable_retirement" -eq 1 ]; then
+        [ "$release_id" = baseer-aged-receivable-retirement-qa ] && [ "$aged_receivable_retirement" = 1 ] \
+            && [ "$policy_modules" = baseer_report_engine,baseer_reports_menu ] \
+            && [ "$seen_third_party" -eq 0 ] && [ "$seen_heritage_retirement" -eq 0 ] \
+            && [ "$seen_dashboard2_retirement" -eq 0 ] && [ "$seen_bwork_retirement" -eq 0 ] \
+            && [ "$seen_spreadsheet_plus_retirement" -eq 0 ] && [ "$seen_legacy_reports_retirement" -eq 0 ] \
+            || die 'invalid aged receivable retirement policy'
+        addon_retirement=aged_receivable
     fi
 }
 

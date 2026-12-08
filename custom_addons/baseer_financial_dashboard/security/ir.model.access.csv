@@ -1,0 +1,3 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_delivery_mapping_read,financial delivery mapping read,model_baseer_financial_delivery_mapping,account.group_account_readonly,1,0,0,0
+access_delivery_mapping_manager,financial delivery mapping manager,model_baseer_financial_delivery_mapping,account.group_account_manager,1,1,1,1

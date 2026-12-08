@@ -1,4 +1,9 @@
 id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+pos_order_account_read,pos order account read,point_of_sale.model_pos_order,account.group_account_readonly,1,0,0,0
+pos_payment_account_read,pos payment account read,point_of_sale.model_pos_payment,account.group_account_readonly,1,0,0,0
+pos_method_account_read,pos method account read,point_of_sale.model_pos_payment_method,account.group_account_readonly,1,0,0,0
+pos_session_account_read,pos session account read,point_of_sale.model_pos_session,account.group_account_readonly,1,0,0,0
+pos_config_account_read,pos config account read,point_of_sale.model_pos_config,account.group_account_readonly,1,0,0,0
 access_day_archive_user,Daily sales archive reader,model_baseer_pos_day_archive,point_of_sale.group_pos_user,1,0,0,0
 access_summary_user,Sales summary user,model_baseer_pos_summary,point_of_sale.group_pos_user,1,1,1,1
 access_allocation_user,Sales allocation user,model_baseer_pos_summary_allocation,point_of_sale.group_pos_user,1,1,1,1

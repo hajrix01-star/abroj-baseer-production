@@ -56,6 +56,7 @@ class TestProfitAndLoss(EngineCase):
         menu = self.env.ref('baseer_report_engine.menu_profit_and_loss')
         self.assertEqual(menu.parent_id, self.env.ref('account.menu_finance_reports'))
         self.assertEqual(menu.sequence, 20)
+        self.assertEqual(self.engine.get_bootstrap('profit_and_loss')['defaults']['preset'], 'this_month')
         for code, english, arabic in [
             ('profit_and_loss', 'Profit and Loss', 'الربح والخسارة'),
             ('aged_receivable', 'Aged Receivable', 'المتأخر المدين'),

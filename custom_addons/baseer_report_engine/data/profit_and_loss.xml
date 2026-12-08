@@ -4,6 +4,7 @@
         <field name="name">Profit and Loss</field>
         <field name="code">profit_and_loss</field>
         <field name="date_mode">range</field>
+        <field name="default_preset">this_month</field>
     </record>
     <record id="line_pl_rev" model="baseer.report.line">
         <field name="report_id" ref="report_profit_and_loss"/>

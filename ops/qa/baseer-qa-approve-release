@@ -50,6 +50,8 @@ parse_policy() {
     local seen_heritage_retirement=0 seen_dashboard2_retirement=0
     heritage_retirement=0
     dashboard2_retirement=0
+    local seen_bwork_retirement=0 bwork_retirement=0
+    addon_retirement=''
     while IFS='=' read -r key value || [ -n "$key" ]; do
         case "$key" in
             RELEASE_ID) [ "$seen_release" -eq 0 ] || die 'duplicate RELEASE_ID'; policy_release_id=$value; seen_release=1 ;;
@@ -58,6 +60,7 @@ parse_policy() {
             THIRD_PARTY_MODULES) [ "$seen_third_party" -eq 0 ] || die 'duplicate THIRD_PARTY_MODULES'; policy_third_party_modules=$value; seen_third_party=1 ;;
             HERITAGE_RETIREMENT) [ "$seen_heritage_retirement" -eq 0 ] || die 'duplicate Heritage retirement policy'; heritage_retirement=$value; seen_heritage_retirement=1 ;;
             DASHBOARD2_RETIREMENT) [ "$seen_dashboard2_retirement" -eq 0 ] || die 'duplicate Dashboard 2 retirement policy'; dashboard2_retirement=$value; seen_dashboard2_retirement=1 ;;
+            BWORK_RETIREMENT) [ "$seen_bwork_retirement" -eq 0 ] || die 'duplicate BWork retirement policy'; bwork_retirement=$value; seen_bwork_retirement=1 ;;
             ''|'#'*) ;;
             *) die "unknown policy key: $key" ;;
         esac
@@ -89,12 +92,20 @@ parse_policy() {
             && [ "$policy_modules" = baseer_financial_dashboard,baseer_pos_summary ] \
             && [ "$seen_third_party" -eq 0 ] && [ "$seen_heritage_retirement" -eq 0 ] \
             || die 'invalid Dashboard 2 retirement policy'
+        addon_retirement=dashboard2
+    fi
+    if [ "$release_id" = baseer-bwork-retirement-qa ] || [ "$seen_bwork_retirement" -eq 1 ]; then
+        [ "$release_id" = baseer-bwork-retirement-qa ] && [ "$bwork_retirement" = 1 ] \
+            && [ "$policy_modules" = baseer_procurement_requests,baseer_access_roles ] \
+            && [ "$seen_third_party" -eq 0 ] && [ "$seen_heritage_retirement" -eq 0 ] \
+            && [ "$seen_dashboard2_retirement" -eq 0 ] || die 'invalid BWork retirement policy'
+        addon_retirement=bwork
     fi
 }
 
-require_dashboard2_retirement_helper() {
-    [ "$(git -C "$1" ls-tree "$2" -- ops/shared/dashboard2-retirement.py | awk '{print $1}')" = 100644 ] \
-        || die 'Dashboard 2 retirement helper is missing or unsafe'
+require_addon_retirement_helper() {
+    [ "$(git -C "$1" ls-tree "$2" -- "ops/shared/$addon_retirement-retirement.py" | awk '{print $1}')" = 100644 ] \
+        || die 'addon retirement helper is missing or unsafe'
 }
 
 third_party_module_path() {
@@ -135,8 +146,8 @@ if [ "$heritage_retirement" -eq 1 ]; then
     [ "$(git -C "$fetch_repo" ls-tree "$commit" -- ops/shared/heritage-retirement.py | awk '{print $1}')" = 100644 ] \
         || die 'Heritage retirement helper is missing or unsafe'
 fi
-if [ "$dashboard2_retirement" -eq 1 ]; then
-    require_dashboard2_retirement_helper "$fetch_repo" "$commit"
+if [ -n "$addon_retirement" ]; then
+    require_addon_retirement_helper "$fetch_repo" "$commit"
 fi
 for module in "${modules[@]}"; do
     git -C "$fetch_repo" cat-file -e "$commit:custom_addons/$module/__manifest__.py" || die "module absent from candidate: $module"
@@ -149,7 +160,7 @@ fi
     printf 'RELEASE_ID=%s\nCOMMIT=%s\nMODULES=%s\n' "$release_id" "$commit" "$policy_modules"
     [ -z "${policy_third_party_modules:-}" ] || printf 'THIRD_PARTY_MODULES=%s\n' "$policy_third_party_modules"
     [ "${heritage_retirement:-0}" != 1 ] || printf 'HERITAGE_RETIREMENT=1\n'
-    [ "${dashboard2_retirement:-0}" != 1 ] || printf 'DASHBOARD2_RETIREMENT=1\n'
+    [ -z "$addon_retirement" ] || printf '%s_RETIREMENT=1\n' "${addon_retirement^^}"
     printf 'POLICY_REVISION=%s\nAPPROVED_RUN_ID=%s\n' "$policy_revision" "$run_id"
 } > "$candidate.canonical"
 mv "$candidate.canonical" "$candidate"

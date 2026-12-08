@@ -100,9 +100,6 @@ test("a legacy receivables link preserves a cutoff through the native report and
     });
     expect(legacyReceivableActionOptions([menu], { cutoff_date: "2026-11-30" })).toEqual({
         stackPosition: "replaceCurrentAction",
-        additionalContext: { baseer_options: {
-            preset: "custom", as_of: "2026-11-30", posted_only: true, aging_basis: "due_date",
-            account_types: ["receivable", "non_trade_receivable"],
-        } },
+        additionalContext: { baseer_legacy_receivable_cutoff: "2026-11-30" },
     });
 });

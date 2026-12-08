@@ -36,15 +36,10 @@ export function legacyReceivableActionOptions(menus, context = {}) {
     if (!menus.some((menu) => menu.xmlid === RECEIVABLE_MENU && menu.actionID)) {
         return null;
     }
-    const cutoff = context.baseer_options?.cutoff_date || context.cutoff_date;
+    const cutoff = context?.baseer_options?.cutoff_date || context?.cutoff_date;
     const options = { stackPosition: "replaceCurrentAction" };
     if (typeof cutoff === "string" && /^\d{4}-\d{2}-\d{2}$/.test(cutoff)) {
-        options.additionalContext = {
-            baseer_options: {
-                preset: "custom", as_of: cutoff, posted_only: true, aging_basis: "due_date",
-                account_types: ["receivable", "non_trade_receivable"],
-            },
-        };
+        options.additionalContext = { baseer_legacy_receivable_cutoff: cutoff };
     }
     return options;
 }

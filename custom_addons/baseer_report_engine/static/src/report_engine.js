@@ -192,7 +192,12 @@ export class BaseerReportEngine extends Component {
             this.state.analyticEnabled = bootstrap.analytic_enabled;
             this.state.reportName = bootstrap.report.name;
             this.state.dateMode = bootstrap.report.date_mode;
-            this.state.options = this.restoredState?.options || { ...bootstrap.defaults, ...(this.props.action?.context?.baseer_options || {}) };
+            const context = this.props.action?.context;
+            const cutoff = this.legacyReceivable && context?.baseer_legacy_receivable_cutoff;
+            this.state.options = this.restoredState?.options || {
+                ...bootstrap.defaults, ...context?.baseer_options,
+                ...(cutoff ? { preset: "custom", as_of: cutoff } : {}),
+            };
             this.state.search = this.restoredState?.search || "";
             this.state.agedSort = this.restoredState?.agedSort || null;
             await this.loadReport();

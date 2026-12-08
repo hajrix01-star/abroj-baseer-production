@@ -207,6 +207,7 @@ load_policy() {
     dashboard2_retirement=0
     local seen_bwork_retirement=0 bwork_retirement=0
     local seen_spreadsheet_plus_retirement=0 spreadsheet_plus_retirement=0
+    local seen_legacy_reports_retirement=0 legacy_reports_retirement=0
     addon_retirement=''
     while IFS='=' read -r key value || [ -n "$key" ]; do
         case "$key" in
@@ -218,6 +219,7 @@ load_policy() {
             DASHBOARD2_RETIREMENT) [ "$seen_dashboard2_retirement" -eq 0 ] || die 'duplicate Dashboard 2 retirement policy'; dashboard2_retirement=$value; seen_dashboard2_retirement=1 ;;
             BWORK_RETIREMENT) [ "$seen_bwork_retirement" -eq 0 ] || die 'duplicate BWork retirement policy'; bwork_retirement=$value; seen_bwork_retirement=1 ;;
             SPREADSHEET_PLUS_RETIREMENT) [ "$seen_spreadsheet_plus_retirement" -eq 0 ] || die 'duplicate Spreadsheet Plus retirement policy'; spreadsheet_plus_retirement=$value; seen_spreadsheet_plus_retirement=1 ;;
+            LEGACY_REPORTS_RETIREMENT) [ "$seen_legacy_reports_retirement" -eq 0 ] || die 'duplicate legacy report retirement policy'; legacy_reports_retirement=$value; seen_legacy_reports_retirement=1 ;;
             POLICY_REVISION) [ "$seen_revision" -eq 0 ] || die 'duplicate POLICY_REVISION'; policy_revision=$value; seen_revision=1 ;;
             APPROVED_RUN_ID) [ "$seen_run" -eq 0 ] || die 'duplicate APPROVED_RUN_ID'; approved_run_id=$value; seen_run=1 ;;
             ''|'#'*) ;;
@@ -270,6 +272,15 @@ load_policy() {
             && [ "$seen_dashboard2_retirement" -eq 0 ] && [ "$seen_bwork_retirement" -eq 0 ] \
             || die 'invalid Spreadsheet Plus retirement policy'
         addon_retirement=spreadsheet_plus
+    fi
+    if [ "$release_id" = baseer-legacy-reports-retirement-qa ] || [ "$seen_legacy_reports_retirement" -eq 1 ]; then
+        [ "$release_id" = baseer-legacy-reports-retirement-qa ] && [ "$legacy_reports_retirement" = 1 ] \
+            && [ "$policy_modules" = baseer_report_engine ] \
+            && [ "$seen_third_party" -eq 0 ] && [ "$seen_heritage_retirement" -eq 0 ] \
+            && [ "$seen_dashboard2_retirement" -eq 0 ] && [ "$seen_bwork_retirement" -eq 0 ] \
+            && [ "$seen_spreadsheet_plus_retirement" -eq 0 ] \
+            || die 'invalid legacy report retirement policy'
+        addon_retirement=legacy_reports
     fi
 }
 
@@ -779,6 +790,12 @@ if [ -f "$old_release/SPREADSHEET_PLUS_RETIRED" ]; then
         *,baseer_spreadsheet_dashboards_plus,*) die 'Spreadsheet Plus is retired from this environment' ;;
     esac
 fi
+if [ -f "$old_release/LEGACY_REPORTS_RETIRED" ]; then
+    case ",$policy_modules," in
+        *,baseer_trial_balance_report,*|*,baseer_balance_sheet_report,*|*,baseer_aged_payable_report,*)
+            die 'Retired legacy report addons cannot be deployed to this environment' ;;
+    esac
+fi
 if [ -f "$old_release/BWORK_RETIRED" ]; then
     [ -z "$bwork_requested" ] || die 'BWork is retired from this environment'
 fi
@@ -896,6 +913,8 @@ elif [ -n "$addon_retirement" ]; then
         install -d -o root -g root -m 0700 "$backup/retired-addons"
         mv -- "$retired_path" "$backup/retired-addons/"
         printf '%s\n' "$commit" > "$release/SPREADSHEET_PLUS_RETIRED"
+    elif [ "$addon_retirement" = legacy_reports ]; then
+        printf '%s\n' "$commit" > "$release/LEGACY_REPORTS_RETIRED"
     fi
 else
     compose_cmd run --rm --no-deps --entrypoint sh "$ODOO_SERVICE" -lc "$odoo_command" > "$backup/module-upgrade.log" 2>&1

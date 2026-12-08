@@ -203,24 +203,19 @@ class TestBalanceSheet(EngineCase):
         self.assertEqual(self._value(payload, 'LE'), '8.00')
 
     def test_menu_translations_and_exports(self):
-        menu = self.env.ref('baseer_report_engine.menu_new_version')
         child = self.env.ref('baseer_report_engine.menu_balance_sheet')
         action = self.env.ref('baseer_report_engine.action_balance_sheet')
-        self.assertEqual(menu.parent_id, self.env.ref('account.menu_finance_reports'))
-        self.assertEqual(menu.sequence, 100)
-        self.assertEqual(menu.name, 'New Version')
-        self.assertEqual(child.parent_id, menu)
-        self.assertEqual(child.name, 'Balance Sheet (New)')
+        self.assertEqual(child.parent_id, self.env.ref('account.menu_finance_reports'))
+        self.assertEqual(child.name, 'Balance Sheet')
         self.assertEqual(action.tag, 'baseer_report_engine')
         self.assertIn('balance_sheet', action.context)
-        self.assertIn(self.env.ref('account.group_account_readonly'), menu.group_ids)
+        self.assertIn(self.env.ref('account.group_account_readonly'), child.group_ids)
         self.assertEqual(self.env.ref('baseer_report_engine.line_bs_assets').name, 'Assets')
         self.env['res.lang']._activate_lang('ar_001')
         self.env['ir.module.module']._load_module_terms(
             ['baseer_report_engine'], ['ar_001'], overwrite=True,
         )
-        self.assertEqual(menu.with_context(lang='ar_001').name, 'النسخة الجديدة')
-        self.assertEqual(child.with_context(lang='ar_001').name, 'الميزانية العمومية (جديد)')
+        self.assertEqual(child.with_context(lang='ar_001').name, 'الميزانية العمومية')
         self.assertEqual(
             self.env.ref('baseer_report_engine.line_bs_assets').with_context(lang='ar_001').name,
             'الأصول',

@@ -296,8 +296,8 @@ msgstr "فواتير المورّدين المتأخرة"
 #: code:addons/baseer_report_engine_dashboard/static/src/dashboard.xml:0
 #: model:ir.actions.client,name:baseer_report_engine_dashboard.action_dashboard
 #: model:ir.ui.menu,name:baseer_report_engine_dashboard.menu_dashboard
-msgid "Accounting Dashboard (New)"
-msgstr "لوحة المحاسبة (جديد)"
+msgid "Accounting Dashboard"
+msgstr "لوحة المحاسبة"
 
 #. module: baseer_report_engine_dashboard
 #. odoo-python

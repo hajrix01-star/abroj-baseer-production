@@ -50,7 +50,7 @@ class TestTrialBalance(EngineCase):
             self.assertIn(b'Initial Balance', archive.read('xl/sharedStrings.xml'))
         self.env['res.lang']._activate_lang('ar_001')
         self.env['ir.module.module']._load_module_terms(['baseer_report_engine'], ['ar_001'], overwrite=True)
-        self.assertEqual(self.env.ref('baseer_report_engine.menu_trial_balance').with_context(lang='ar_001').name, 'ميزان المراجعة (جديد)')
+        self.assertEqual(self.env.ref('baseer_report_engine.menu_trial_balance').with_context(lang='ar_001').name, 'ميزان المراجعة')
         for lang, name in [('en_US', 'Trial Balance'), ('ar_001', 'ميزان المراجعة')]:
             html, _ = self.env['ir.actions.report'].with_company(company).with_context(lang=lang, allowed_company_ids=[company.id])._render_qweb_html('baseer_report_engine.report_pdf', docids=self.env.ref('baseer_report_engine.report_trial_balance').ids, data={'report_code': 'trial_balance', 'options': options})
             self.assertIn(name.encode(), html)

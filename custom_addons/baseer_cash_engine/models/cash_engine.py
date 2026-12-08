@@ -54,7 +54,8 @@ class BaseerCashMovementEngine(models.AbstractModel):
     REPORT_CODE = 'baseer_cash_categories'
     REPORT_NAME = 'Cash movement by category'
     _BASEER_LIMIT = 10000
-    _BASEER_AGGREGATE_LIMIT = 30000
+    _BASEER_TRACE_LIMIT = 20000
+    _BASEER_AGGREGATE_LIMIT = 40000
     _BASEER_ROW_LIMIT = 1000
 
     def _extract_date(self, options, key):
@@ -115,7 +116,11 @@ class BaseerCashMovementEngine(models.AbstractModel):
         if budget is not None:
             budget['used'] += count
             if budget['used'] > self._BASEER_AGGREGATE_LIMIT:
-                raise UserError(_('The monthly preview limit is 30,000 read and trace records. Select fewer months.'))
+                raise UserError(_(
+                    'The cash report exceeded the limit of %(limit)s read and trace records. '
+                    'Select fewer months, or ask your administrator to review the report.',
+                    limit=f'{self._BASEER_AGGREGATE_LIMIT:,}',
+                ))
 
     def _bounded(self, model, domain, order='id', budget=None):
         records = self.env[model].search(domain, order=order, limit=self._BASEER_LIMIT + 1)
@@ -188,8 +193,12 @@ class BaseerCashMovementEngine(models.AbstractModel):
         previous = state.get('budget_visits', 0)
         self._consume_budget(state.get('budget'), state['visits'] - previous)
         state['budget_visits'] = state['visits']
-        if state['visits'] > self._BASEER_LIMIT:
-            raise UserError(_('The reconciliation preview limit is 10,000 visited lines. Use a smaller date range.'))
+        if state['visits'] > self._BASEER_TRACE_LIMIT:
+            raise UserError(_(
+                'Cash reconciliation exceeded the %(limit)s-visit limit in one month. '
+                'Ask your administrator to review the cash movements for that month.',
+                limit=f'{self._BASEER_TRACE_LIMIT:,}',
+            ))
 
     def _baseer_cash_source_kind(self, move):
         """Optional source links are evidence, never a dependency or an ACL grant."""

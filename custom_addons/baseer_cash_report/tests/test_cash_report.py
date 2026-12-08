@@ -76,6 +76,17 @@ class TestCashReportViewer(TransactionCase):
         self.assertEqual(action['context']['allowed_company_ids'], self.company_b.ids)
         self.assertEqual(self.viewer.env.company, self.company_a)
 
+    def test_cash_movement_menu_is_visible_only_to_report_readers(self):
+        menu = self.env.ref('baseer_cash_report.menu_cash_movement')
+        self.assertEqual(menu.parent_id, self.env.ref('account.menu_finance_reports'))
+        self.assertEqual(menu.action, self.env.ref('baseer_cash_report.action_cash_movement'))
+        self.assertEqual(menu.action.tag, 'baseer_cash_movement')
+        self.assertEqual(menu.group_ids, self.reader_group)
+        accountant = self._make_user('cash_menu_accountant', self.accounting_group.ids)
+        menus = self.env['ir.ui.menu']
+        self.assertIn(menu.id, menus.with_user(self.reader)._visible_menu_ids())
+        self.assertNotIn(menu.id, menus.with_user(accountant)._visible_menu_ids())
+
     def test_permission_and_options_fail_closed(self):
         legacy_ids = self.legacy_group.ids if self.legacy_group else []
         accountant = self._make_user('native_cash_no_permission', self.accounting_group.ids + legacy_ids)

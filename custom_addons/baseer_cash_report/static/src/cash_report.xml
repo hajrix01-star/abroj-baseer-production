@@ -1,12 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates xml:space="preserve">
     <t t-name="baseer_cash_report.CashMovementPreview">
-        <section class="o_cash_report" t-att-dir="lang === 'ar' ? 'rtl' : 'ltr'" t-att-lang="lang" t-att-aria-label="title">
+        <section class="o_cash_report o_action overflow-auto bg-light" tabindex="0"
+            t-att-dir="lang === 'ar' ? 'rtl' : 'ltr'" t-att-lang="lang" t-att-aria-label="title">
             <header class="o_baseer_report_toolbar">
                 <div class="o_baseer_report_toolbar_identity">
-                    <ReportSelector t-if="props.embedded" options="props.reportOptions" selectedKey="props.selectedReportKey"
-                        label="props.reportSelectorLabel || labels.select" lang="lang" onSelect="props.onReportSelect"/>
-                    <h1 t-else="" class="h5 mb-0" t-esc="title"/>
+                    <h1 class="h5 mb-0" t-esc="title"/>
                 </div>
                 <div class="o_baseer_report_exports" role="group" t-att-aria-label="labels.exports">
                     <button type="button" class="btn btn-outline-secondary o_cash_report_xlsx" t-on-click="() => this.exportFile('xlsx')"

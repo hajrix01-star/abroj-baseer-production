@@ -189,7 +189,7 @@ async function fetchPeriodFiltersTemplate() {
     return await response.text();
 }
 
-async function mountReport(calls, overrides = {}) {
+async function mountReport(calls, overrides = {}, props = {}) {
     patchWithCleanup(user, { activeCompany: { id: 1 } });
     const response = await withFetch(globals.fetch, () => fetch("/baseer_profit_loss_report/static/src/profit_loss.xml"));
     expect(response.ok).toBe(true);
@@ -202,10 +202,21 @@ async function mountReport(calls, overrides = {}) {
     mockService("notification", { add() {} });
     const dialogs = [];
     mockService("dialog", { add: (_component, props) => dialogs.push(props) });
-    await mountWithCleanup(BaseerProfitLossReport, { templates, props: {} });
+    await mountWithCleanup(BaseerProfitLossReport, { templates, props });
     await waitUntil(() => document.querySelector(".o_baseer_report_title"));
     return dialogs;
 }
+
+test("the accounting menu shows the VAT-inclusive statement without dashboard cards", async () => {
+    const dialogs = await mountReport([], {}, { embedded: true });
+    expect(document.querySelector("[data-testid='financial-kpis']")).toBe(null);
+    expect(document.querySelector("[data-testid='financial-waterfall']")).toBe(null);
+    expect(document.querySelector("[data-testid='financial-revenue-accounts']")).toBe(null);
+    expect(document.querySelector("[data-testid='tax-inclusive-note']")).not.toBe(null);
+    await click("[data-testid='financial-statement'] .o_baseer_pl_income td .o_baseer_amount_link");
+    expect(dialogs[0].selector).toEqual({ kind: "row", row_key: "income", period_key: "current" });
+    expect(dialogs[0].filters.tax_inclusive).toBe(true);
+});
 
 test("profit and loss summary, account name, nonzero and zero amounts open the same applied-scope details", async () => {
     const calls = [];

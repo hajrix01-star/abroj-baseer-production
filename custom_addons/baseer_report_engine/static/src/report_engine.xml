@@ -9,6 +9,7 @@
                     <Dropdown menuClass="'o_bre_dropdown o_bre_mobile_menu'"><button class="btn btn-secondary o_bre_overflow">⋮</button><t t-set-slot="content"><DropdownItem onSelected="() => this.exportXlsx()"><t t-esc="state.labels.xlsx"/></DropdownItem></t></Dropdown>
                 </div>
                 <h1 t-att-title="state.payload?.notes?.join(' ')" t-esc="state.reportName"/>
+                <t t-slot="toolbarExtra"/>
                 <Dropdown menuClass="'o_bre_dropdown'"><button class="o_bre_gear" t-att-aria-label="state.labels.options"><i class="fa fa-cog"/></button><t t-set-slot="content">
                     <DropdownItem t-if="!isGrid || isLedger" onSelected="() => this.unfoldAll()"><t t-esc="state.labels.unfold_all"/></DropdownItem>
                     <DropdownItem t-if="!isGrid || isLedger" onSelected="() => this.foldAll()"><t t-esc="state.labels.fold_all"/></DropdownItem>

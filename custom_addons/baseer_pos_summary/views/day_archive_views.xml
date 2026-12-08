@@ -62,5 +62,8 @@
         <field name="context">{'search_default_not_archived': 1}</field>
         <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Record your daily sales</p><p>Each day appears once. Open it to view its morning and evening shifts together.</p></field>
     </record>
-    <record id="menu_summary" model="ir.ui.menu"><field name="name">Sales summaries</field></record>
+    <record id="menu_summary" model="ir.ui.menu">
+        <field name="name">Sales summaries</field>
+        <field name="active" eval="False"/>
+    </record>
 </odoo>

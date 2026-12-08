@@ -198,7 +198,6 @@ class BasserWorkspaceCase(TransactionCase):
             self.env.ref('baseer_basser_workspace.workspace_item_branch_manager_point_of_sale').id,
             self.env.ref('baseer_basser_workspace.workspace_item_cashier_new_procurement').id,
             self.env.ref('baseer_basser_workspace.workspace_item_cashier_procurement_requests').id,
-            self.env.ref('baseer_basser_workspace.workspace_item_cashier_sales_summaries').id,
             self.env.ref('baseer_basser_workspace.workspace_item_cashier_advances').id,
             self.env.ref('baseer_basser_workspace.workspace_item_cashier_purchase_batches').id,
             self.env.ref('baseer_basser_workspace.workspace_item_cashier_heat_calendar').id,

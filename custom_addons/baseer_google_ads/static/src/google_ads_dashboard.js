@@ -1,6 +1,6 @@
 /** @odoo-module **/
 
-import { Component, onWillStart, useState } from "@odoo/owl";
+import { Component, onMounted, onWillStart, useState } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { user } from "@web/core/user";
 import { useService } from "@web/core/utils/hooks";
@@ -28,6 +28,7 @@ export class GoogleAdsDashboard extends Component {
             rows: "Records", visibleRows: "Visible", synced: "Last refresh", emptySection: "No stored results match the current filters.", pending: "Pending sync", available: "Available", noDataState: "No data", limited: "Display limited to protect performance", not_supported: "Not supported for this account", queryFailed: "Google could not read this source", performance: "Performance", conversion: "Conversions", value: "Value", status: "Status", accountLevel: "Account-level", insightWatch: "Watch", insightAttention: "Action needed", insightRecommendation: "Google recommendation", keywordSpendWithoutConversion: "Spend without reported conversions", spendWithoutConversion: "Spend in range without reported conversions", adPolicyOrEligibility: "Ad policy or eligibility needs review", googleRecommendation: "Google recommendation", adFilterHint: "Affects the Ads table and policy alerts only",
         };
         onWillStart(() => this.load());
+        onMounted(() => this.refreshDashboard());
     }
     // Report ranges follow the user's local calendar day.  UTC serialization
     // would otherwise turn an early-Riyadh "today" into yesterday.
@@ -67,7 +68,30 @@ export class GoogleAdsDashboard extends Component {
             if (requestId === this.requestSerial) this.state.refreshing = false;
         }
     }
-    selectConnection(event) { this.state.selectedConnectionId = Number(event.target.value) || false; this.state.campaignId = false; return this.load(); }
+    async refreshDashboard() {
+        const data = this.state.data;
+        if (!data?.can_refresh_dashboard) return;
+        const connectionId = data.selected_connection_id;
+        if (this.state.selectedConnectionId !== connectionId) return;
+        const requestId = this.requestSerial;
+        this.state.refreshing = true;
+        try {
+            const status = await this.orm.call("baseer.gads.connection", "action_refresh_stale_dashboard", [[connectionId]]);
+            if (this.state.selectedConnectionId !== connectionId) return;
+            if (status === "refreshed") return await this.load();
+            if (status === "failed") this.state.refreshError = true;
+        } catch {
+            if (requestId === this.requestSerial) this.state.refreshError = true;
+        } finally {
+            if (requestId === this.requestSerial) this.state.refreshing = false;
+        }
+    }
+    async selectConnection(event) {
+        this.state.selectedConnectionId = Number(event.target.value) || false;
+        this.state.campaignId = false;
+        await this.load();
+        await this.refreshDashboard();
+    }
     selectPeriod(event) { this.state.period = event.target.value; return this.load(); }
     selectCampaignStatus(event) { this.state.campaignStatus = event.target.value; this.state.campaignId = false; return this.load(); }
     selectCampaign(event) { this.state.campaignId = event.target.value || false; return this.load(); }

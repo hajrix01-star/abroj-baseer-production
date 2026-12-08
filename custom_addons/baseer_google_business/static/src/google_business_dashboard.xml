@@ -16,7 +16,7 @@
                             <t t-esc="location.name"/> · <t t-esc="location.company_name"/>
                         </option>
                     </select>
-                    <button type="button" class="btn btn-outline-secondary" t-on-click="sync"
+                    <button type="button" class="btn btn-outline-secondary" t-on-click="() => this.sync()"
                             t-att-disabled="!state.selectedLocationId || state.syncing || !state.data.can_sync"
                             t-if="state.data.can_sync">
                         <i class="fa fa-refresh" aria-hidden="true"/> <t t-esc="state.syncing ? labels.syncing : labels.sync"/>

@@ -1,6 +1,6 @@
 /** @odoo-module **/
 
-import { Component, onWillStart, useState } from "@odoo/owl";
+import { Component, onMounted, onWillStart, useState } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { _t } from "@web/core/l10n/translation";
 import { user } from "@web/core/user";
@@ -101,6 +101,7 @@ export class GoogleBusinessDashboard extends Component {
         };
         this.labels = (user.lang || "").toLowerCase().startsWith("ar") ? arabicLabels : englishLabels;
         onWillStart(() => this.load());
+        onMounted(() => this.refreshDashboard());
     }
 
     async load(locationId = this.state.selectedLocationId) {
@@ -138,22 +139,36 @@ export class GoogleBusinessDashboard extends Component {
     async selectLocation(event) {
         const locationId = Number(event.target.value) || false;
         await this.load(locationId);
+        if (this.state.selectedLocationId === locationId) {
+            await this.refreshDashboard();
+        }
+    }
+
+    async refreshDashboard() {
+        if (!this.state.data?.can_sync) return;
+        await this.sync(true);
     }
 
     setChartRange(range) {
         this.state.chartRange = range;
     }
 
-    async sync() {
+    async sync(automatic = false) {
         const locationId = this.state.selectedLocationId;
         if (!locationId || this.state.syncing) {
             return;
         }
         this.state.syncing = true;
         try {
-            await this.orm.call("baseer.gbp.location", "action_sync_read_only", [[locationId]]);
-            this.notification.add(this.labels.refreshed, { type: "success" });
-            await this.load(locationId);
+            const method = automatic ? "action_refresh_stale_dashboard" : "action_sync_read_only";
+            const result = await this.orm.call("baseer.gbp.location", method, [[locationId]]);
+            if (automatic && result === "failed") {
+                this.notification.add(this.labels.refreshError, { type: "danger" });
+            }
+            if (!automatic) this.notification.add(this.labels.refreshed, { type: "success" });
+            if ((!automatic || result === "refreshed") && this.state.selectedLocationId === locationId) {
+                await this.load(locationId);
+            }
         } catch (_error) {
             this.notification.add(this.labels.refreshError, { type: "danger" });
         } finally {

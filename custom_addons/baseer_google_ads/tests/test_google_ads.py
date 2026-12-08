@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from odoo import Command, fields
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests.common import TransactionCase, tagged
 from unittest.mock import patch
 
@@ -42,6 +42,39 @@ class TestGoogleAdsReadOnlyContract(TransactionCase):
         }
         values.update(metrics)
         return self.env["baseer.gads.daily.fact"].sudo().create(values)
+
+    def test_open_refresh_requires_a_manager_and_throttles_failed_attempts(self):
+        self.connection.state = "active"
+        connection = self.connection.with_user(self.manager)
+        with self.assertRaises(AccessError):
+            self.connection.with_user(self.reader).action_refresh_stale_dashboard()
+        with patch.object(type(connection), "_sync_recent_campaign_facts", side_effect=UserError("Offline")) as read:
+            self.assertEqual(connection.action_refresh_stale_dashboard(), "failed")
+            self.assertEqual(connection.action_refresh_stale_dashboard(), "skipped")
+        read.assert_called_once()
+        self.assertFalse(self.connection.last_sync_at)
+
+    def test_ads_reader_sees_one_google_app_with_the_existing_ads_action(self):
+        menu = self.env["ir.ui.menu"].with_user(self.reader).load_menus(False)
+        root = self.env.ref("baseer_core.menu_google")
+        ads = self.env.ref("baseer_google_ads.menu_gads_root")
+        self.assertIn(root.id, menu["root"]["children"])
+        self.assertEqual(menu[root.id]["children"], [ads.id])
+        self.assertIn(self.env.ref("baseer_google_ads.menu_gads_dashboard").id, menu)
+
+    def test_ads_manager_cannot_rebind_a_connection_before_refreshing(self):
+        connection = self.connection.with_user(self.manager)
+        for field, value in (
+            ("customer_id", "9999999999"),
+            ("login_customer_id", "9999999999"),
+            ("legacy_connection_id", "other-import"),
+            ("state", "active"),
+        ):
+            with self.assertRaises(AccessError):
+                connection.write({field: value})
+        with self.assertRaises(AccessError):
+            connection.create({"name": "New external account"})
+        self.assertEqual(self.connection.customer_id, "1234567890")
 
     def _create_dataset_row(self, dataset, external_id, title, **values):
         row_values = {

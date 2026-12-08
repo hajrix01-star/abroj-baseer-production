@@ -49,6 +49,29 @@ class BaseerReportExport(models.AbstractModel):
         return document
 
     @api.model
+    def _render_pdf_documents(self, documents, *, landscape=False):
+        bodies = [render_html(document) for document in documents]
+        if not bodies:
+            raise ValidationError(_('The report has no document to print.'))
+        paper = self.env['report.paperformat'].new({
+            'name': 'Baseer unified A4', 'format': 'A4',
+            'orientation': 'Landscape' if landscape else 'Portrait',
+            'margin_top': 12, 'margin_bottom': 16, 'margin_left': 12, 'margin_right': 12,
+            'header_line': False, 'header_spacing': 0, 'dpi': 96,
+            'disable_shrinking': True,
+        })
+        renderer = self.env['ir.actions.report'].new({'paperformat_id': paper})
+        return renderer._run_wkhtmltopdf(
+            bodies, landscape=landscape,
+            footer=_PAGE_FOOTER.replace('__BASEER_FIXED_FONT_STYLES__', _font_styles()),
+            specific_paperformat_args={
+                'data-report-margin-top': 12,
+                'data-report-margin-bottom': 16,
+                'data-report-dpi': 96,
+            },
+        )
+
+    @api.model
     def _export(self, report_key, filters, file_format):
         if file_format not in ('xlsx', 'pdf'):
             raise ValidationError(_('Choose Excel or PDF.'))
@@ -58,28 +81,9 @@ class BaseerReportExport(models.AbstractModel):
                 data = render_xlsx(document)
                 mimetype = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
             else:
-                body = render_html(document)
                 # The tobacco register keeps its established portrait A4 layout.
                 landscape = report_key != 'tobacco' and len(document['columns']) > 4
-                # Only the installed low-level converter is reused. Baseer owns
-                # document/schema/layout; no account.report or report_action.
-                paper = self.env['report.paperformat'].new({
-                    'name': 'Baseer unified A4', 'format': 'A4',
-                    'orientation': 'Landscape' if landscape else 'Portrait',
-                    'margin_top': 12, 'margin_bottom': 16, 'margin_left': 12, 'margin_right': 12,
-                    'header_line': False, 'header_spacing': 0, 'dpi': 96,
-                    'disable_shrinking': True,
-                })
-                renderer = self.env['ir.actions.report'].new({'paperformat_id': paper})
-                data = renderer._run_wkhtmltopdf(
-                    [body], landscape=landscape,
-                    footer=_PAGE_FOOTER.replace('__BASEER_FIXED_FONT_STYLES__', _font_styles()),
-                    specific_paperformat_args={
-                        'data-report-margin-top': 12,
-                        'data-report-margin-bottom': 16,
-                        'data-report-dpi': 96,
-                    },
-                )
+                data = self._render_pdf_documents([document], landscape=landscape)
                 mimetype = 'application/pdf'
         except (ValueError, TypeError, OSError) as error:
             raise ValidationError(_('The report cannot be exported safely. Check its size and numeric precision.')) from error

@@ -29,6 +29,39 @@ class TestOperationsPosNativeSourceContract(TransactionCase):
         self.assertIsNone(settled(D('53'), D('6.91'), D('46.09'), D('53'), D('0')))
         self.assertIsNone(settled(D('53'), D('6.91'), D('46.09'), D('53'), D('-.01')))
 
+    def test_pay_later_keeps_full_cash_when_partner_evidence_is_incomplete(self):
+        engine = self.env['baseer.cash.movement.engine']
+        partner = self.env['res.partner'].create({'name': 'Cash report receivable customer'})
+        peer = self.env['account.move.line'].new({'partner_id': partner.id})
+        known_debt = {
+            'method_id': 1, 'partner_id': partner.id, 'pay_later': True,
+            'gross': Decimal('115.00'), 'net': Decimal('100.00'),
+        }
+        hidden_debt = {
+            'method_id': 1, 'partner_id': None, 'pay_later': True,
+            'gross': Decimal('110.00'), 'net': Decimal('100.00'),
+        }
+        bank = {
+            'method_id': 2, 'partner_id': None, 'pay_later': False,
+            'gross': Decimal('115.00'), 'net': Decimal('100.00'),
+        }
+        amount = Decimal('115.00')
+        state = {'diagnostics': set()}
+        evidence = {'parts': [known_debt, bank], 'path': [], 'session_id': 1}
+        [complete] = engine._baseer_native_pos_fragment(peer, amount, evidence, state)
+        self.assertEqual(complete['net'], Decimal('100.00'))
+        self.assertFalse(complete['unknown'])
+
+        evidence['parts'].append(hidden_debt)
+        [incomplete] = engine._baseer_native_pos_fragment(peer, amount, evidence, state)
+        self.assertEqual(incomplete['gross'], amount)
+        self.assertEqual(incomplete['net'], amount)
+        self.assertTrue(incomplete['unknown'])
+        self.assertTrue(state['diagnostics'])
+        [paid] = engine._baseer_native_pos_fragment(peer, amount, evidence, state, method_id=2)
+        self.assertEqual(paid['net'], Decimal('100.00'))
+        self.assertFalse(paid['unknown'])
+
     @staticmethod
     def _money(value):
         return Decimal(str(value)).quantize(Decimal('0.01'))
@@ -216,6 +249,35 @@ class TestOperationsPosNativeSourceContract(TransactionCase):
         self.assertEqual(evidence['gross'], Decimal('115.00'))
         self.assertEqual(evidence['net'], Decimal('100.00'))
 
+        reader = self.env['res.users'].create({
+            'name': 'POS and invoice source reader',
+            'login': 'operations_pos_invoice_reader',
+            'group_ids': [Command.set([
+                self.env.ref('base.group_user').id,
+                self.env.ref('account.group_account_readonly').id,
+                self.env.ref('point_of_sale.group_pos_user').id,
+            ])],
+            'company_id': company.id,
+            'company_ids': [Command.set(company.ids)],
+        })
+        self.env['ir.rule'].create({
+            'name': 'Hide the POS customer from the report reader',
+            'model_id': self.env['ir.model']._get_id('res.partner'),
+            'domain_force': f"[('id', '!=', {partner.id})] if user.id == {reader.id} else []",
+            'perm_create': False, 'perm_write': False, 'perm_unlink': False,
+        })
+        partner.invalidate_recordset(['commercial_partner_id'])
+        self.assertFalse(partner.with_user(reader).has_access('read'))
+        scoped_reader = cash_reader.with_user(reader).with_context(allowed_company_ids=company.ids)
+        bank_evidence = scoped_reader._baseer_native_pos_evidence(session.with_env(scoped_reader.env), {
+            'company_id': company.id, 'date_to': fields.Date.context_today(session) + timedelta(days=1),
+            'visits': 0, 'budget': None,
+        })
+        self.assertNotIn('error', bank_evidence)
+        self.assertEqual(bank_evidence['gross'], Decimal('115.00'))
+        self.assertEqual(bank_evidence['net'], Decimal('100.00'))
+        self.assertEqual(bank_evidence['parts'][0]['method_id'], method.id)
+
         order.with_context(generate_pdf=False).action_pos_order_invoice()
         invoice = order.account_move
         self.assertEqual((invoice.state, invoice.move_type), ('posted', 'out_invoice'))
@@ -265,17 +327,6 @@ class TestOperationsPosNativeSourceContract(TransactionCase):
         self.assertNotEqual(refund.id, order.id)
         self.assertEqual(len(order | refund), 2)
 
-        reader = self.env['res.users'].create({
-            'name': 'POS and invoice source reader',
-            'login': 'operations_pos_invoice_reader',
-            'group_ids': [Command.set([
-                self.env.ref('base.group_user').id,
-                self.env.ref('account.group_account_readonly').id,
-                self.env.ref('point_of_sale.group_pos_user').id,
-            ])],
-            'company_id': company.id,
-            'company_ids': [Command.set(company.ids)],
-        })
         for records in (order, order.lines, session, session.move_id,
                         invoice, invoice.invoice_line_ids, reversal,
                         refund, refund.lines, refund.account_move,

@@ -51,6 +51,12 @@ class PosSummaryCashReport(models.AbstractModel):
         cache[key] = result
         return result
 
+    @staticmethod
+    def _baseer_cash_commercial_partner_id(partner):
+        if partner and not partner.has_access('read'):
+            return None
+        return partner.commercial_partner_id.id
+
     def _baseer_native_pos_evidence(self, session, state):
         cache = state.setdefault('baseer_native_pos_evidence', {})
         if session.id in cache:
@@ -104,17 +110,20 @@ class PosSummaryCashReport(models.AbstractModel):
                 return error
             gross, net, tax = gross + order_gross, net + order_net, tax + order_tax
             for payment in order.payment_ids:
-                if payment.session_id != session or payment.payment_method_id.company_id != session.company_id:
+                method = payment.payment_method_id
+                if payment.session_id != session or method.company_id != session.company_id:
                     return error
                 paid = money(payment.amount)
                 if paid:
                     with localcontext() as context:
                         context.prec = 50
                         paid_net = paid * order_net / order_gross
-                    parts.append({'method_id': payment.payment_method_id.id,
-                        'partner_id': order.partner_id.commercial_partner_id.id,
-                        'pay_later': payment.payment_method_id.type == 'pay_later',
-                        'gross': paid, 'net': paid_net})
+                    pay_later = method.type == 'pay_later'
+                    partner_id = self._baseer_cash_commercial_partner_id(order.partner_id) if pay_later else None
+                    parts.append({
+                        'method_id': method.id, 'partner_id': partner_id, 'pay_later': pay_later,
+                        'gross': paid, 'net': paid_net,
+                    })
         income = ledger.filtered(lambda line: line.account_id.account_type in ('income', 'income_other'))
         taxes = ledger.filtered('tax_line_id')
         if (not income or -sum((money(line.balance) for line in income), ZERO) != net
@@ -130,9 +139,17 @@ class PosSummaryCashReport(models.AbstractModel):
     def _baseer_native_pos_fragment(self, peer, amount, evidence, state, method_id=None):
         if evidence.get('error'):
             return self._unknown(amount, peer, state, evidence['error'])
-        parts = [part for part in evidence['parts'] if part['method_id'] == method_id] if method_id else [
-            part for part in evidence['parts'] if part['pay_later'] and
-            part['partner_id'] == peer.partner_id.commercial_partner_id.id]
+        if method_id:
+            parts = [part for part in evidence['parts'] if part['method_id'] == method_id]
+        else:
+            parts = [part for part in evidence['parts'] if part['pay_later']]
+            if parts:
+                partner_id = self._baseer_cash_commercial_partner_id(peer.partner_id)
+                if partner_id is None or any(part['partner_id'] is None for part in parts):
+                    return self._unknown(amount, peer, state, _(
+                        'POS source details are not accessible; the full cash amount is retained without inferring tax.',
+                    ))
+                parts = [part for part in parts if part['partner_id'] == partner_id]
         gross = sum((part['gross'] for part in parts), ZERO)
         if not gross or not parts:
             return self._unknown(amount, peer, state, _('The POS payment allocation has no matching order evidence.'))

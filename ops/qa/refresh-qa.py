@@ -204,10 +204,8 @@ def fingerprints(container, database, protected=True, upgrading=False):
         'baseer_print_agent': ['active', 'state', 'token_fingerprint', 'pairing_fingerprint',
                                'pairing_expires_at', 'runtime_instance_id', 'runtime_lease_expires_at'],
         'baseer_print_job': ['state', 'lease_token', 'lease_expires_at'],
-        'baseer_bwork_push_device': ['active', 'fcm_token'],
         'baseer_bank_sms_device': ['active', 'secret_salt', 'secret_hash'],
         'baseer_bank_sms_pairing': ['token', 'state', 'expires_at'],
-        'baseer_bwork_mobile_upload_grant': ['secret_hash'],
     } if protected else {}
     values = {}
     for table in sorted(selected):
@@ -251,11 +249,9 @@ def neutral_sql(tables):
          'runtime_instance_id', 'runtime_lease_expires_at'], 'NULL')})
     update('baseer_print_job', {'state': "'cancelled'", 'lease_token': 'NULL',
                               'lease_expires_at': 'NULL'}, "state IN ('pending','leased')")
-    update('baseer_bwork_push_device', {'active': 'FALSE', 'fcm_token': 'NULL'})
     update('baseer_bank_sms_device', {'active': 'FALSE', 'secret_salt': 'NULL', 'secret_hash': 'NULL'})
     update('baseer_bank_sms_pairing', {'token': "'qa-revoked-' || id::text", 'state': "'expired'",
                                      'expires_at': "'2000-01-01'::timestamp"})
-    update('baseer_bwork_mobile_upload_grant', {'secret_hash': "repeat('0',64)"})
     update('pos_config', dict.fromkeys(['baseer_direct_print_enabled', 'baseer_native_receipt_enabled',
                                       'baseer_print_session_close_report'], 'FALSE'))
     update('pos_config', {'access_token': "'qa-revoked-' || id::text"})
@@ -571,7 +567,7 @@ class Refresh:
                 == 'true', 'database is not neutralized')
         tables = schema(PG, DB)
         predicates = {'ir_cron': 'active', 'ir_mail_server': 'active', 'fetchmail_server': 'active',
-                      'baseer_print_agent': 'active', 'baseer_bwork_push_device': 'active',
+                      'baseer_print_agent': 'active',
                       'baseer_bank_sms_device': 'active', 'payment_provider': "state <> 'disabled'",
                       'res_users_apikeys': "expiration_date IS NULL OR expiration_date > now()",
                       'pos_config': 'baseer_direct_print_enabled OR baseer_native_receipt_enabled OR baseer_print_session_close_report'}

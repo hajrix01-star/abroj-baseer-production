@@ -63,7 +63,6 @@ def neutralization():
         'ir.mail_server': [('active', '=', True)],
         'fetchmail.server': [('active', '=', True)],
         'baseer.print.agent': [('active', '=', True)],
-        'baseer.bwork.push.device': [('active', '=', True)],
         'baseer.bank.sms.device': [('active', '=', True)],
         'payment.provider': [('state', '!=', 'disabled')],
     }

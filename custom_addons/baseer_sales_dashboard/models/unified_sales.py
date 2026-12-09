@@ -5,15 +5,22 @@ panels remain scoped to approved summaries; sale tender categories are unified.
 """
 
 from collections import defaultdict
-from datetime import timedelta
+from datetime import datetime, time, timedelta, timezone
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 from odoo.addons.baseer_pos_summary.models.common import ZERO, money, clean_context
 
 from .dashboard import MAX_SOURCE_ROWS, _card, _display
-from .executive import _utc_at
+
+
+RIYADH = ZoneInfo('Asia/Riyadh')
+
+
+def _riyadh_midnight_utc(day):
+    return datetime.combine(day, time.min, RIYADH).astimezone(timezone.utc).replace(tzinfo=None)
 
 
 class UnifiedSalesDashboard(models.Model):
@@ -42,8 +49,8 @@ class UnifiedSalesDashboard(models.Model):
             ]
         if first and last:
             domain += [
-                ('session_id.start_at', '>=', _utc_at(first, 0)),
-                ('session_id.start_at', '<', _utc_at(last + timedelta(days=1), 0)),
+                ('session_id.start_at', '>=', _riyadh_midnight_utc(first)),
+                ('session_id.start_at', '<', _riyadh_midnight_utc(last + timedelta(days=1))),
             ]
         return domain
 

@@ -7,7 +7,7 @@ from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 from odoo.addons.baseer_pos_summary.models.common import active_company, money
 from odoo.addons.baseer_pos_summary.models.operations import covered_slots
-from odoo.addons.baseer_sales_dashboard.models.executive import RIYADH
+from odoo.addons.baseer_sales_dashboard.models.unified_sales import RIYADH
 from .occasion import HEAT_CALENDAR_MANAGER_GROUP
 
 

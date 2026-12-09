@@ -98,6 +98,8 @@ class TestUnifiedSales(AccountTestInvoicingCommon):
         from types import SimpleNamespace
         dashboard, summary = self._approved_manual_fixture(zero=True)
         scoped = summary.env
+        # The synthetic tax tag must be created by a full accounting user.
+        scoped.user.group_ids |= scoped.ref('account.group_account_user')
         company = summary.company_id
         company_data = {
             'default_account_revenue': scoped['account.account'].search([

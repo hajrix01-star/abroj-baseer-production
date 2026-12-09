@@ -1,0 +1,10 @@
+<odoo>
+    <record id="action_monitor" model="ir.actions.client">
+        <field name="name">مراقبة أسعار الشراء</field>
+        <field name="tag">baseer_purchase_price_monitor</field>
+    </record>
+    <record id="purchase.purchase_report_main" model="ir.ui.menu">
+        <field name="group_ids" eval="[(4, ref('baseer_access_roles.group_owner')), (4, ref('baseer_access_roles.group_accountant'))]"/>
+    </record>
+    <menuitem id="menu_monitor" name="مراقبة أسعار الشراء" parent="purchase.purchase_report_main" action="action_monitor" sequence="80" groups="baseer_access_roles.group_owner,baseer_access_roles.group_accountant"/>
+</odoo>

@@ -33,7 +33,8 @@ class TestPriceMonitor(TransactionCase):
             'date_to': cls.today.isoformat(),
         }
 
-    def bill(self, vendor, price, days, qty=1, uom=None, taxes=None):
+    def bill(self, vendor, price, days, qty=1, uom=None, taxes=None, product=None):
+        product = product or self.product
         move = self.env['account.move'].create(
             {
                 'move_type': 'in_invoice',
@@ -44,9 +45,9 @@ class TestPriceMonitor(TransactionCase):
                         0,
                         0,
                         {
-                            'product_id': self.product.id,
+                            'product_id': product.id,
                             'quantity': qty,
-                            'product_uom_id': (uom or self.product.uom_id).id,
+                            'product_uom_id': (uom or product.uom_id).id,
                             'price_unit': price,
                             'tax_ids': [(6, 0, (taxes or self.env['account.tax']).ids)],
                         },
@@ -451,6 +452,55 @@ class TestPriceMonitor(TransactionCase):
         self.assertEqual(data['kpis']['increased'], 0)
         self.assertFalse(data['alerts'])
         self.assertFalse(self.service.detail(self.product.id, self.params))
+
+    def test_historical_products_excluded_in_all_languages(self):
+        category = self.env['product.category'].create({'name': 'Historical only category'})
+        historical_vendor = self.env['res.partner'].create({'name': 'Historical only vendor'})
+        products = self.env['product.product']
+        for name in ('تاريخي المعلم - دجاج (ضريبة 15%)', 'Historical Doha Consumer - item',
+                     '  تاريخي spaced', 'تاريخى variant'):
+            products |= self.env['product.product'].create({
+                'name': name, 'type': 'consu', 'categ_id': category.id,
+            })
+        doha = products[1]
+        # Set the exact stored translations, independent of installed languages.
+        doha.product_tmpl_id.flush_recordset(['name'])
+        self.env.cr.execute(
+            "UPDATE product_template SET name = name || %s::jsonb WHERE id = %s",
+            ['{"ar_001": "تاريخي دوحة المستهلك - صنف"}', doha.product_tmpl_id.id],
+        )
+        doha.product_tmpl_id.invalidate_recordset(['name'])
+        real_products = self.env['product.product']
+        for name in ('دفتر تاريخي قديم', 'تاريخ فقط'):
+            real_products |= self.env['product.product'].create({'name': name, 'type': 'consu'})
+        for product in real_products:
+            self.bill(self.vendor_a, 10, 2, product=product)
+            self.bill(self.vendor_a, 20, 1, product=product)
+        baseline = self.service.dashboard(self.params)
+        crate = self.env['uom.uom'].create({'name': 'Historical incompatible unit'})
+        for product in products:
+            self.bill(historical_vendor, 10, 3, product=product)
+            self.bill(historical_vendor, 100, 1, product=product)
+            self.bill(historical_vendor, 100, 0, uom=crate, product=product)
+        data = self.service.dashboard(self.params)
+        for key in ('rows', 'kpis', 'alerts', 'vendors', 'excluded', 'categories', 'count'):
+            self.assertEqual(data[key], baseline[key], key)
+        self.assertEqual({row['product_id'] for row in data['rows']}, set(real_products.ids))
+        self.assertNotIn(category.id, {entry['id'] for entry in data['categories']})
+        self.assertEqual(data['excluded']['count'], 0)
+        for product in products:
+            self.assertFalse(self.service.detail(product.id, self.params))
+            with self.assertRaises(ValidationError):
+                self.service.notify_manager(product.id, self.params)
+            with ZipFile(BytesIO(self.service.export_xlsx(self.params, product.id))) as archive:
+                self.assertIsNone(archive.testzip())
+                self.assertNotIn(product.name, archive.read('xl/sharedStrings.xml').decode())
+        with ZipFile(BytesIO(self.service.export_xlsx(self.params))) as archive:
+            strings = archive.read('xl/sharedStrings.xml').decode()
+            for product in products:
+                self.assertNotIn(product.name, strings)
+            for product in real_products:
+                self.assertIn(product.name, strings)
 
     def test_template_forbidden_conversions(self):
         from pathlib import Path

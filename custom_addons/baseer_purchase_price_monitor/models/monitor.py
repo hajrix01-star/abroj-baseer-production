@@ -61,7 +61,22 @@ class PurchasePriceMonitor(models.AbstractModel):
     def _pct(price, base):
         return (price - base) / base * 100 if base else None
 
-    def _collect_lines(self, ids, start, end, product_id=None, params=None):
+    def _historical_product_ids(self):
+        """Find variants whose template has a historical prefix in any translation."""
+        self.env['product.template'].flush_model(['name'])
+        self.env['product.product'].flush_model(['product_tmpl_id'])
+        self.env.cr.execute("""
+            SELECT product.id
+              FROM product_product AS product
+              JOIN product_template AS template ON template.id = product.product_tmpl_id
+             WHERE EXISTS (
+                SELECT 1 FROM jsonb_each_text(template.name) AS translation(lang, name)
+                 WHERE translation.name ~ '^[[:space:]]*تاريخ[يى]'
+             )
+        """)
+        return [row[0] for row in self.env.cr.fetchall()]
+
+    def _collect_lines(self, ids, start, end, product_id=None, params=None, historical_ids=None):
         """Read posted bill lines once and normalize quantities with cached conversions."""
         domain = [
             ('company_id', 'in', ids),
@@ -69,6 +84,7 @@ class PurchasePriceMonitor(models.AbstractModel):
             ('move_id.state', '=', 'posted'),
             ('display_type', '=', 'product'),
             ('product_id', '!=', False),
+            ('product_id', 'not in', historical_ids if historical_ids is not None else self._historical_product_ids()),
             ('quantity', '>', 0),
             ('move_id.invoice_date', '>=', start - timedelta(days=180)),
             ('move_id.invoice_date', '<=', end),
@@ -163,9 +179,9 @@ class PurchasePriceMonitor(models.AbstractModel):
             )
         return groups, excluded
 
-    def _calculate(self, params, product_id=None):
+    def _calculate(self, params, product_id=None, historical_ids=None):
         ids, start, end, threshold, lookback = self._parse_params(params)
-        groups, excluded = self._collect_lines(ids, start, end, product_id, params)
+        groups, excluded = self._collect_lines(ids, start, end, product_id, params, historical_ids)
         rows, vendor_changes = [], defaultdict(lambda: [0.0, 0.0])
         totals = defaultdict(lambda: [0.0, 0.0])
         for (company_id, pid), history in groups.items():
@@ -469,15 +485,17 @@ class PurchasePriceMonitor(models.AbstractModel):
     @api.model
     def dashboard(self, params=None):
         ids, start, end, _threshold, _lookback = self._parse_params(params)
+        historical_ids = self._historical_product_ids()
         domain = [('company_id', 'in', ids), ('move_id.move_type', '=', 'in_invoice'),
                   ('move_id.state', '=', 'posted'), ('display_type', '=', 'product'),
                   ('product_id', '!=', False),
+                  ('product_id', 'not in', historical_ids),
                   ('move_id.invoice_date', '>=', start - timedelta(days=180)),
                   ('move_id.invoice_date', '<=', end)]
         grouped = self.env['account.move.line'].sudo()._read_group(domain, ['product_id'])
         categories = self.env['product.product'].sudo().browse([p.id for (p,) in grouped]).mapped('categ_id')
         ancestors = self.env['product.category'].sudo().search([('id', 'parent_of', categories.ids)]) if categories else categories
-        result = self._calculate(params)
+        result = self._calculate(params, historical_ids=historical_ids)
         result['categories'] = sorted([{'id': c.id, 'name': c.complete_name} for c in ancestors], key=lambda c: c['name'])
         result['alerts'] = self._alerts(result['rows'], result['kpis'])
         result['rows'] = result['rows'][:200]

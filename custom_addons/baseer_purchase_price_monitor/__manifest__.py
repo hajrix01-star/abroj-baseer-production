@@ -1,7 +1,7 @@
 {
     'name': 'Baseer Purchase Price Monitor',
     'summary': 'Monitor vendor purchase prices and savings opportunities',
-    'version': '19.0.1.1.0',
+    'version': '19.0.1.2.0',
     'category': 'Inventory/Purchase',
     'author': 'Baseer',
     'license': 'LGPL-3',

@@ -7,10 +7,9 @@ msgstr ""
 "Plural-Forms: nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5;\n"
 
 #. module: baseer_sales_heat_calendar
-#. odoo-javascript
-#: code:addons/baseer_sales_heat_calendar/static/src/heat_calendar.js:0
-msgid "POS sales, including historical summaries and VAT. Operating day: 07:00–05:00 Riyadh."
-msgstr "مبيعات نقاط البيع والملخصات السابقة، شاملة الضريبة. يوم العمل من 07:00 إلى 05:00 بتوقيت الرياض."
+#: model:ir.actions.client,name:baseer_sales_heat_calendar.action_heat_calendar_home
+msgid "Heat calendar home"
+msgstr "التقويم الحراري — صفحة البداية"
 
 
 #. module: baseer_sales_heat_calendar
@@ -1016,9 +1015,3 @@ msgstr "اختر حالة صحيحة لتضمين مبيعات نوركس."
 #: code:addons/baseer_sales_heat_calendar/models/dashboard.py:0
 msgid "Full day"
 msgstr "يوم كامل"
-
-#. module: baseer_sales_heat_calendar
-#. odoo-javascript
-#: code:addons/baseer_sales_heat_calendar/static/src/heat_calendar.js:0
-msgid "Unified sales including Noorix and VAT. Noorix sales use their recorded business date."
-msgstr "مبيعات موحّدة تشمل نوركس وضريبة القيمة المضافة. تُعرض مبيعات نوركس بتاريخ العمل المسجل."

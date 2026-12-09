@@ -291,3 +291,81 @@ msgstr "لا توجد أسطر مشتريات في الفترة المحددة."
 #: code:addons/baseer_purchase_expense_dashboard/models/dashboard.py:0
 msgid "Unclassified"
 msgstr "غير مصنف"
+
+#. module: baseer_purchase_expense_dashboard
+#. odoo-javascript
+#: code:addons/baseer_purchase_expense_dashboard/static/src/purchase_expense_dashboard.js:0
+msgid "Purchases and payments by invoice month, including tax"
+msgstr "المشتريات والمدفوع حسب شهر الفاتورة، شامل الضريبة"
+
+#. module: baseer_purchase_expense_dashboard
+#. odoo-javascript
+#: code:addons/baseer_purchase_expense_dashboard/static/src/purchase_expense_dashboard.js:0
+msgid "Monthly purchases, paid amounts and purchase-to-sales ratio"
+msgstr "المشتريات والمدفوع ونسبة المشتريات إلى المبيعات لكل شهر"
+
+#. module: baseer_purchase_expense_dashboard
+#. odoo-javascript
+#: code:addons/baseer_purchase_expense_dashboard/static/src/purchase_expense_dashboard.js:0
+msgid "Monthly movement period"
+msgstr "فترة الحركة الشهرية"
+
+#. module: baseer_purchase_expense_dashboard
+#. odoo-javascript
+#: code:addons/baseer_purchase_expense_dashboard/static/src/purchase_expense_dashboard.js:0
+msgid "Loading monthly movement…"
+msgstr "جارٍ تحميل الحركة الشهرية…"
+
+#. module: baseer_purchase_expense_dashboard
+#. odoo-javascript
+#: code:addons/baseer_purchase_expense_dashboard/static/src/purchase_expense_dashboard.js:0
+msgid "Monthly movement could not be loaded."
+msgstr "تعذّر تحميل الحركة الشهرية."
+
+#. module: baseer_purchase_expense_dashboard
+#. odoo-javascript
+#: code:addons/baseer_purchase_expense_dashboard/static/src/purchase_expense_dashboard.js:0
+msgid "No purchases or sales in this period."
+msgstr "لا توجد مشتريات أو مبيعات في هذه الفترة."
+
+#. module: baseer_purchase_expense_dashboard
+#. odoo-javascript
+#: code:addons/baseer_purchase_expense_dashboard/static/src/purchase_expense_dashboard.js:0
+msgid "Monthly values"
+msgstr "التفاصيل الشهرية"
+
+#. module: baseer_purchase_expense_dashboard
+#. odoo-javascript
+#: code:addons/baseer_purchase_expense_dashboard/static/src/purchase_expense_dashboard.js:0
+msgid "Sales"
+msgstr "المبيعات"
+
+#. module: baseer_purchase_expense_dashboard
+#. odoo-javascript
+#: code:addons/baseer_purchase_expense_dashboard/static/src/purchase_expense_dashboard.js:0
+msgid "Purchases"
+msgstr "المشتريات"
+
+#. module: baseer_purchase_expense_dashboard
+#. odoo-javascript
+#: code:addons/baseer_purchase_expense_dashboard/static/src/purchase_expense_dashboard.js:0
+msgid "Purchase-to-sales ratio"
+msgstr "نسبة المشتريات إلى المبيعات"
+
+#. module: baseer_purchase_expense_dashboard
+#. odoo-javascript
+#: code:addons/baseer_purchase_expense_dashboard/static/src/purchase_expense_dashboard.js:0
+msgid "Your current permissions do not include sales for this chart."
+msgstr "صلاحياتك الحالية لا تتيح عرض المبيعات في هذا الرسم."
+
+#. module: baseer_purchase_expense_dashboard
+#. odoo-javascript
+#: code:addons/baseer_purchase_expense_dashboard/static/src/purchase_expense_dashboard.js:0
+msgid "Sales could not be determined for this period."
+msgstr "تعذّر تحديد المبيعات لهذه الفترة."
+
+#. module: baseer_purchase_expense_dashboard
+#. odoo-javascript
+#: code:addons/baseer_purchase_expense_dashboard/static/src/purchase_expense_dashboard.js:0
+msgid "The ratio is shown for months with positive sales, including tax."
+msgstr "تظهر النسبة للأشهر التي فيها مبيعات موجبة شاملة الضريبة."

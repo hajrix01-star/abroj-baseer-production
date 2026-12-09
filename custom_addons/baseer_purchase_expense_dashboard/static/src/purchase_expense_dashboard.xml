@@ -28,7 +28,7 @@
     </t>
 
     <t t-name="baseer_purchase_expense_dashboard.PurchaseExpenseDashboard">
-        <section class="o_baseer_purchase_dashboard" t-ref="dashboard" t-att-aria-busy="state.loading ? 'true' : 'false'">
+        <section class="o_baseer_purchase_dashboard" t-ref="dashboard">
             <div class="o_baseer_purchase_content">
                 <header class="o_baseer_purchase_header">
                     <div>
@@ -37,13 +37,13 @@
                     </div>
                     <div class="d-flex gap-2 flex-wrap o_baseer_purchase_actions">
                         <button type="button" class="btn btn-secondary" t-on-click="() => this.load()" t-att-disabled="state.loading"><i class="fa fa-refresh me-1"/> <span t-esc="labels.refresh"/></button>
-                        <button t-if="state.payload" type="button" class="btn btn-primary" t-on-click="openSources"><i class="fa fa-list me-1"/> <span t-esc="labels.source"/></button>
+                        <button t-if="state.payload and !state.error" type="button" class="btn btn-primary" t-att-disabled="state.loading" t-on-click="openSources"><i class="fa fa-list me-1"/> <span t-esc="labels.source"/></button>
                     </div>
                 </header>
-                <div t-if="state.loading and !state.payload" class="o_baseer_purchase_state"><i class="fa fa-circle-o-notch fa-spin text-muted me-2"/><span t-esc="labels.loading"/></div>
+                <div t-if="state.loading and !state.payload" class="o_baseer_purchase_state" role="status"><i class="fa fa-circle-o-notch fa-spin text-muted me-2" aria-hidden="true"/><span t-esc="labels.loading"/></div>
                 <div t-elif="state.error" class="alert alert-danger"><span t-esc="state.error"/> <button type="button" class="btn btn-outline-danger btn-sm ms-2" t-on-click="() => this.load()" t-esc="labels.retry"/></div>
                 <t t-elif="state.payload">
-                    <div class="o_baseer_purchase_cards">
+                    <div class="o_baseer_purchase_cards" t-att-aria-busy="state.loading ? 'true' : 'false'">
                         <article class="o_baseer_purchase_card o_baseer_purchase_card--info"><i class="fa fa-file-text-o"/><span t-esc="labels.count"/><strong class="o_baseer_purchase_numeric" t-esc="state.payload.cards.count.display"/></article>
                         <article class="o_baseer_purchase_card o_baseer_purchase_card--primary"><i class="fa fa-shopping-cart"/><span t-esc="labels.total"/><strong class="o_baseer_purchase_numeric" t-esc="state.payload.cards.total.display"/><small t-esc="state.payload.company.currency"/></article>
                         <article class="o_baseer_purchase_card o_baseer_purchase_card--warning"><i class="fa fa-clock-o"/><span t-esc="labels.residual"/><strong class="o_baseer_purchase_numeric" t-esc="state.payload.cards.residual.display"/><small t-esc="state.payload.company.currency"/></article>
@@ -51,26 +51,58 @@
                     </div>
                     <p t-if="state.payload.foreign_currency_count" class="alert alert-warning"><strong class="o_baseer_purchase_numeric" t-esc="state.payload.foreign_currency_count"/> <span t-esc="labels.currencyNotice"/></p>
                     <p t-if="!hasData" class="alert alert-secondary" t-esc="labels.empty"/>
-                    <section class="o_baseer_purchase_movement">
-                        <div class="o_baseer_purchase_panel_heading"><div><h2 t-esc="labels.timeline"/><p class="text-muted mb-0" t-esc="labels.timelineNote"/></div></div>
-                        <div t-if="hasData and canRenderChart" class="o_baseer_purchase_canvas_wrap"><canvas t-ref="movementChart" t-att-aria-label="labels.timelineAccessible" role="img"/></div>
-                        <div t-elif="!hasData" class="o_baseer_purchase_preview" role="status">
-                            <div class="o_baseer_purchase_preview_legend text-muted">
-                                <span><i class="o_baseer_purchase_legend_bar" aria-hidden="true"/><span t-esc="labels.total"/></span>
-                                <span><i class="o_baseer_purchase_legend_line" aria-hidden="true"/><span t-esc="labels.paid"/></span>
-                            </div>
-                            <svg class="o_baseer_purchase_preview_art" viewBox="0 0 900 220" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-                                <g fill="#69afe5"><rect x="35" y="125" width="48" height="75" rx="2"/><rect x="110" y="90" width="48" height="110" rx="2"/><rect x="185" y="115" width="48" height="85" rx="2"/><rect x="260" y="65" width="48" height="135" rx="2"/><rect x="335" y="95" width="48" height="105" rx="2"/><rect x="410" y="45" width="48" height="155" rx="2"/><rect x="485" y="70" width="48" height="130" rx="2"/><rect x="560" y="35" width="48" height="165" rx="2"/><rect x="635" y="75" width="48" height="125" rx="2"/><rect x="710" y="45" width="48" height="155" rx="2"/><rect x="785" y="20" width="48" height="180" rx="2"/></g>
-                                <polyline points="59,135 134,110 209,120 284,80 359,105 434,70 509,90 584,50 659,65 734,40 809,55" fill="none" stroke="#ba7428" stroke-width="3" vector-effect="non-scaling-stroke"/>
-                            </svg>
-                            <p class="text-muted mb-0" t-esc="labels.empty"/>
+                </t>
+                <section class="o_baseer_purchase_movement" t-att-aria-busy="state.movementLoading ? 'true' : 'false'">
+                    <div class="o_baseer_purchase_panel_heading">
+                        <div>
+                            <h2 t-esc="labels.timeline"/>
+                            <p class="text-muted mb-0" t-esc="labels.timelineNote"/>
                         </div>
-                        <div t-else="" class="table-responsive o_baseer_purchase_chart_fallback">
-                            <table class="table table-sm mb-0"><thead><tr><th scope="col" t-esc="labels.month"/><th scope="col" class="text-end" t-esc="labels.total"/><th scope="col" class="text-end" t-esc="labels.paid"/></tr></thead><tbody>
-                                <tr t-foreach="state.payload.timeline" t-as="row" t-key="row.key"><th scope="row" class="o_baseer_purchase_numeric" t-esc="row.label"/><td class="text-end o_baseer_purchase_numeric"><span t-esc="row.total.display"/> <small t-esc="state.payload.company.currency"/></td><td class="text-end o_baseer_purchase_numeric"><span t-esc="row.paid.display"/> <small t-esc="state.payload.company.currency"/></td></tr>
-                            </tbody></table>
+                        <div class="o_baseer_purchase_movement_filter d-flex align-items-center flex-wrap" role="group" t-att-aria-label="labels.movementDate">
+                            <PurchaseMovementDateFilter value="state.movementDate" update.bind="updateMovementDate"/>
                         </div>
-                    </section>
+                    </div>
+                    <div t-if="state.movementLoading" class="o_baseer_purchase_state" role="status">
+                        <i class="fa fa-circle-o-notch fa-spin text-muted me-2" aria-hidden="true"/><span t-esc="labels.movementLoading"/>
+                    </div>
+                    <div t-elif="state.movementError" class="alert alert-danger" role="alert">
+                        <span t-esc="state.movementError"/>
+                        <button type="button" class="btn btn-outline-danger btn-sm ms-2" t-on-click="() => this.loadMovement()" t-esc="labels.retry"/>
+                    </div>
+                    <t t-elif="state.movement">
+                        <p class="text-muted mb-2"><bdi class="o_baseer_purchase_numeric" t-esc="movementPeriod"/></p>
+                        <div t-if="state.movement.has_data and canRenderChart" class="o_baseer_purchase_canvas_wrap">
+                            <canvas t-ref="movementChart" t-att-aria-label="labels.timelineAccessible" role="img"/>
+                        </div>
+                        <p t-if="!state.movement.has_data" class="text-muted mb-2" t-esc="labels.movementEmpty"/>
+                        <p t-if="state.movement.sales_status === 'access'" class="text-muted mb-2" t-esc="labels.movementSalesAccess"/>
+                        <p t-elif="state.movement.sales_status === 'unavailable'" class="text-muted mb-2" t-esc="labels.movementSalesUnavailable"/>
+                        <details t-att-open="!canRenderChart or !state.movement.has_data" class="o_baseer_purchase_movement_details">
+                            <summary t-esc="labels.movementDetails"/>
+                            <table class="table table-sm mb-0">
+                                <caption><span t-esc="labels.taxBasis"/> · <span t-esc="state.movement.company.currency"/></caption>
+                                <thead><tr>
+                                    <th scope="col" t-esc="labels.month"/>
+                                    <th scope="col" class="text-end" t-esc="labels.movementPurchases"/>
+                                    <th scope="col" class="text-end" t-esc="labels.paid"/>
+                                    <th scope="col" class="text-end" t-esc="labels.movementSales"/>
+                                    <th scope="col" class="text-end" t-esc="labels.movementRatio"/>
+                                </tr></thead>
+                                <tbody>
+                                    <tr t-foreach="state.movement.timeline" t-as="row" t-key="row.key">
+                                        <th scope="row"><bdi class="o_baseer_purchase_numeric" t-esc="row.label"/></th>
+                                        <td class="text-end"><bdi class="o_baseer_purchase_numeric" t-esc="row.total.display"/></td>
+                                        <td class="text-end"><bdi class="o_baseer_purchase_numeric" t-esc="row.paid.display"/></td>
+                                        <td class="text-end"><bdi class="o_baseer_purchase_numeric" t-esc="row.sales.display"/></td>
+                                        <td class="text-end"><bdi class="o_baseer_purchase_numeric"><span t-esc="row.sales_ratio.display"/><span t-if="row.sales_ratio.available">%</span></bdi></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                            <p t-if="state.movement.sales_status === 'available'" class="text-muted small mb-0" t-esc="labels.movementRatioNote"/>
+                        </details>
+                    </t>
+                </section>
+                <t t-if="state.payload and !state.error">
                     <p t-if="!state.payload.ratios.available" class="alert alert-info o_baseer_purchase_ratio_notice" t-esc="labels.ratioUnavailable"/>
                     <div class="o_baseer_purchase_rankings">
                         <section class="o_baseer_purchase_panel">

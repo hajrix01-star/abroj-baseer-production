@@ -1,0 +1,292 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<templates xml:space="preserve">
+    <t t-name="baseer_purchase_price_monitor.Monitor">
+        <div class="o_price_monitor" dir="rtl">
+            <div class="pm_header">
+                <div>
+                    <h1>مراقبة أسعار المشتريات</h1>
+                    <span>يتحدّث تلقائياً مع كل فاتورة مورد تترحّل · الأسعار قبل الضريبة</span>
+                </div>
+            </div>
+            <div t-if="state.loading and !state.data">جارٍ التحميل...</div>
+            <t t-call="baseer_purchase_price_monitor.Dashboard"/>
+            <t t-call="baseer_purchase_price_monitor.ItemDialog"/>
+        </div>
+    </t>
+    <t t-name="baseer_purchase_price_monitor.TableRow">
+        <tr t-on-click="() =&gt; this.detail(row)">
+            <td>
+                <b t-esc="row.product"/>
+            </td>
+            <td t-esc="row.vendor"/>
+            <td>
+                <t t-esc="fmt(row.last)"/>
+                <t t-esc="row.currency"/>
+            </td>
+            <td t-esc="fmt(row.previous)"/>
+            <td t-esc="fmt(row.avg)"/>
+            <td t-att-class="row.change &gt; 0 ? 'up' : row.change &lt; 0 ? 'down' : ''" t-esc="pct(row.change)"/>
+            <td>
+                <svg viewBox="0 0 90 26" class="pm_spark">
+                    <polyline fill="none" stroke-width="2.5" t-att-points="points(row.monthly)" t-att-stroke="row.change &gt; 0 ? (row.status === 'ارتفاع بسيط' ? '#f59e0b' : '#dc2626') : row.change &lt; 0 ? '#16a34a' : '#9ca3af'"/>
+                </svg>
+            </td>
+            <td class="down">
+                <t t-esc="row.best || '—'"/> · <t t-esc="fmt(row.best_price)"/>
+            </td>
+            <td>
+                <span t-if="row.opportunity" class="pm_tag orange">💰 وفّر <t t-esc="fmt(row.diff)"/>/وحدة</span>
+                <span t-elif="row.best_id === row.vendor_id" class="pm_tag green">✓ يُشترى من الأفضل</span>
+                <span t-else="">—</span>
+            </td>
+            <td>
+                <span t-att-class="row.status === 'ارتفاع حاد' ? 'pm_tag red' : row.status === 'انخفاض' ? 'pm_tag green' : row.increased ? 'pm_tag orange' : 'pm_tag'" t-esc="row.status"/>
+            </td>
+        </tr>
+    </t>
+    <t t-name="baseer_purchase_price_monitor.SidePanel">
+        <div>
+            <div class="pm_card">
+                <h2>تنبيهات ذكية</h2>
+                <t t-foreach="alerts" t-as="alert" t-key="alert_index">
+                    <div t-att-class="'pm_alert ' + alert.type" t-on-click="() =&gt; this.detail(alert)">
+                        <b t-esc="alert.title"/>
+                        <div t-esc="alert.text"/>
+                        <small t-esc="alert.meta"/>
+                    </div>
+                </t>
+            </div>
+            <div class="pm_card">
+                <h2>الموردون الأكثر رفعاً للأسعار</h2>
+                <t t-foreach="state.data.vendors" t-as="vendor" t-key="vendor.name">
+                    <div class="pm_vendor">
+                        <span>
+                            <t t-esc="vendor.name"/>
+                        </span>
+                        <div class="pm_bar">
+                            <i t-att-class="vendor.change &lt; 0 ? 'negative' : vendor.change &lt; 10 ? 'moderate' : ''" t-att-style="bar(vendor.change)"/>
+                        </div>
+                        <span t-att-class="vendor.change &gt;= 0 ? 'up' : 'down'" t-esc="pct(vendor.change)"/>
+                    </div>
+                </t>
+            </div>
+        </div>
+    </t>
+    <t t-name="baseer_purchase_price_monitor.ItemDialog">
+        <div t-if="state.detail" class="pm_overlay" t-on-click.self="() =&gt; state.detail = null">
+            <div class="pm_modal" role="dialog" aria-modal="true" aria-label="تفاصيل الصنف" tabindex="-1">
+                <div class="pm_header">
+                    <div>
+                        <h2>
+                            <t t-esc="state.detail.product"/>
+                            <span class="pm_tag red" t-esc="pct(state.detail.change)"/>
+                            <span t-if="state.detail.opportunity" class="pm_tag red">💰 فرصة توفير</span>
+                        </h2>
+                        <small>
+                            السجل والتحليل وأفضل مورد</small>
+                    </div>
+                    <button class="pm_chip" t-on-click="() =&gt; state.detail = null">✕</button>
+                </div>
+                <div class="pm_kpis">
+                    <div t-att-class="state.detail.change &gt; 0 ? 'pm_k pm_last up' : 'pm_k pm_last'">
+                        <span>آخر سعر قبل الضريبة</span>
+                        <strong t-esc="fmt(state.detail.last)"/>
+                        <small t-esc="state.detail.vendor"/>
+                    </div>
+                    <div class="pm_k">
+                        <span>السابق</span>
+                        <strong t-esc="fmt(state.detail.previous)"/>
+                    </div>
+                    <div class="pm_k">
+                        <span>متوسط 3 أشهر</span>
+                        <strong t-esc="fmt(state.detail.avg)"/>
+                    </div>
+                    <div class="pm_k">
+                        <span>أقل سعر في 6 أشهر</span>
+                        <strong t-esc="fmt(state.detail.lowest)"/>
+                    </div>
+                    <div class="pm_k pm_best">
+                        <span>أفضل مورد</span>
+                        <strong t-esc="fmt(state.detail.best_price)"/>
+                        <small t-esc="state.detail.best"/>
+                    </div>
+                </div>
+                <div t-if="state.detail.opportunity" class="pm_alert" t-esc="state.detail.banner"/>
+                <div class="pm_detail_grid">
+                    <div>
+                        <h3>اتجاه الأسعار خلال 6 أشهر</h3>
+                        <svg viewBox="0 0 500 180" class="pm_chart" direction="ltr">
+                            <t t-foreach="chart.grid" t-as="grid" t-key="grid_index">
+                                <line x1="50" x2="470" t-att-y1="grid.y" t-att-y2="grid.y" stroke="#e5e7eb"/>
+                                <text x="45" t-att-y="grid.y" text-anchor="end" font-size="10" fill="#6b7280" t-esc="grid.label"/>
+                            </t>
+                            <line t-if="chart.bestY !== null" x1="50" x2="470" t-att-y1="chart.bestY" t-att-y2="chart.bestY" stroke="#16a34a" stroke-dasharray="5 4"/>
+                            <text t-if="chart.bestY !== null" x="470" t-att-y="chart.bestY - 4" text-anchor="end" font-size="10" fill="#16a34a">أفضل مورد</text>
+                            <polyline fill="none" stroke="#714b67" stroke-width="2" t-att-points="chart.line"/>
+                            <t t-foreach="chart.points" t-as="point" t-key="point.index">
+                                <circle t-att-cx="point.x" t-att-cy="point.y" r="4" t-att-fill="state.detail.increased and point.index === chart.lastIndex ? '#dc2626' : '#714b67'"/>
+                                <text t-if="state.detail.increased and point.index === chart.lastIndex" t-att-x="point.x" t-att-y="point.y - 8" text-anchor="middle" font-size="10" fill="#dc2626" t-esc="point.value"/>
+                            </t>
+                        </svg>
+                        <div class="pm_months">
+                            <t t-foreach="months" t-as="month" t-key="month_index">
+                                <span t-esc="month"/>
+                            </t>
+                        </div>
+                        <div class="pm_legend">━━ متوسط الشراء　 <span>┄┄ سعر أفضل مورد · <t t-esc="state.detail.best"/>
+                            </span>
+                        </div>
+                        <p class="pm_analysis">
+                            <b>التحليل: </b>
+                            <t t-esc="state.detail.analysis"/>
+                        </p>
+                    </div>
+                    <div>
+                        <h3>مقارنة الموردين · هل نشتري من الأفضل؟</h3>
+                        <table>
+                            <tr>
+                                <th>المورد</th>
+                                <th>آخر سعر</th>
+                                <th>المتوسط</th>
+                                <th>المشتريات</th>
+                                <th>آخر شراء</th>
+                                <th>الحالة</th>
+                            </tr>
+                            <t t-foreach="state.detail.suppliers" t-as="s" t-key="s.id">
+                                <tr t-att-class="s.best ? 'pm_best_row' : ''">
+                                    <td t-esc="s.name"/>
+                                    <td t-esc="fmt(s.price)"/>
+                                    <td t-esc="fmt(s.avg)"/>
+                                    <td t-esc="s.count"/>
+                                    <td t-esc="s.date"/>
+                                    <td>
+                                        <span t-if="s.best" class="pm_tag green">★ أفضل مورد</span>
+                                        <span t-elif="s.current" class="pm_tag red">نشتري منه الآن · <t t-esc="pct(s.change)"/>
+                                        </span>
+                                        <span t-else="" class="pm_tag" t-esc="pct(s.change)"/>
+                                    </td>
+                                </tr>
+                            </t>
+                        </table>
+                        <div class="pm_actions">
+                            <button class="pm_chip active" t-on-click="notify">🔔 إرسال تنبيه للمسؤول</button>
+                            <button class="pm_chip" t-on-click="() =&gt; this.export(true)">تصدير Excel</button>
+                        </div>
+                    </div>
+                </div>
+                <h3>سجل المشتريات · آخر 50</h3>
+                <table>
+                    <tr>
+                        <th>التاريخ</th>
+                        <th>الفاتورة</th>
+                        <th>المورد</th>
+                        <th>الكمية</th>
+                        <th>سعر الوحدة</th>
+                        <th>مقابل أفضل مورد</th>
+                    </tr>
+                    <t t-foreach="state.detail.history" t-as="h" t-key="h_index">
+                        <tr>
+                            <td t-esc="h.date"/>
+                            <td t-esc="h.ref"/>
+                            <td t-esc="h.vendor"/>
+                            <td>
+                                <t t-esc="fmt(h.qty)"/>
+                                <t t-esc="state.detail.uom"/>
+                            </td>
+                            <td t-esc="fmt(h.price)"/>
+                            <td>
+                                <span t-if="h.difference !== null &amp;&amp; h.difference &lt;= 0" class="pm_tag green">✓ أفضل سعر</span>
+                                <span t-elif="h.difference !== null" class="pm_tag red">أغلى بـ <t t-esc="fmt(h.difference)"/> · 💰</span>
+                                <span t-else="">—</span>
+                            </td>
+                        </tr>
+                    </t>
+                </table>
+            </div>
+        </div>
+    </t>
+    <t t-name="baseer_purchase_price_monitor.Dashboard">
+        <t t-if="state.data">
+            <div class="pm_filters">
+                <span class="pm_live">● مباشر</span>
+                <select class="pm_chip" t-on-change="preset" t-att-value="state.period">
+                    <option value="30">آخر 30 يوم</option>
+                    <option value="7">آخر 7 أيام</option>
+                    <option value="month">هذا الشهر</option>
+                    <option value="90">آخر 90 يوم</option>
+                    <option value="custom">فترة مخصصة</option>
+                </select>
+                <input t-if="state.period === 'custom'" class="pm_chip" type="date" t-model="state.params.date_from"/>
+                <input t-if="state.period === 'custom'" class="pm_chip" type="date" t-model="state.params.date_to"/>
+                <button t-if="state.period === 'custom'" class="pm_chip" t-on-click="load">عرض</button>
+                <select class="pm_chip" t-on-change="threshold" t-att-value="state.params.threshold_pct">
+                    <option value="3">حد التنبيه 3٪</option>
+                    <option value="5">حد التنبيه 5٪</option>
+                    <option value="10">حد التنبيه 10٪</option>
+                    <option value="15">حد التنبيه 15٪</option>
+                </select>
+                <button class="pm_chip" t-on-click="load">↻ تحديث</button>
+                <button class="pm_chip" t-on-click="() =&gt; this.export()">تصدير Excel</button>
+            </div>
+            <div class="pm_kpis">
+                <div class="pm_k red">
+                    <span>أصناف ارتفع سعرها</span>
+                    <strong t-esc="state.data.kpis.increased"/>
+                    <small>منها <t t-esc="state.data.kpis.sharp"/> فوق ثلاثة أضعاف الحد</small>
+                </div>
+                <div class="pm_k orange">
+                    <span>أعلى ارتفاع</span>
+                    <strong t-esc="pct(state.data.kpis.highest?.change)"/>
+                    <small t-if="state.data.kpis.highest">
+                        <t t-esc="state.data.kpis.highest.product"/> · <t t-esc="state.data.kpis.highest.vendor"/>
+                    </small>
+                </div>
+                <div class="pm_k purple">
+                    <span>زيادة التكلفة في الفترة</span>
+                    <strong t-esc="fmt(state.data.kpis.extra)"/>
+                    <small>بسبب ارتفاع الأسعار فقط</small>
+                </div>
+                <div class="pm_k green">
+                    <span>أصناف انخفض سعرها</span>
+                    <strong t-esc="state.data.kpis.decreased"/>
+                    <small>توفير <t t-esc="fmt(state.data.kpis.saving)"/>
+                    </small>
+                </div>
+                <div class="pm_k green">
+                    <span>💰 فرص توفير · مورد أرخص</span>
+                    <strong t-esc="state.data.kpis.opportunities"/>
+                    <small>توفير ممكن <t t-esc="fmt(state.data.kpis.monthly_saving)"/> شهرياً</small>
+                </div>
+            </div>
+            <div t-if="!state.data.count" class="pm_card">لا توجد فواتير موردين بأصناف في هذه الفترة</div>
+            <div class="pm_grid">
+                <div class="pm_card pm_table">
+                    <h2>الأصناف حسب تغيّر السعر <small>مرتبة من الأعلى ارتفاعاً · اضغط على الصنف لتشوف كل فواتيره · <t t-esc="state.data.count"/> صنف، أول 200</small>
+                    </h2>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>الصنف · الشركة</th>
+                                <th>المورد</th>
+                                <th>آخر سعر</th>
+                                <th>السابق</th>
+                                <th>متوسط 3 شهور</th>
+                                <th>التغيّر</th>
+                                <th>اتجاه 6 شهور</th>
+                                <th>أفضل مورد · سعره</th>
+                                <th>فرصة توفير</th>
+                                <th>الحالة</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <t t-foreach="state.data.rows" t-as="row" t-key="row.company_id + '-' + row.product_id">
+                                <t t-call="baseer_purchase_price_monitor.TableRow"/>
+                            </t>
+                        </tbody>
+                    </table>
+                </div>
+                <t t-call="baseer_purchase_price_monitor.SidePanel"/>
+            </div>
+        </t>
+    </t>
+</templates>

@@ -295,8 +295,14 @@ msgstr "غير مصنف"
 #. module: baseer_purchase_expense_dashboard
 #. odoo-javascript
 #: code:addons/baseer_purchase_expense_dashboard/static/src/purchase_expense_dashboard.js:0
-msgid "Purchases and payments by invoice month, including tax"
-msgstr "المشتريات والمدفوع حسب شهر الفاتورة، شامل الضريبة"
+msgid "Purchases and settlements by invoice month, including tax"
+msgstr "المشتريات والتسويات حسب شهر الفاتورة، شاملة الضريبة"
+
+#. module: baseer_purchase_expense_dashboard
+#. odoo-javascript
+#: code:addons/baseer_purchase_expense_dashboard/static/src/purchase_expense_dashboard.js:0
+msgid "Settled on invoices"
+msgstr "المسوّى من الفواتير"
 
 #. module: baseer_purchase_expense_dashboard
 #. odoo-javascript
@@ -325,8 +331,8 @@ msgstr "تعذّر تحميل الحركة الشهرية."
 #. module: baseer_purchase_expense_dashboard
 #. odoo-javascript
 #: code:addons/baseer_purchase_expense_dashboard/static/src/purchase_expense_dashboard.js:0
-msgid "No purchases or sales in this period."
-msgstr "لا توجد مشتريات أو مبيعات في هذه الفترة."
+msgid "No amounts to display for this period."
+msgstr "لا توجد مبالغ متاحة للعرض في هذه الفترة."
 
 #. module: baseer_purchase_expense_dashboard
 #. odoo-javascript

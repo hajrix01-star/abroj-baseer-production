@@ -219,8 +219,8 @@ class PurchaseExpenseDashboard(models.Model):
         dashboard = self.env.ref('baseer_sales_dashboard.dashboard_sales_summary', raise_if_not_found=False)
         if not dashboard:
             return {}, 'unavailable'
-        sales = clean_context(dashboard, company).with_context(baseer_include_noorix=False)
         try:
+            sales = clean_context(dashboard, company).with_context(baseer_include_noorix=False)
             sales.check_access('read')
             if (sales.baseer_dashboard_kind != 'sales_summary' or not sales.is_published
                     or (sales.company_ids and company not in sales.company_ids)
@@ -253,6 +253,7 @@ class PurchaseExpenseDashboard(models.Model):
         )
         company, currency = self.env.company, self.env.company.currency_id
         rows = self._baseer_monthly_movement(company, currency, first, last)
+        foreign_count = self._baseer_purchase_foreign_count(company, currency, first, last)
         sales_by_month, sales_status = self._baseer_movement_sales_by_month(company, first, last, currency)
         has_data = False
         for row in rows:
@@ -266,7 +267,14 @@ class PurchaseExpenseDashboard(models.Model):
             'timeline': rows,
             'has_data': has_data,
             'sales_status': sales_status,
+            'foreign_currency_count': foreign_count,
         }
+
+    def _baseer_purchase_foreign_count(self, company, currency, first, last):
+        return self.env['account.move'].search_count(
+            self._baseer_purchase_domain(company, first, last, same_currency=False)
+            + [('currency_id', '!=', currency.id)],
+        )
 
     def _baseer_approved_pos_gross_sales(self, company, first, last, currency):
         """Read one approved POS gross-sales aggregate after dashboard authorisation only."""
@@ -414,11 +422,8 @@ class PurchaseExpenseDashboard(models.Model):
         first, last = self._baseer_purchase_period(self._baseer_purchase_date_filter(filters))
         company, currency = self.env.company, self.env.company.currency_id
         domain = self._baseer_purchase_domain(company, first, last)
-        Move = self.env['account.move']
         total, residual, paid, count = self._baseer_purchase_totals(domain, currency)
-        foreign_count = Move.search_count(self._baseer_purchase_domain(company, first, last, same_currency=False) + [
-            ('currency_id', '!=', currency.id),
-        ])
+        foreign_count = self._baseer_purchase_foreign_count(company, currency, first, last)
         gross_sales = self._baseer_approved_pos_gross_sales(company, first, last, currency)
 
         action = {

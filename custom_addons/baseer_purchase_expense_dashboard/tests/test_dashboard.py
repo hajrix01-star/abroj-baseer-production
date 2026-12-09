@@ -198,6 +198,15 @@ class PurchaseExpenseDashboardCase(TransactionCase):
         self.assertEqual(sales_reader.env.context['allowed_company_ids'], [self.company_a.id])
         self.assertEqual((company.id, start, end), (self.company_a.id, first, last))
 
+    def test_monthly_movement_keeps_purchase_rows_when_sales_currency_is_unsupported(self):
+        self.company_a.currency_id = self.env.ref('base.EUR')
+        owner = self._user('Monthly movement non SAR owner', 'owner')
+        result = self._as_user(owner).get_baseer_supplier_bill_movement()
+        self.assertEqual(result['company']['currency'], 'EUR')
+        self.assertEqual(result['sales_status'], 'unavailable')
+        self.assertEqual(len(result['timeline']), 12)
+        self.assertTrue(all(row['sales_ratio']['value'] is None for row in result['timeline']))
+
     def _native_fixture(self):
         self.company_a.currency_id = self.env.ref('base.SAR')
         self.spend_plan = self.env.ref('baseer_native_spend.spend_plan')

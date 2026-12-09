@@ -71,6 +71,7 @@
                     </div>
                     <t t-elif="state.movement">
                         <p class="text-muted mb-2"><bdi class="o_baseer_purchase_numeric" t-esc="movementPeriod"/></p>
+                        <p t-if="state.movement.foreign_currency_count" class="alert alert-warning"><strong class="o_baseer_purchase_numeric" t-esc="state.movement.foreign_currency_count"/> <span t-esc="labels.currencyNotice"/></p>
                         <div t-if="state.movement.has_data and canRenderChart" class="o_baseer_purchase_canvas_wrap">
                             <canvas t-ref="movementChart" t-att-aria-label="labels.timelineAccessible" role="img"/>
                         </div>
@@ -84,7 +85,7 @@
                                 <thead><tr>
                                     <th scope="col" t-esc="labels.month"/>
                                     <th scope="col" class="text-end" t-esc="labels.movementPurchases"/>
-                                    <th scope="col" class="text-end" t-esc="labels.paid"/>
+                                    <th scope="col" class="text-end" t-esc="labels.movementSettled"/>
                                     <th scope="col" class="text-end" t-esc="labels.movementSales"/>
                                     <th scope="col" class="text-end" t-esc="labels.movementRatio"/>
                                 </tr></thead>

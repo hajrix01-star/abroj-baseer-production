@@ -392,8 +392,7 @@ def verify_installed(*, promoted=False, phase='running', allow_unrecorded=False)
                 'promoted report module is not installed')
         receipt['report_version'] = report_version
     predicates = {
-        'ir_mail_server': 'active', 'fetchmail_server': 'active', 'baseer_print_agent': 'active',
-        'baseer_bwork_push_device': 'active', 'baseer_bank_sms_device': 'active',
+        'ir_mail_server': 'active', 'fetchmail_server': 'active', 'baseer_print_agent': 'active', 'baseer_bank_sms_device': 'active',
         'payment_provider': "state <> 'disabled'",
         'res_users_apikeys': 'expiration_date IS NULL OR expiration_date > now()',
         'pos_config': 'baseer_direct_print_enabled OR baseer_native_receipt_enabled OR baseer_print_session_close_report',

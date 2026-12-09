@@ -20,7 +20,6 @@ done
 bash ops/qa/test-qa-deploy-guard.sh
 python3 -c 'from pathlib import Path; path = Path("ops/shared/heritage-retirement.py"); compile(path.read_bytes(), str(path), "exec")'
 python3 -c 'from pathlib import Path; path = Path("ops/shared/dashboard2-retirement.py"); compile(path.read_bytes(), str(path), "exec")'
-python3 -c 'from pathlib import Path; path = Path("ops/shared/bwork-retirement.py"); compile(path.read_bytes(), str(path), "exec")'
 python3 -c 'from pathlib import Path; path = Path("ops/shared/spreadsheet_plus-retirement.py"); compile(path.read_bytes(), str(path), "exec")'
 python3 -c 'from pathlib import Path; path = Path("ops/shared/legacy_reports-retirement.py"); compile(path.read_bytes(), str(path), "exec")'
 python3 -c 'from pathlib import Path; path = Path("ops/shared/aged_receivable-retirement.py"); compile(path.read_bytes(), str(path), "exec")'
@@ -29,7 +28,7 @@ python3 -c 'from pathlib import Path; path = Path("ops/shared/general_ledger-ret
 for policy in ops/qa/release-policies/*.env; do
     [ -f "$policy" ] || continue
     awk -F= '
-        BEGIN { release=commit=modules=third_party=retirement=dashboard2_retirement=bwork_retirement=spreadsheet_plus_retirement=legacy_reports_retirement=aged_receivable_retirement=general_ledger_retirement=0; valid=1; custom=""; external="" }
+        BEGIN { release=commit=modules=third_party=retirement=dashboard2_retirement=spreadsheet_plus_retirement=legacy_reports_retirement=aged_receivable_retirement=general_ledger_retirement=0; valid=1; custom=""; external="" }
         /^[[:space:]]*($|#)/ { next }
         NF != 2 { valid=0; next }
         $1 == "RELEASE_ID" { release++; release_id=$2; if ($2 !~ /^[a-z0-9][a-z0-9-]{2,63}$/) valid=0; next }
@@ -54,7 +53,6 @@ for policy in ops/qa/release-policies/*.env; do
         }
         $1 == "HERITAGE_RETIREMENT" { retirement++; if ($2 != "1") valid=0; next }
         $1 == "DASHBOARD2_RETIREMENT" { dashboard2_retirement++; if ($2 != "1") valid=0; next }
-        $1 == "BWORK_RETIREMENT" { bwork_retirement++; if ($2 != "1") valid=0; next }
         $1 == "SPREADSHEET_PLUS_RETIREMENT" { spreadsheet_plus_retirement++; if ($2 != "1") valid=0; next }
         $1 == "LEGACY_REPORTS_RETIREMENT" { legacy_reports_retirement++; if ($2 != "1") valid=0; next }
         $1 == "AGED_RECEIVABLE_RETIREMENT" { aged_receivable_retirement++; if ($2 != "1") valid=0; next }
@@ -67,9 +65,6 @@ for policy in ops/qa/release-policies/*.env; do
             if (release_id == "baseer-dashboard2-retirement-qa") {
                 if (dashboard2_retirement != 1 || custom != "baseer_financial_dashboard,baseer_pos_summary" || third_party != 0) valid=0
             } else if (dashboard2_retirement != 0) valid=0
-            if (release_id == "baseer-bwork-retirement-qa") {
-                if (bwork_retirement != 1 || custom != "baseer_procurement_requests,baseer_access_roles" || third_party != 0) valid=0
-            } else if (bwork_retirement != 0) valid=0
             if (release_id == "baseer-spreadsheet-plus-retirement-qa") {
                 if (spreadsheet_plus_retirement != 1 || custom != "baseer_financial_dashboard" || third_party != 0) valid=0
             } else if (spreadsheet_plus_retirement != 0) valid=0

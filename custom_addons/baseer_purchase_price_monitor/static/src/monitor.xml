@@ -7,10 +7,6 @@
                     <h1>مراقبة أسعار المشتريات</h1>
                     <span>يتحدّث تلقائياً مع كل فاتورة مورد تترحّل · الأسعار قبل الضريبة</span>
                 </div>
-                <div>
-                    <button class="pm_chip" t-on-click="load">↻ تحديث</button>
-                    <button class="pm_chip" t-on-click="() =&gt; this.export()">تصدير Excel</button>
-                </div>
             </div>
             <div t-if="state.loading and !state.data">جارٍ التحميل...</div>
             <t t-call="baseer_purchase_price_monitor.Dashboard"/>
@@ -21,7 +17,6 @@
         <tr t-on-click="() =&gt; this.detail(row)">
             <td>
                 <b t-esc="row.product"/>
-                <small t-esc="row.company"/>
             </td>
             <td t-esc="row.vendor"/>
             <td>
@@ -63,10 +58,10 @@
             </div>
             <div class="pm_card">
                 <h2>الموردون الأكثر رفعاً للأسعار</h2>
-                <t t-foreach="state.data.vendors" t-as="vendor" t-key="vendor.company + vendor.name">
+                <t t-foreach="state.data.vendors" t-as="vendor" t-key="vendor.name">
                     <div class="pm_vendor">
                         <span>
-                            <t t-esc="vendor.name"/> · <t t-esc="vendor.company"/>
+                            <t t-esc="vendor.name"/>
                         </span>
                         <div class="pm_bar">
                             <i t-att-class="vendor.change &lt; 0 ? 'negative' : vendor.change &lt; 10 ? 'moderate' : ''" t-att-style="bar(vendor.change)"/>
@@ -88,7 +83,7 @@
                             <span t-if="state.detail.opportunity" class="pm_tag red">💰 فرصة توفير</span>
                         </h2>
                         <small>
-                            <t t-esc="state.detail.company"/> · السجل والتحليل وأفضل مورد</small>
+                            السجل والتحليل وأفضل مورد</small>
                     </div>
                     <button class="pm_chip" t-on-click="() =&gt; state.detail = null">✕</button>
                 </div>
@@ -214,10 +209,6 @@
         <t t-if="state.data">
             <div class="pm_filters">
                 <span class="pm_live">● مباشر</span>
-                <button t-att-class="!state.params.company_ids ? 'pm_chip active' : 'pm_chip'" t-on-click="() =&gt; this.company(false)">كل الشركات</button>
-                <t t-foreach="state.data.companies" t-as="company" t-key="company.id">
-                    <button t-att-class="state.params.company_ids &amp;&amp; state.params.company_ids[0] === company.id ? 'pm_chip active' : 'pm_chip'" t-on-click="() =&gt; this.company(company.id)" t-esc="company.name"/>
-                </t>
                 <select class="pm_chip" t-on-change="preset" t-att-value="state.period">
                     <option value="30">آخر 30 يوم</option>
                     <option value="7">آخر 7 أيام</option>
@@ -234,6 +225,8 @@
                     <option value="10">حد التنبيه 10٪</option>
                     <option value="15">حد التنبيه 15٪</option>
                 </select>
+                <button class="pm_chip" t-on-click="load">↻ تحديث</button>
+                <button class="pm_chip" t-on-click="() =&gt; this.export()">تصدير Excel</button>
             </div>
             <div class="pm_kpis">
                 <div class="pm_k red">

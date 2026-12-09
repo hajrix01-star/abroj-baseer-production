@@ -29,7 +29,6 @@ class TestPriceMonitor(TransactionCase):
             .with_context(allowed_company_ids=[cls.company.id])
         )
         cls.params = {
-            'company_ids': [cls.company.id],
             'date_from': (cls.today - timedelta(days=29)).isoformat(),
             'date_to': cls.today.isoformat(),
         }
@@ -126,8 +125,8 @@ class TestPriceMonitor(TransactionCase):
     def test_item_export_summary_kpis(self):
         self.bill(self.vendor_b, 8, 10)
         self.bill(self.vendor_a, 12, 1)
-        row = self.service.detail(self.company.id, self.product.id, self.params)
-        content = self.service.export_xlsx(self.params, self.company.id, self.product.id)
+        row = self.service.detail(self.product.id, self.params)
+        content = self.service.export_xlsx(self.params, self.product.id)
         ns = {'x': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
         with ZipFile(BytesIO(content)) as archive:
             strings = ElementTree.fromstring(archive.read('xl/sharedStrings.xml'))
@@ -149,7 +148,7 @@ class TestPriceMonitor(TransactionCase):
         self.bill(self.vendor_a, 10, 0)
         for content, expected in [
             (self.service.export_xlsx(self.params), 1),
-            (self.service.export_xlsx(self.params, self.company.id, self.product.id), 3),
+            (self.service.export_xlsx(self.params, self.product.id), 3),
         ]:
             with ZipFile(BytesIO(content)) as archive:
                 self.assertIsNone(archive.testzip())
@@ -166,8 +165,10 @@ class TestPriceMonitor(TransactionCase):
 
     def test_access_and_companies(self):
         other = self.env['res.company'].create({'name': 'Other company'})
+        self.owner.write({'company_ids': [(6, 0, [self.company.id])]})
+        self.assertEqual(self.service.dashboard(dict(self.params, company_ids=[other.id]))['count'], 0)
         with self.assertRaises(AccessError):
-            self.service.dashboard(dict(self.params, company_ids=[other.id]))
+            self.service.with_context(allowed_company_ids=[other.id]).dashboard(self.params)
         user = self.env['res.users'].create(
             {
                 'name': 'No role',
@@ -232,12 +233,30 @@ class TestPriceMonitor(TransactionCase):
             )
         )
         move.action_post()
+        earlier = move.copy({'invoice_date': self.today - timedelta(days=1)})
+        earlier.invoice_line_ids.price_unit = 40
+        earlier.action_post()
         row = self.service.dashboard(self.params)['rows'][0]
         self.assertEqual(row['last'], 10)
         self.assertIsNone(row['previous'])
         self.assertEqual(row['avg'], 10)
-        with self.assertRaises(AccessError):
-            self.service.dashboard(dict(self.params, company_ids=[other.id]))
+        self.owner.write({'company_ids': [(4, other.id)]})
+        service = self.service.with_context(allowed_company_ids=[self.company.id, other.id])
+        data = service.dashboard(dict(self.params, company_ids=[other.id]))
+        self.assertEqual([r['company_id'] for r in data['rows']], [self.company.id])
+        self.assertEqual(data['rows'][0]['last'], 10)
+        self.assertEqual(data['kpis']['increased'], 0)
+        self.assertFalse(data['alerts'])
+        self.assertFalse(data['vendors'])
+        switched = service.with_context(allowed_company_ids=[other.id, self.company.id])
+        data = switched.dashboard(dict(self.params, company_ids=[self.company.id]))
+        self.assertEqual([r['company_id'] for r in data['rows']], [other.id])
+        self.assertEqual(data['rows'][0]['last'], 99)
+        self.assertEqual(data['kpis']['increased'], 1)
+        self.assertTrue(data['alerts'])
+        self.assertEqual([v['name'] for v in data['vendors']], [self.vendor_b.name])
+        self.assertEqual(switched.detail(self.product.id, self.params)['last'], 99)
+        self.assertEqual(service.detail(self.product.id, self.params)['last'], 10)
 
     def test_uom_normalization(self):
         dozen = self.env['uom.uom'].create(
@@ -293,10 +312,10 @@ class TestPriceMonitor(TransactionCase):
         ]
         notes_before = self.env['mail.message'].search_count(note_domain)
         self.assertEqual(
-            self.service.notify_manager(self.company.id, self.product.id, self.params), 'created'
+            self.service.notify_manager(self.product.id, self.params), 'created'
         )
         self.assertEqual(
-            self.service.notify_manager(self.company.id, self.product.id, self.params), 'already'
+            self.service.notify_manager(self.product.id, self.params), 'already'
         )
         self.assertEqual(before, self.env['mail.mail'].search_count([]))
         self.assertEqual(
@@ -333,7 +352,7 @@ class TestPriceMonitor(TransactionCase):
         )
         self.assertEqual(
             self.service.with_user(accountant).notify_manager(
-                self.company.id, self.product.id, self.params
+                self.product.id, self.params
             ),
             'created',
         )
@@ -402,8 +421,29 @@ class TestPriceMonitorHttp(HttpCase):
             }
         )
         move.action_post()
-        cls.other = cls.env['res.company'].create({'name': 'HTTP forbidden company'})
-        cls.owner.write({'company_ids': [(6, 0, [cls.env.company.id])]})
+        cls.other = cls.env['res.company'].create({'name': 'HTTP company B'})
+        cls.forbidden = cls.env['res.company'].create({'name': 'HTTP forbidden company'})
+        cls.owner.write({'company_ids': [(6, 0, [cls.env.company.id, cls.other.id])]})
+        expense = cls.env['account.account'].create({
+            'name': 'HTTP expense B', 'code': '600099', 'account_type': 'expense',
+            'company_ids': [(6, 0, [cls.other.id])],
+        })
+        payable = cls.env['account.account'].create({
+            'name': 'HTTP payable B', 'code': '200099', 'account_type': 'liability_payable',
+            'reconcile': True, 'company_ids': [(6, 0, [cls.other.id])],
+        })
+        journal = cls.env['account.journal'].create({
+            'name': 'HTTP purchases B', 'code': 'HB', 'type': 'purchase', 'company_id': cls.other.id,
+        })
+        vendor.with_company(cls.other).property_account_payable_id = payable
+        product_b = cls.env['product.product'].create({'name': 'HTTP product B', 'type': 'consu'})
+        move_b = cls.env['account.move'].with_company(cls.other).create({
+            'move_type': 'in_invoice', 'company_id': cls.other.id, 'journal_id': journal.id,
+            'partner_id': vendor.id, 'invoice_date': fields.Date.today(),
+            'invoice_line_ids': [(0, 0, {'product_id': product_b.id, 'account_id': expense.id,
+                'quantity': 1, 'price_unit': 99, 'tax_ids': [(5, 0, 0)]})],
+        })
+        move_b.action_post()
 
     def test_export_routes(self):
         import json
@@ -412,14 +452,20 @@ class TestPriceMonitorHttp(HttpCase):
         self.authenticate('monitor_http_owner', 'monitor_http_test')
         path = '/baseer_purchase_price_monitor/export?'
         params = {'company_ids': [self.env.company.id]}
-        for extra in ({}, {'company_id': self.env.company.id, 'product_id': self.product.id}):
+        for extra in ({}, {'product_id': self.product.id}):
             response = self.url_open(path + urlencode(dict(extra, params=json.dumps(params))))
             self.assertEqual(response.status_code, 200)
-            self.assertIn(
-                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                response.headers['Content-Type'],
-            )
-        response = self.url_open(
-            path + urlencode({'params': json.dumps({'company_ids': [self.other.id]})})
-        )
+            self.assertIn('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                          response.headers['Content-Type'])
+        for separator in ('-', ','):
+            self.opener.cookies.set('cids', f'{self.other.id}{separator}{self.env.company.id}')
+            response = self.url_open(path + urlencode({'params': json.dumps(params)}))
+            self.assertEqual(response.status_code, 200)
+            with ZipFile(BytesIO(response.content)) as archive:
+                strings = archive.read('xl/sharedStrings.xml').decode()
+                self.assertIn('HTTP product B', strings)
+                self.assertNotIn('HTTP product</t>', strings)
+                self.assertNotIn('الشركة</t>', strings)
+        self.opener.cookies.set('cids', str(self.forbidden.id))
+        response = self.url_open(path)
         self.assertNotEqual(response.status_code, 200)

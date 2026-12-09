@@ -24,17 +24,7 @@ class PurchasePriceMonitor(models.AbstractModel):
         """Validate company scope and the bounded report window."""
         self._check_access()
         params = params or {}
-        allowed = set(self.env.companies.ids)
-        ids = params.get('company_ids')
-        if ids is None:
-            ids = list(allowed)
-        if (
-            not isinstance(ids, list)
-            or not ids
-            or any(type(i) is not int for i in ids)
-            or not set(ids) <= allowed
-        ):
-            raise AccessError('الشركات المطلوبة غير متاحة')
+        ids = [self.env.company.id]  # Accessing env.company validates the context.
         try:
             end = date.fromisoformat(
                 params.get('date_to') or fields.Date.context_today(self).isoformat()
@@ -169,7 +159,6 @@ class PurchasePriceMonitor(models.AbstractModel):
         return {
             'rows': rows,
             'count': len(rows),
-            'companies': [{'id': c.id, 'name': c.name} for c in self.env.companies],
             'vendors': self._vendor_ranking(vendor_changes),
             'kpis': self._kpis(rows, totals, threshold),
         }
@@ -178,7 +167,6 @@ class PurchasePriceMonitor(models.AbstractModel):
         """Rank vendors by quantity-weighted changes in the selected period."""
         vendors = [
             {
-                'company': self.env['res.company'].browse(key[0]).name,
                 'name': key[2],
                 'change': value[0] / value[1],
             }
@@ -444,14 +432,14 @@ class PurchasePriceMonitor(models.AbstractModel):
         return result
 
     @api.model
-    def detail(self, company_id, product_id, params=None):
-        params = dict(params or {}, company_ids=[company_id])
+    def detail(self, product_id, params=None):
         rows = self._calculate(params, product_id)['rows']
         return rows[0] if rows else False
 
     @api.model
-    def notify_manager(self, company_id, product_id, params=None):
-        row = self.detail(company_id, product_id, params)
+    def notify_manager(self, product_id, params=None):
+        row = self.detail(product_id, params)
+        company_id = self.env.company.id
         if not row:
             raise ValidationError('لا توجد مشتريات للصنف في الفترة')
         summary = 'مراقبة سعر الشراء: %s · %s (#%s)' % (row['product'], row['company'], company_id)
@@ -503,11 +491,10 @@ class PurchasePriceMonitor(models.AbstractModel):
         return 'created'
 
     @api.model
-    def export_xlsx(self, params=None, company_id=None, product_id=None):
+    def export_xlsx(self, params=None, product_id=None):
         """Export the same scoped data as the dashboard and item detail."""
-        selected = dict(params or {}, company_ids=[company_id]) if company_id else params
-        ids, start, end, threshold, _lookback = self._parse_params(selected)
-        data = self._calculate(selected, product_id)
+        _ids, start, end, threshold, _lookback = self._parse_params(params)
+        data = self._calculate(params, product_id)
         output = BytesIO()
         workbook = xlsxwriter.Workbook(
             output,
@@ -540,9 +527,8 @@ class PurchasePriceMonitor(models.AbstractModel):
         sheet.right_to_left()
         sheet.set_column(0, 22, 20)
         sheet.write(0, 0, 'مراقبة أسعار المشتريات', header)
-        names = ', '.join(self.env['res.company'].browse(ids).mapped('name'))
         sheet.write(
-            1, 0, 'الشركات: %s · الفترة: %s إلى %s · الحد: %s%%' % (names, start, end, threshold)
+            1, 0, 'الفترة: %s إلى %s · الحد: %s%%' % (start, end, threshold)
         )
         labels = [
             ('increased', 'أصناف مرتفعة'),
@@ -558,7 +544,6 @@ class PurchasePriceMonitor(models.AbstractModel):
             if value is not None:
                 sheet.write_number(index, 1, value, number)
         columns = [
-            ('الشركة', 'company'),
             ('الصنف', 'product'),
             ('المورد', 'vendor'),
             ('العملة', 'currency'),

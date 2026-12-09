@@ -64,11 +64,6 @@ export class PriceMonitor extends Component {
       if (seq === this.sequence) this.state.loading = false;
     }
   }
-  company(id) {
-    if (id) this.state.params.company_ids = [id];
-    else delete this.state.params.company_ids;
-    this.load();
-  }
   preset(event) {
     const end = new Date();
     const start = new Date(end);
@@ -88,7 +83,6 @@ export class PriceMonitor extends Component {
   }
   async detail(row) {
     this.state.detail = await this.orm.call(MODEL, "detail", [
-      row.company_id,
       row.product_id,
       this.state.params,
     ]);
@@ -97,7 +91,6 @@ export class PriceMonitor extends Component {
   async notify() {
     const d = this.state.detail;
     const result = await this.orm.call(MODEL, "notify_manager", [
-      d.company_id,
       d.product_id,
       this.state.params,
     ]);
@@ -111,7 +104,6 @@ export class PriceMonitor extends Component {
       params: JSON.stringify(this.state.params),
     });
     if (item) {
-      q.set("company_id", this.state.detail.company_id);
       q.set("product_id", this.state.detail.product_id);
     }
     window.location.href = `/baseer_purchase_price_monitor/export?${q}`;

@@ -1,14 +1,20 @@
 import base64
 import hashlib
+import io
 from datetime import timedelta
 from decimal import Decimal
 from subprocess import SubprocessError
 from uuid import uuid4
 
+from PIL import Image, ImageOps
+
 from odoo import _, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
 from odoo.addons.baseer_pos_print_bridge.models.kitchen_document import _normalize_kitchen_jpeg_density
+
+
+A4_SHARE_SIZE = (1050, 1485)
 
 
 def _amount_text(value):
@@ -125,8 +131,13 @@ class EndDayPrint(models.Model):
         """Prepare a local file; the user selects the recipient in the share sheet."""
         values = self._end_day_print_values()
         raw, _width, _height, _digest = self._end_day_image(values, a4_image=True)
+        with Image.open(io.BytesIO(raw)) as source, io.BytesIO() as output:
+            # 127 DPI is five pixels per millimetre on an A4 portrait page.
+            with ImageOps.pad(source, A4_SHARE_SIZE, color='white', centering=(.5, 0)) as page:
+                page.save(output, 'JPEG', quality=94, optimize=True, dpi=(127, 127))
+            image = base64.b64encode(output.getvalue()).decode()
         return {
-            'image': base64.b64encode(raw).decode(),
+            'image': image,
             'filename': f'end-of-day-{self.business_date.isoformat()}.jpg',
         }
 
@@ -140,11 +151,12 @@ class EndDayPrint(models.Model):
         }
 
     def _end_day_image(self, values, single_line=False, a4_image=False):
-        html = str(self.env['ir.qweb']._render('baseer_end_of_day.end_of_day_thermal', {
-            'document': values, 'single_line': single_line, 'a4_image': a4_image,
+        template = 'end_of_day_share_image' if a4_image else 'end_of_day_thermal'
+        html = str(self.env['ir.qweb']._render(f'baseer_end_of_day.{template}', {
+            'document': values, 'single_line': single_line,
         }))
         try:
-            return self.env['baseer.print.job']._render_thermal_jpeg(html, 794 if a4_image else 576)
+            return self.env['baseer.print.job']._render_thermal_jpeg(html, A4_SHARE_SIZE[0] if a4_image else 576)
         except (OSError, SubprocessError, ValidationError) as error:
             raise UserError(_('The report image could not be prepared. Check the report length and try again.')) from error
 

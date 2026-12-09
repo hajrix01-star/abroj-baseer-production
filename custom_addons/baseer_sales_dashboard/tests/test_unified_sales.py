@@ -785,6 +785,12 @@ class TestUnifiedSales(AccountTestInvoicingCommon):
         })
         with self.assertRaises(AccessError):
             self._metrics(dashboard=dashboard)
+        filters = {'preset': 'custom', 'date_from': '2026-10-01', 'date_to': '2026-10-31'}
+        tender = dashboard.get_baseer_sales_metrics(filters, include_categories=False)['payment_performance']
+        self.assertTrue(tender['coverage']['method_complete'])
+        self.assertFalse(tender['categories'])
+        self.assertEqual(tender['rows'][0]['name'], methods[0].name)
+        self.assertEqual(tender['rows'][0]['sales']['value'], '100.00')
         category_rule.unlink()
         admin_rules.create({
             'name': 'Unified hidden POS payment fixture',

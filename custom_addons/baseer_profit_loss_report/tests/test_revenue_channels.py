@@ -4,7 +4,7 @@ from datetime import date
 from odoo.tests.common import TransactionCase, tagged
 from odoo.fields import Domain
 from types import SimpleNamespace
-from ..models.profit_loss import BaseerProfitLossReport
+from ..models.revenue_attribution import ProfitLossRevenueAttribution
 from ..models.revenue_channels import (
     allocate_channels, UNALLOCATED, tender_matches_order, reconcile_order_amounts,
     noorix_gross_channels, estimate_noorix_net,
@@ -76,7 +76,7 @@ class TestRevenueChannels(TransactionCase):
         class Env(dict):
             cr = Cursor()
         report = SimpleNamespace(env=Env({'pos.order.line': Model(), 'pos.payment': Model()}))
-        collect = BaseerProfitLossReport._channel_child_ids
+        collect = ProfitLossRevenueAttribution._channel_child_ids
         self.assertEqual(collect(report, SimpleNamespace(ids=[])), {'lines': {}, 'payments': {}})
         self.assertEqual(calls, [])
         ids = list(range(1, 1002)) + [1, 2, 1001]
@@ -137,7 +137,7 @@ class TestRevenueChannels(TransactionCase):
             cr = Cursor()
         report = SimpleNamespace(env=Env({'pos.payment': Model()}),
                                  _decimal=lambda value: Decimal(str(value)))
-        call = BaseerProfitLossReport._order_channels
+        call = ProfitLossRevenueAttribution._order_channels
         self.assertEqual(call(report, order, Decimal('100'), company),
                          {UNALLOCATED: ('', Decimal('100'))})
         tenders[0].amount = 115

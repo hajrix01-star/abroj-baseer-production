@@ -373,7 +373,6 @@ msgstr "متابعة عهد مندوبي المشتريات المسجلة عن�
 #. module: baseer_basser_workspace
 #: model:baseer.basser.workspace.item,name:baseer_basser_workspace.workspace_item_cashier_daily_purchase_report
 #: model:baseer.basser.workspace.item,name:baseer_basser_workspace.workspace_item_accountant_daily_purchase_report
-#: model:ir.ui.menu,name:baseer_basser_workspace.menu_basser_daily_purchase_report
 msgid "Daily purchase report"
 msgstr "تقرير المشتريات اليومي"
 

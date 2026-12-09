@@ -1,7 +1,7 @@
 /** @odoo-module **/
 
 import { expect, test } from "@odoo/hoot";
-import { allowedReports, initialReportKey, legacyReceivableActionOptions, reportsWithoutAccountingDuplicates } from "@baseer_reports_menu/report_hub";
+import { allowedReports, initialReportKey, legacyLedgerActionOptions, legacyReceivableActionOptions, reportsWithoutAccountingDuplicates } from "@baseer_reports_menu/report_hub";
 import { ReportSelector } from "@baseer_reports_menu/report_selector";
 
 class ReportComponent {}
@@ -11,7 +11,7 @@ test("retired receivables and visible accounting duplicates disappear from the h
     const activity = { key: "account_activity" };
     const receivable = { key: "aged_receivable" };
     const vat = { key: "vat" };
-    const reports = [profit, activity, receivable, vat];
+    const reports = [profit, activity, receivable, { key: "general_ledger" }, vat];
     const menus = [
         { xmlid: "baseer_report_engine.menu_aged_receivable", actionID: 10 },
         { xmlid: "baseer_report_engine.menu_profit_and_loss", actionID: 11 },
@@ -102,4 +102,16 @@ test("a legacy receivables link preserves a cutoff through the native report and
         stackPosition: "replaceCurrentAction",
         additionalContext: { baseer_legacy_receivable_cutoff: "2026-11-30" },
     });
+});
+
+test("legacy ledger links preserve the period and journals while dropping untrusted scope", () => {
+    const options = legacyLedgerActionOptions({ baseer_options: {
+        date_from: "2026-11-01", date_to: "2026-11-30", journal_ids: [8, 8, 7],
+        allowed_company_ids: [2], posted_only: false,
+    } });
+    expect(options).toEqual({ stackPosition: "replaceCurrentAction", additionalContext: {
+        baseer_legacy_general_ledger_options: { date_from: "2026-11-01", date_to: "2026-11-30", journal_ids: [8, 7] },
+    } });
+    expect(legacyLedgerActionOptions({ date_from: "2026-12-01", date_to: "2026-11-30", journal_ids: ["1"] }))
+        .toEqual({ stackPosition: "replaceCurrentAction", additionalContext: { baseer_legacy_general_ledger_options: {} } });
 });

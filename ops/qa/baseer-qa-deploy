@@ -209,6 +209,7 @@ load_policy() {
     local seen_spreadsheet_plus_retirement=0 spreadsheet_plus_retirement=0
     local seen_legacy_reports_retirement=0 legacy_reports_retirement=0
     local seen_aged_receivable_retirement=0 aged_receivable_retirement=0
+    local seen_general_ledger_retirement=0 general_ledger_retirement=0
     addon_retirement=''
     while IFS='=' read -r key value || [ -n "$key" ]; do
         case "$key" in
@@ -222,6 +223,7 @@ load_policy() {
             SPREADSHEET_PLUS_RETIREMENT) [ "$seen_spreadsheet_plus_retirement" -eq 0 ] || die 'duplicate Spreadsheet Plus retirement policy'; spreadsheet_plus_retirement=$value; seen_spreadsheet_plus_retirement=1 ;;
             LEGACY_REPORTS_RETIREMENT) [ "$seen_legacy_reports_retirement" -eq 0 ] || die 'duplicate legacy report retirement policy'; legacy_reports_retirement=$value; seen_legacy_reports_retirement=1 ;;
             AGED_RECEIVABLE_RETIREMENT) [ "$seen_aged_receivable_retirement" -eq 0 ] || die 'duplicate aged receivable retirement policy'; aged_receivable_retirement=$value; seen_aged_receivable_retirement=1 ;;
+            GENERAL_LEDGER_RETIREMENT) [ "$seen_general_ledger_retirement" -eq 0 ] || die 'duplicate general ledger retirement policy'; general_ledger_retirement=$value; seen_general_ledger_retirement=1 ;;
             POLICY_REVISION) [ "$seen_revision" -eq 0 ] || die 'duplicate POLICY_REVISION'; policy_revision=$value; seen_revision=1 ;;
             APPROVED_RUN_ID) [ "$seen_run" -eq 0 ] || die 'duplicate APPROVED_RUN_ID'; approved_run_id=$value; seen_run=1 ;;
             ''|'#'*) ;;
@@ -292,6 +294,16 @@ load_policy() {
             && [ "$seen_spreadsheet_plus_retirement" -eq 0 ] && [ "$seen_legacy_reports_retirement" -eq 0 ] \
             || die 'invalid aged receivable retirement policy'
         addon_retirement=aged_receivable
+    fi
+    if [ "$release_id" = baseer-general-ledger-retirement-qa ] || [ "$seen_general_ledger_retirement" -eq 1 ]; then
+        [ "$release_id" = baseer-general-ledger-retirement-qa ] && [ "$general_ledger_retirement" = 1 ] \
+            && [ "$policy_modules" = baseer_report_engine,baseer_reports_menu ] \
+            && [ "$seen_third_party" -eq 0 ] && [ "$seen_heritage_retirement" -eq 0 ] \
+            && [ "$seen_dashboard2_retirement" -eq 0 ] && [ "$seen_bwork_retirement" -eq 0 ] \
+            && [ "$seen_spreadsheet_plus_retirement" -eq 0 ] && [ "$seen_legacy_reports_retirement" -eq 0 ] \
+            && [ "$seen_aged_receivable_retirement" -eq 0 ] \
+            || die 'invalid general ledger retirement policy'
+        addon_retirement=general_ledger
     fi
 }
 
@@ -812,6 +824,11 @@ if [ -f "$old_release/AGED_RECEIVABLE_RETIRED" ]; then
         *,baseer_aged_receivable_report,*) die 'The legacy aged receivable addon is retired from this environment' ;;
     esac
 fi
+if [ -f "$old_release/GENERAL_LEDGER_RETIRED" ]; then
+    case ",$policy_modules," in
+        *,baseer_general_ledger_report,*) die 'The legacy general ledger addon is retired from this environment' ;;
+    esac
+fi
 if [ -f "$old_release/BWORK_RETIRED" ]; then
     [ -z "$bwork_requested" ] || die 'BWork is retired from this environment'
 fi
@@ -938,6 +955,13 @@ elif [ -n "$addon_retirement" ]; then
         install -d -o root -g root -m 0700 "$backup/retired-addons"
         mv -- "$retired_path" "$backup/retired-addons/"
         printf '%s\n' "$commit" > "$release/AGED_RECEIVABLE_RETIRED"
+    elif [ "$addon_retirement" = general_ledger ]; then
+        retired_path="$release/custom_addons/baseer_general_ledger_report"
+        [ ! -L "$release/custom_addons" ] && [ -d "$retired_path" ] && [ ! -L "$retired_path" ] \
+            || die 'General ledger runtime addon directory is unsafe'
+        install -d -o root -g root -m 0700 "$backup/retired-addons"
+        mv -- "$retired_path" "$backup/retired-addons/"
+        printf '%s\n' "$commit" > "$release/GENERAL_LEDGER_RETIRED"
     fi
 else
     compose_cmd run --rm --no-deps --entrypoint sh "$ODOO_SERVICE" -lc "$odoo_command" > "$backup/module-upgrade.log" 2>&1
@@ -967,6 +991,7 @@ if [ -n "$addon_retirement" ]; then
         spreadsheet_plus) removed_modules=baseer_spreadsheet_dashboards_plus ;;
         legacy_reports) removed_modules=baseer_trial_balance_report,baseer_balance_sheet_report,baseer_aged_payable_report ;;
         aged_receivable) removed_modules=baseer_aged_receivable_report ;;
+        general_ledger) removed_modules=baseer_general_ledger_report ;;
     esac
     printf '%s_RETIREMENT=GO\nREMOVED_MODULES=%s\n' "${addon_retirement^^}" "$removed_modules" | tee -a "$backup/result.env"
 fi

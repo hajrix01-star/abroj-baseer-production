@@ -10,6 +10,7 @@ from openpyxl import load_workbook
 from odoo import Command
 from odoo.exceptions import AccessError, ValidationError
 from odoo.tests.common import TransactionCase, tagged
+from odoo.addons.baseer_reports_menu.report_document import render_xlsx
 from odoo.addons.baseer_reports_menu.report_values import source_money
 from .test_general_ledger import TestGeneralLedger
 
@@ -71,9 +72,10 @@ class TestUnifiedExport(TransactionCase):
     def test_actual_files_and_optional_visual_evidence(self):
         exports = self.env['baseer.report.export']
         for lang, suffix in (('en_US', 'en'), ('ar_001', 'ar')):
+            document = self.report.with_context(lang=lang)._get_export_document(self.filters)
             for file_format in ('xlsx', 'pdf'):
-                payload, mime, filename = exports.with_context(lang=lang)._export('general_ledger', self.filters, file_format)
-                self.assertTrue(filename.endswith('.' + file_format))
+                payload = (render_xlsx(document) if file_format == 'xlsx' else
+                           exports.with_context(lang=lang)._render_pdf_documents([document], landscape=True))
                 if file_format == 'xlsx':
                     sheet = load_workbook(BytesIO(payload)).active
                     self.assertEqual(sheet.sheet_view.rightToLeft, suffix == 'ar')
@@ -83,7 +85,6 @@ class TestUnifiedExport(TransactionCase):
                             self.assertNotEqual(cell.data_type, 'f')
                     self.assertTrue(any(cell.data_type == 'n' and cell.value is not None for row in sheet for cell in row))
                 else:
-                    self.assertEqual(mime, 'application/pdf')
                     self.assertTrue(payload.startswith(b'%PDF-'))
                 target = os.environ.get('BASEER_EXPORT_EVIDENCE_DIR')
                 if target and os.path.isdir(target):

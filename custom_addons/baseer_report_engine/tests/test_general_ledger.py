@@ -4,12 +4,27 @@ import zipfile
 
 from odoo.service.model import call_kw
 from odoo.tests.common import tagged
+from odoo.tools.safe_eval import safe_eval
 
 from .common import EngineCase
 
 
 @tagged('post_install', '-at_install')
 class TestGeneralLedger(EngineCase):
+    def test_legacy_action_uses_the_canonical_ledger_without_a_second_menu(self):
+        action = self.env.ref('baseer_report_engine.action_legacy_general_ledger')
+        canonical = self.env.ref('baseer_report_engine.action_general_ledger')
+        self.assertEqual(action.tag, canonical.tag)
+        self.assertNotIn('baseer_legacy_general_ledger', safe_eval(canonical.context))
+        self.assertEqual(safe_eval(action.context), {
+            'report_code': 'general_ledger',
+            'baseer_legacy_general_ledger': True,
+            'baseer_options': {'posted_only': True},
+        })
+        self.assertFalse(self.env['ir.ui.menu'].with_context(active_test=False).search_count([
+            ('action', '=', f'ir.actions.client,{action.id}'),
+        ]))
+
     def test_large_page_offsets_and_unfold_all(self):
         from odoo import Command
         company = self._company('Ledger large pages')

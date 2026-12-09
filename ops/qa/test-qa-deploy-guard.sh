@@ -96,6 +96,7 @@ retirement_policy_case() (
         SPREADSHEET_PLUS_RETIREMENT=1) [ "$heritage_retirement:$addon_retirement" = 0:spreadsheet_plus ] ;;
         LEGACY_REPORTS_RETIREMENT=1) [ "$heritage_retirement:$addon_retirement" = 0:legacy_reports ] ;;
         AGED_RECEIVABLE_RETIREMENT=1) [ "$heritage_retirement:$addon_retirement" = 0:aged_receivable ] ;;
+        GENERAL_LEDGER_RETIREMENT=1) [ "$heritage_retirement:$addon_retirement" = 0:general_ledger ] ;;
         *) [ "$heritage_retirement:$addon_retirement" = 0: ] ;;
     esac
 )
@@ -155,7 +156,7 @@ for environment in qa production; do
                 retirement_policy_case "$wrapper" baseer-zatca-test ZATCA_BOOTSTRAP_RECOMPUTE=1 \
                     baseer_zatca_pos_scope DASHBOARD2_RETIREMENT=1
         fi
-        for family in dashboard2 bwork spreadsheet_plus legacy_reports aged_receivable; do
+        for family in dashboard2 bwork spreadsheet_plus legacy_reports aged_receivable general_ledger; do
             addon_retirement_helper_case "$wrapper" 100644 "$family"
             expect_failed "$wrapper-$family-missing-helper" 'addon retirement helper is missing or unsafe' \
                 addon_retirement_helper_case "$wrapper" missing "$family"
@@ -208,6 +209,18 @@ for environment in qa production; do
             retirement_policy_case "$wrapper" "$ar_target" AGED_RECEIVABLE_RETIREMENT=1 "$ar_modules" AGED_RECEIVABLE_RETIREMENT=1
         expect_failed "$wrapper-aged-receivable-other-mode" 'invalid aged receivable retirement policy' \
             retirement_policy_case "$wrapper" "$legacy_target" LEGACY_REPORTS_RETIREMENT=1 baseer_report_engine AGED_RECEIVABLE_RETIREMENT=1
+        gl_target="baseer-general-ledger-retirement-${environment/production/prod}"
+        retirement_policy_case "$wrapper" "$gl_target" GENERAL_LEDGER_RETIREMENT=1 "$ar_modules"
+        expect_failed "$wrapper-general-ledger-wrong-release" 'invalid general ledger retirement policy' \
+            retirement_policy_case "$wrapper" baseer-other-test GENERAL_LEDGER_RETIREMENT=1 "$ar_modules"
+        expect_failed "$wrapper-general-ledger-missing-flag" 'invalid general ledger retirement policy' \
+            retirement_policy_case "$wrapper" "$gl_target" '' "$ar_modules"
+        expect_failed "$wrapper-general-ledger-wrong-scope" 'invalid general ledger retirement policy' \
+            retirement_policy_case "$wrapper" "$gl_target" GENERAL_LEDGER_RETIREMENT=1 baseer_tax_report
+        expect_failed "$wrapper-general-ledger-duplicate" 'duplicate general ledger retirement policy' \
+            retirement_policy_case "$wrapper" "$gl_target" GENERAL_LEDGER_RETIREMENT=1 "$ar_modules" GENERAL_LEDGER_RETIREMENT=1
+        expect_failed "$wrapper-general-ledger-other-mode" 'invalid general ledger retirement policy' \
+            retirement_policy_case "$wrapper" "$ar_target" AGED_RECEIVABLE_RETIREMENT=1 "$ar_modules" GENERAL_LEDGER_RETIREMENT=1
     done
 done
 
@@ -329,7 +342,7 @@ addon_retirement_route_case() (
     select_active_target
     verify_addon_retirement_route
 )
-for family in dashboard2 bwork spreadsheet_plus legacy_reports aged_receivable; do
+for family in dashboard2 bwork spreadsheet_plus legacy_reports aged_receivable general_ledger; do
     addon_retirement_route_case "$preview_route" 0 "$family"
     expect_failed "$family-unrehearsed-primary" 'requires the reviewed active QA route' addon_retirement_route_case "$primary_route" 0 "$family"
     expect_failed "$family-explicit-preview" 'requires the reviewed active QA route' addon_retirement_route_case "$preview_route" 1 "$family"

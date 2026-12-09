@@ -334,9 +334,11 @@ class BasserWorkspaceCase(TransactionCase):
             workspace.open_workspace_item(
                 self.env.ref('baseer_basser_workspace.workspace_item_cashier_daily_purchase_report').id
             )
-        owner_menu = self.env.ref('baseer_basser_workspace.menu_basser_daily_purchase_report')
-        self.assertEqual(owner_menu.action, menu.action)
-        self.assertIn(owner_menu.id, self.env['ir.ui.menu'].with_user(self._user('owner'))._visible_menu_ids())
+        self.assertFalse(self.env.ref(
+            'baseer_basser_workspace.menu_basser_daily_purchase_report', raise_if_not_found=False,
+        ))
+        self.assertIn(menu.id, self.env['ir.ui.menu'].with_user(self._user('owner'))._visible_menu_ids())
+        self.assertEqual(menu.action, self.env.ref('baseer_purchase_daily_report.action_daily_purchase_report'))
 
     def test_basser_t02_configuration_cannot_expose_unapproved_or_server_actions(self):
         owner = self._user('owner')

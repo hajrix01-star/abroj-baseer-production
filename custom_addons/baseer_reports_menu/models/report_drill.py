@@ -6,7 +6,6 @@ from odoo.exceptions import AccessError, ValidationError
 
 PROVIDERS = {
     'activity': 'baseer.account.activity',
-    'general_ledger': 'baseer.general.ledger.report',
     'profit_loss': 'baseer.profit.loss.report',
     'vat': 'baseer.tax.report.wizard',
     'tobacco': 'baseer.pos.tobacco.report.wizard',

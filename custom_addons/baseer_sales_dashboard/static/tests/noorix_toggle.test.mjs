@@ -221,3 +221,22 @@ for (const [name, Type, method] of [["sales", Sales, "get_baseer_sales_metrics"]
         assert.equal(component.state.payload, null);
     });
 }
+
+test("sales source rows follow the selected payload and omit only zero amounts", () => {
+    const component = report(Sales);
+    const makeRow = (key, value, available = true) => ({ key, sales: { value, available } });
+    const zero = makeRow("pos", "0.00");
+    const refund = makeRow("sales", "-0.01");
+    const restaurant = makeRow("restaurant", "88610.00");
+    const unavailable = makeRow("unknown", null, false);
+    assert.equal(component.sourceRows.length, 0);
+
+    component.state.payload = { source_breakdown: [zero, restaurant, refund, unavailable] };
+    assert.deepEqual(component.sourceRows, [restaurant, refund, unavailable]);
+    assert.equal(component.state.payload.source_breakdown.length, 4);
+
+    component.state.payload = { source_breakdown: [makeRow("restaurant", "-0.00"), zero] };
+    assert.deepEqual(component.sourceRows, []);
+    component.state.payload = { source_breakdown: [makeRow("pos", "1.00")] };
+    assert.equal(component.sourceRows[0].key, "pos");
+});

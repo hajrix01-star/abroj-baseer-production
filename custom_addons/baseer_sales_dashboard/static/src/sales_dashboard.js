@@ -23,12 +23,10 @@ export class BaseerSalesDashboard extends Component {
         this.orm = useService("orm");
         this.action = useService("action");
         this.state = useState({
-            payload: null, loading: true, error: "", shiftMetric: "sales",
-            shiftTab: "chart", paymentTab: "chart",
+            payload: null, loading: true, error: "", paymentTab: "chart",
             includeNoorix: getNoorixSelection(this.noorixSelectionScope),
         });
         this.salesRef = useRef("salesChart");
-        this.shiftRef = useRef("shiftChart");
         this.paymentRef = useRef("paymentChart");
         this.categoryRef = useRef("categoryChart");
         this.rootRef = useRef("dashboard");
@@ -51,7 +49,7 @@ export class BaseerSalesDashboard extends Component {
         useEffect(() => {
             this.drawCharts();
             return () => this.destroyCharts();
-        }, () => [this.state.payload, this.state.shiftMetric, this.state.shiftTab, this.state.paymentTab]);
+        }, () => [this.state.payload, this.state.paymentTab]);
         onWillUnmount(() => {
             unsubscribeNoorix();
             this.disposed = true;
@@ -100,7 +98,10 @@ export class BaseerSalesDashboard extends Component {
         setNoorixSelection(this.noorixSelectionScope, included);
         return this.load();
     }
-    get sourceRows() { return this.state.payload?.source_breakdown || []; }
+    get sourceRows() {
+        const rows = this.state.payload?.source_breakdown || [];
+        return rows.filter(({ sales }) => !sales.available || Number(sales.value) !== 0);
+    }
     openSalesSource(row) {
         if (row.source_action) { return this.action.doAction(row.source_action); }
     }
@@ -121,10 +122,6 @@ export class BaseerSalesDashboard extends Component {
             comparison: _t("Compared with"), previous: _t("Previous"),
             sales: _t("Sales"), customers: _t("Customers"),
             chartTitle: _t("Sales and customers"),
-            shifts: _t("Summary shift performance"), shift: _t("Shift"),
-            metric: _t("Metric"), averageBill: _t("Average bill"),
-            shiftEmpty: _t("No recorded shifts in this period"),
-            shiftUnavailable: _t("This metric is unavailable for the recorded shifts"),
             payments: _t("Sales by payment category"), paymentMethod: _t("Payment category"),
             paymentScope: _t("Summary allocations and POS payments; invoice receipts are not inferred"),
             knownCustomers: _t("Recorded customer counts are partial when source rows have no guest count."),
@@ -198,29 +195,6 @@ export class BaseerSalesDashboard extends Component {
         }
     }
 
-    get shiftRows() { return this.state.payload?.shift_performance?.rows || []; }
-    get shiftMetricId() { return `baseer_sales_shift_metric_${this.props.dashboardId}`; }
-    get shiftMetrics() {
-        return [
-            { key: "sales", label: this.salesAxisLabel, money: true },
-            { key: "customers", label: this.customersAxisLabel, money: false },
-            { key: "average_bill", label: `${_t("Average bill")} (${this.state.payload?.company.currency || ""})`, money: true },
-        ];
-    }
-    get selectedShiftMetric() { return this.shiftMetrics.find((metric) => metric.key === this.state.shiftMetric); }
-    get hasShiftData() { return this.shiftRows.some((row) => row.has_data); }
-    get hasShiftMetric() { return this.shiftRows.some((row) => row.cards[this.state.shiftMetric]?.available); }
-
-    onShiftMetricChange(event) {
-        if (this.shiftMetrics.some((metric) => metric.key === event.target.value)) {
-            this.state.shiftMetric = event.target.value;
-        }
-    }
-
-    openShiftSources(row) {
-        if (row.has_data && row.source_action) { return this.action.doAction(row.source_action); }
-    }
-
     get paymentRows() { return this.state.payload?.payment_performance?.categories || []; }
     get paymentCoverage() { return this.state.payload?.payment_performance?.coverage; }
     get paymentPerformance() { return this.state.payload?.payment_performance; }
@@ -235,7 +209,7 @@ export class BaseerSalesDashboard extends Component {
     panelId(section) { return `baseer_sales_${this.props.dashboardId}_${section}_panel`; }
 
     selectTab(section, tab) {
-        if (["shift", "payment"].includes(section) && ["chart", "details"].includes(tab)) {
+        if (section === "payment" && ["chart", "details"].includes(tab)) {
             this.state[`${section}Tab`] = tab;
         }
     }
@@ -344,47 +318,7 @@ export class BaseerSalesDashboard extends Component {
                 },
             });
             this.charts.push(chart);
-        this.drawShiftChart(font, rtl);
         this.drawPaymentChart(font, rtl);
-    }
-
-    drawShiftChart(font, rtl) {
-        if (this.state.shiftTab !== "chart" || !this.shiftRef.el || !this.hasShiftMetric) { return; }
-        const rows = this.shiftRows;
-        const metric = this.selectedShiftMetric;
-        const color = metric.money ? "#69afe5" : "#ba7428";
-        this.charts.push(new Chart(this.shiftRef.el, {
-            type: "bar",
-            data: {
-                labels: rows.map((row) => row.label),
-                datasets: [{
-                    label: metric.label,
-                    data: rows.map((row) => row.cards[metric.key].available ? chartCoordinate(row.cards[metric.key].value) : null),
-                    backgroundColor: color, borderRadius: 2, maxBarThickness: 48,
-                }],
-            },
-            options: {
-                responsive: true, maintainAspectRatio: false, animation: false,
-                font: { family: font },
-                plugins: {
-                    legend: { display: false },
-                    tooltip: {
-                        rtl, textDirection: rtl ? "rtl" : "ltr",
-                        titleFont: { family: font }, bodyFont: { family: font },
-                        callbacks: { label: (context) => `${metric.label}: ${rows[context.dataIndex].cards[metric.key].display}` },
-                    },
-                },
-                scales: {
-                    x: { grid: { display: false }, ticks: { font: { family: font, size: 11 } } },
-                    y: {
-                        beginAtZero: true,
-                        title: { display: true, text: metric.label, font: { family: font, size: 11 } },
-                        grid: { color: "rgba(128,128,128,0.12)" },
-                        ticks: { ...(metric.money ? {} : { precision: 0 }), callback: (value) => String(value), font: { family: font, size: 11 } },
-                    },
-                },
-            },
-        }));
     }
 
     drawPaymentChart(font, rtl) {

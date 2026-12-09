@@ -48,7 +48,7 @@ def _category_name_key(value):
 class SalesDashboard(models.Model):
     _inherit = 'spreadsheet.dashboard'
 
-    baseer_dashboard_kind = fields.Selection([('sales_summary', 'Sales summaries')], readonly=True, copy=False)
+    baseer_dashboard_kind = fields.Selection([('sales_summary', 'Sales')], readonly=True, copy=False)
 
     def _baseer_source_bounds(self):
         source = self.env['baseer.pos.summary']
@@ -265,32 +265,13 @@ class SalesDashboard(models.Model):
         return {'data': data, 'cards': cards, 'has_sample': any(row['has_sales'] for row in data['days']),
                 'issues': {'missing_customers': len(missing), 'missing_complete_customers': missing_complete}}
 
-    def _baseer_source_action(self, company, first, last, period_scope=None):
+    def _baseer_source_action(self, company, first, last):
         domain = [('company_id', '=', company.id), ('state', '=', 'approved')]
         domain += [('business_date', '>=', first.isoformat()), ('business_date', '<=', last.isoformat())] if first and last else [('id', '=', False)]
-        if period_scope:
-            domain.append(('period_scope', '=', period_scope))
         return {'type': 'ir.actions.act_window', 'name': _('Approved sales summaries'),
                 'res_model': 'baseer.pos.summary', 'view_mode': 'list,form',
                 'views': [(False, 'list'), (False, 'form')], 'domain': domain,
                 'context': {'create': False, 'allowed_company_ids': [company.id]}}
-
-    def _baseer_shift_performance(self, company, first, last):
-        source = self.env['baseer.pos.summary']
-        records = source.search(self._baseer_source_action(company, first, last)['domain']) if first and last else source
-        rows = []
-        for key, label in [('morning', _('Morning')), ('evening', _('Evening')), ('all', _('Full day'))]:
-            selected = records.filtered(lambda row: row.period_scope == key)
-            sales = sum((money(row.amount_gross) for row in selected), ZERO)
-            customers = sum(selected.mapped('customer_count'))
-            missing = len(selected.filtered(lambda row: row.amount_gross > 0 and not row.customer_count))
-            rows.append({'key': key, 'label': label, 'has_data': bool(selected), 'summary_count': len(selected),
-                         'missing_customers': missing,
-                         'cards': {'sales': _card(sales, bool(selected)),
-                                   'customers': _card(customers, bool(selected), integer=True),
-                                   'average_bill': _card(sales / Decimal(customers) if customers else None, bool(selected) and not missing)},
-                         'source_action': self._baseer_source_action(company, first, last, key)})
-        return {'rows': rows}
 
     def _baseer_payment_performance(self, company, first, last, recorded_sales):
         """Declared sales allocations only; never bank/platform settlement."""
@@ -482,6 +463,5 @@ class SalesDashboard(models.Model):
             'issues': current['issues'], 'has_data': current['has_sample'],
             'timeline': scoped._baseer_timeline(current['data']['days'], granularity),
             'source_action': scoped._baseer_source_action(company, first, last),
-            'shift_performance': scoped._baseer_shift_performance(company, first, last),
             'payment_performance': scoped._baseer_payment_performance(company, first, last, totals['recorded_sales']),
         }

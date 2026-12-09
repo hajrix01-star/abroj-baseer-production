@@ -141,7 +141,7 @@
         h2 { font-size: 17px; margin: 4px 0 0; }
     }
     .o_baseer_sales_empty { border: 1px dashed var(--baseer-sales-border); border-radius: 8px; background: var(--view-bg, #fff); }
-    .o_baseer_sales_performance_cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+    .o_baseer_sales_performance_cards { margin-top: 14px; }
     .o_baseer_sales_performance_card {
         min-width: 0;
         background: var(--view-bg, #fff);
@@ -154,8 +154,7 @@
     .o_baseer_sales_tabs .nav-link { font-size: 12px; padding: 7px 14px; }
     .o_baseer_sales_tabs .nav-link:focus-visible { outline: 2px solid var(--primary, #71639e); outline-offset: -3px; }
     .o_baseer_sales_tabpanel { min-width: 0; min-height: 270px; }
-    .o_baseer_sales_metric_selector { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: 12px; }
-    .o_baseer_sales_shift_table {
+    .o_baseer_sales_payment_table {
         table-layout: fixed;
         font-size: 12px;
         th, td { padding: 10px 5px; vertical-align: middle; overflow-wrap: anywhere; }
@@ -166,14 +165,7 @@
         thead th:not(:first-child) { text-align: end; }
         .btn-link { font-size: inherit; text-align: start; }
     }
-    .o_baseer_sales_shift_note { font-size: 11px; line-height: 1.5; margin: 12px 0 0; }
-    .o_baseer_sales_shift_chart {
-        header { justify-content: flex-end; }
-        label { font-size: 12px; }
-        select { width: auto; max-width: 80%; }
-    }
-    .o_baseer_sales_shift_canvas { position: relative; height: 215px; min-width: 0; }
-    .o_baseer_sales_shift_empty { display: flex; align-items: center; justify-content: center; min-height: 215px; text-align: center; font-size: 12px; }
+    .o_baseer_sales_payment_empty { display: flex; align-items: center; justify-content: center; min-height: 215px; text-align: center; font-size: 12px; }
     .o_baseer_sales_payments { margin-top: 14px; }
     .o_baseer_sales_payment_canvas { position: relative; height: 270px; min-width: 0; }
     .o_baseer_sales_payment_coverage {
@@ -244,7 +236,7 @@
         .o_baseer_sales_cards { gap: 8px; }
         .o_baseer_sales_card { flex: 0 1 calc(50% - 4px); width: calc(50% - 4px); padding: 10px 8px; }
         .o_baseer_sales_card_value > span { font-size: clamp(19px, 5.5vw, 25px); }
-        .o_baseer_sales_charts, .o_baseer_sales_performance_cards { grid-template-columns: minmax(0, 1fr); }
+        .o_baseer_sales_charts { grid-template-columns: minmax(0, 1fr); }
         .o_baseer_sales_performance_card { padding: 14px 10px; }
         .o_baseer_sales_chart_card { padding: 14px 12px; }
         .o_baseer_sales_canvas { height: 280px; }

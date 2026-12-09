@@ -16,12 +16,12 @@
     <t t-name="baseer_purchase_price_monitor.TableRow">
         <tr t-on-click="() =&gt; this.detail(row)">
             <td>
-                <b t-esc="row.product"/>
+                <b t-esc="row.product"/><small class="pm_sub" t-esc="row.category"/>
             </td>
             <td t-esc="row.vendor"/>
             <td>
-                <t t-esc="fmt(row.last)"/>
-                <t t-esc="row.currency"/>
+                <span dir="ltr"><t t-esc="fmt(row.last) + ' ' + row.currency"/></span>
+                <small class="pm_sub">/ <t t-esc="row.uom"/></small>
             </td>
             <td t-esc="fmt(row.previous)"/>
             <td t-esc="fmt(row.avg)"/>
@@ -45,30 +45,24 @@
         </tr>
     </t>
     <t t-name="baseer_purchase_price_monitor.SidePanel">
-        <div>
-            <div class="pm_card">
-                <h2>تنبيهات ذكية</h2>
-                <t t-foreach="alerts" t-as="alert" t-key="alert_index">
-                    <div t-att-class="'pm_alert ' + alert.type" t-on-click="() =&gt; this.detail(alert)">
-                        <b t-esc="alert.title"/>
-                        <div t-esc="alert.text"/>
-                        <small t-esc="alert.meta"/>
+        <div class="pm_overview">
+            <section class="pm_card pm_alerts">
+                <div class="pm_alert_header">
+                    <button type="button" class="pm_alert_toggle" t-on-click="toggleAlerts" t-att-aria-expanded="!state.alertsCollapsed"><strong>تنبيهات ذكية (<t t-esc="alerts.length"/>)</strong><span t-esc="state.alertsCollapsed ? '▾' : '▴'"/></button>
+                    <div class="pm_alert_actions"><button t-if="alerts.length" type="button" class="pm_chip" t-on-click="hideAllAlerts">إخفاء الكل</button><button t-if="hiddenAlertCount" type="button" class="pm_chip" t-on-click="restoreAlerts">إظهار المخفية (<t t-esc="hiddenAlertCount"/>)</button></div>
+                </div>
+                <div t-if="state.alertsCollapsed" class="pm_alert_summary"><t t-esc="alerts.length"/> تنبيه ظاهر<t t-if="alerts.length"> · <t t-esc="alerts[0].title"/></t></div>
+                <div t-else="" class="pm_alert_grid">
+                    <div t-foreach="alerts" t-as="alert" t-key="this.alertKey(alert)" t-att-class="'pm_alert ' + alert.type" t-on-click="() =&gt; this.detail(alert)">
+                        <button type="button" class="pm_alert_close" aria-label="إخفاء التنبيه" t-on-click.stop="() =&gt; this.hideAlert(alert)">✕</button>
+                        <b t-esc="alert.title"/><div t-esc="alert.text"/><small t-esc="alert.meta"/>
                     </div>
-                </t>
-            </div>
-            <div class="pm_card">
+                    <span t-if="!alerts.length" class="pm_alert_summary">لا توجد تنبيهات ظاهرة</span>
+                </div>
+            </section>
+            <div class="pm_card pm_vendors">
                 <h2>الموردون الأكثر رفعاً للأسعار</h2>
-                <t t-foreach="state.data.vendors" t-as="vendor" t-key="vendor.name">
-                    <div class="pm_vendor">
-                        <span>
-                            <t t-esc="vendor.name"/>
-                        </span>
-                        <div class="pm_bar">
-                            <i t-att-class="vendor.change &lt; 0 ? 'negative' : vendor.change &lt; 10 ? 'moderate' : ''" t-att-style="bar(vendor.change)"/>
-                        </div>
-                        <span t-att-class="vendor.change &gt;= 0 ? 'up' : 'down'" t-esc="pct(vendor.change)"/>
-                    </div>
-                </t>
+                <t t-foreach="state.data.vendors" t-as="vendor" t-key="vendor.name"><div class="pm_vendor"><span t-esc="vendor.name"/><div class="pm_bar"><i t-att-class="vendor.change &lt; 0 ? 'negative' : vendor.change &lt; 10 ? 'moderate' : ''" t-att-style="bar(vendor.change)"/></div><span t-att-class="vendor.change &gt;= 0 ? 'up' : 'down'" t-esc="pct(vendor.change)"/></div></t>
             </div>
         </div>
     </t>
@@ -82,8 +76,8 @@
                             <span class="pm_tag red" t-esc="pct(state.detail.change)"/>
                             <span t-if="state.detail.opportunity" class="pm_tag red">💰 فرصة توفير</span>
                         </h2>
-                        <small>
-                            السجل والتحليل وأفضل مورد</small>
+                        <small>السجل والتحليل وأفضل مورد</small>
+                        <div t-if="state.detail.mixed_uom" class="pm_tag">🔄 مشتريات بوحدات مختلفة (تم توحيد السعر لكل <t t-esc="state.detail.uom"/>)</div>
                     </div>
                     <button class="pm_chip" t-on-click="() =&gt; state.detail = null">✕</button>
                 </div>
@@ -174,6 +168,7 @@
                         </div>
                     </div>
                 </div>
+                <div t-if="state.detail.excluded_lines" class="pm_excluded"><b>⚠️ بنود مستبعدة من المقارنة</b><div t-foreach="state.detail.excluded" t-as="e" t-key="e_index"><t t-esc="e.date"/> · <a href="#" class="pm_link" title="فتح الفاتورة ↗" t-on-click.prevent="() =&gt; this.openBill(e.move_id)" t-esc="e.ref"/> · <t t-esc="e.reason"/></div></div>
                 <h3>سجل المشتريات · آخر 50</h3>
                 <table>
                     <tr>
@@ -181,17 +176,18 @@
                         <th>الفاتورة</th>
                         <th>المورد</th>
                         <th>الكمية</th>
-                        <th>سعر الوحدة</th>
+                        <th>سعر الوحدة (لكل <t t-esc="state.detail.uom"/>)</th>
                         <th>مقابل أفضل مورد</th>
                     </tr>
                     <t t-foreach="state.detail.history" t-as="h" t-key="h_index">
                         <tr>
                             <td t-esc="h.date"/>
-                            <td t-esc="h.ref"/>
+                            <td><a href="#" class="pm_link" title="فتح الفاتورة ↗" t-on-click.prevent="() =&gt; this.openBill(h.move_id)" t-esc="h.ref"/></td>
                             <td t-esc="h.vendor"/>
                             <td>
                                 <t t-esc="fmt(h.qty)"/>
                                 <t t-esc="state.detail.uom"/>
+                                <small t-if="h.purchase_uom_id !== state.detail.uom_id" class="pm_sub">اشتُري <t t-esc="fmt(h.purchase_qty)"/> <t t-esc="h.purchase_uom"/> ← محوّل لكل <t t-esc="state.detail.uom"/></small>
                             </td>
                             <td t-esc="fmt(h.price)"/>
                             <td>
@@ -209,6 +205,12 @@
         <t t-if="state.data">
             <div class="pm_filters">
                 <span class="pm_live">● مباشر</span>
+                <input class="pm_chip pm_search" placeholder="ابحث عن صنف…" maxlength="100" t-att-value="state.params.search" t-on-input="search"/>
+                <select class="pm_chip" t-on-change="category" t-att-value="state.params.category_id || ''">
+                    <option value="">كل الفئات</option>
+                    <t t-foreach="state.data.categories" t-as="c" t-key="c.id"><option t-att-value="c.id" t-esc="c.name"/></t>
+                </select>
+                <button t-if="state.params.search || state.params.category_id" class="pm_chip" t-on-click="clearFilters">مسح الفلاتر</button>
                 <select class="pm_chip" t-on-change="preset" t-att-value="state.period">
                     <option value="30">آخر 30 يوم</option>
                     <option value="7">آخر 7 أيام</option>
@@ -258,7 +260,10 @@
                     <small>توفير ممكن <t t-esc="fmt(state.data.kpis.monthly_saving)"/> شهرياً</small>
                 </div>
             </div>
-            <div t-if="!state.data.count" class="pm_card">لا توجد فواتير موردين بأصناف في هذه الفترة</div>
+            <div t-if="state.params.search || state.params.category_id" class="pm_filter_notice">النتائج مفلترة: <t t-if="categoryName">الفئة <t t-esc="categoryName"/> · </t><t t-if="state.params.search">بحث «<t t-esc="state.params.search"/>» </t>— KPIs والتنبيهات تخص الأصناف المعروضة فقط</div>
+            <div t-if="state.data.excluded.count" class="pm_filter_notice">⚠️ <t t-esc="state.data.excluded.count"/> بند فاتورة استُبعدت من المقارنة لأن وحدة الشراء لا تتحول لوحدة الصنف · <t t-esc="state.data.excluded.products"/> صنف</div>
+            <div t-if="!state.data.count" class="pm_card"><t t-if="state.params.search || state.params.category_id">لا توجد أصناف مطابقة للفلاتر</t><t t-else="">لا توجد فواتير موردين بأصناف في هذه الفترة</t></div>
+            <t t-call="baseer_purchase_price_monitor.SidePanel"/>
             <div class="pm_grid">
                 <div class="pm_card pm_table">
                     <h2>الأصناف حسب تغيّر السعر <small>مرتبة من الأعلى ارتفاعاً · اضغط على الصنف لتشوف كل فواتيره · <t t-esc="state.data.count"/> صنف، أول 200</small>
@@ -266,7 +271,7 @@
                     <table>
                         <thead>
                             <tr>
-                                <th>الصنف · الشركة</th>
+                                <th>الصنف · الفئة</th>
                                 <th>المورد</th>
                                 <th>آخر سعر</th>
                                 <th>السابق</th>
@@ -285,7 +290,6 @@
                         </tbody>
                     </table>
                 </div>
-                <t t-call="baseer_purchase_price_monitor.SidePanel"/>
             </div>
         </t>
     </t>

@@ -59,6 +59,9 @@ class TestRpcRegressions(EngineCase):
     def test_pdf_rendering_and_report_action(self):
         company = self._company('PDF test')
         engine = self._engine(company)
+        paper_format = self.env.ref('baseer_report_engine.action_report_pdf').paperformat_id
+        self.assertEqual(paper_format.format, 'A4')
+        self.assertEqual(paper_format.orientation, 'Portrait')
         action = engine.export_pdf('balance_sheet', self._options())
         self.assertEqual(action['type'], 'ir.actions.act_window')
         company.external_report_layout_id = self.env.ref('web.external_layout_standard')
@@ -82,3 +85,33 @@ class TestRpcRegressions(EngineCase):
             self.assertEqual(kind, 'html')
             self.assertIn(b'Balance Sheet', html)
             self.assertIn(b'class="page"', html)
+
+    def test_pdf_wide_comparisons_preserve_columns_and_amounts(self):
+        company = self._company('Wide PDF test')
+        journal = self._journal(company, 'WPDF')
+        cash = self._account(company, '1000', 'asset_cash')
+        income = self._account(company, '4000', 'income')
+        self._entry(company, journal, '2041-04-15', cash, income, 123456.78)
+        pdf = self.env['report.baseer_report_engine.report_pdf'].with_company(company).with_context(
+            allowed_company_ids=[company.id],
+        )
+        options = self._options(date_from='2041-04-01', date_to='2041-04-30', comparison=12)
+        for code in ('profit_and_loss', 'trial_balance'):
+            with self.subTest(report=code):
+                result = pdf._get_report_values([], {'report_code': code, 'options': options})
+                original, panels = result['payload'], result['pdf_tables']
+                self.assertGreater(len(panels), 1)
+                self.assertEqual([col for panel in panels for col in panel['columns']], original['columns'])
+                groups = original.get('column_groups')
+                if groups:
+                    self.assertEqual([group for panel in panels for group in panel['column_groups']], groups)
+                for index, line in enumerate(original['lines']):
+                    self.assertEqual(
+                        [amount for panel in panels for amount in panel['lines'][index]['amounts']],
+                        line['amounts'],
+                    )
+                    for account_index, account in enumerate(line.get('accounts', [])):
+                        self.assertEqual(
+                            [amount for panel in panels for amount in panel['lines'][index]['accounts'][account_index]['amounts']],
+                            account['amounts'],
+                        )

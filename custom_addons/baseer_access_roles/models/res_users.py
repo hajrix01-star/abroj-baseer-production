@@ -154,13 +154,6 @@ class ResUsers(models.Model):
                 raise ValidationError(self.env._('Assign Baseer roles using the Access Role selector.'))
             if role in ('accountant', 'cashier', 'pos_cashier'):
                 allowed = expected.all_implied_ids | optional
-                if role in ('cashier', 'pos_cashier'):
-                    bwork_operator = self.env.ref(
-                        'baseer_bwork_procurement.group_bwork_procurement_operator',
-                        raise_if_not_found=False,
-                    )
-                    if bwork_operator:
-                        allowed |= bwork_operator
                 if actual - allowed:
                     raise ValidationError(self.env._('These groups exceed the selected access role. Switch to manual access first.'))
 

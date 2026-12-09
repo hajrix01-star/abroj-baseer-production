@@ -915,7 +915,7 @@ export class ProcurementCatalog extends Component {
             return;
         } else {
             if (this.state.existingRequest && !this.state.existingRequest.can_add_materials) {
-                this.notification.add(_t("New materials cannot be added after handover or to a BWork request."), { type: "warning" });
+                this.notification.add(_t("New materials cannot be added after handover."), { type: "warning" });
                 return;
             }
             this.state.cart.push({

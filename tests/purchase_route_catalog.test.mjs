@@ -622,7 +622,7 @@ test('multiple new receipt rows match their own quote identities', () => {
     assert.equal(c.quoteLine({ line_id: 4, option_id: 2 }).line_total_text, '5.00');
 });
 
-test('handover and BWork flags prevent unsupportable temporary additions', () => {
+test('handover prevents unsupportable temporary additions', () => {
     for (const state of ['sent', 'received']) {
         const c = cartComponent({ id: 3, state, can_add_materials: false });
         c.add(receiptOption);

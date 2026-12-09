@@ -54,7 +54,6 @@ parse_policy() {
     local seen_heritage_retirement=0 seen_dashboard2_retirement=0
     heritage_retirement=0
     dashboard2_retirement=0
-    local seen_bwork_retirement=0 bwork_retirement=0
     local seen_spreadsheet_plus_retirement=0 spreadsheet_plus_retirement=0
     local seen_legacy_reports_retirement=0 legacy_reports_retirement=0
     local seen_aged_receivable_retirement=0 aged_receivable_retirement=0
@@ -69,7 +68,6 @@ parse_policy() {
             ZATCA_BOOTSTRAP_RECOMPUTE) [ "$seen_zatca_bootstrap" -eq 0 ] || die 'duplicate ZATCA bootstrap policy'; zatca_bootstrap_recompute=$value; seen_zatca_bootstrap=1 ;;
             HERITAGE_RETIREMENT) [ "$seen_heritage_retirement" -eq 0 ] || die 'duplicate Heritage retirement policy'; heritage_retirement=$value; seen_heritage_retirement=1 ;;
             DASHBOARD2_RETIREMENT) [ "$seen_dashboard2_retirement" -eq 0 ] || die 'duplicate Dashboard 2 retirement policy'; dashboard2_retirement=$value; seen_dashboard2_retirement=1 ;;
-            BWORK_RETIREMENT) [ "$seen_bwork_retirement" -eq 0 ] || die 'duplicate BWork retirement policy'; bwork_retirement=$value; seen_bwork_retirement=1 ;;
             SPREADSHEET_PLUS_RETIREMENT) [ "$seen_spreadsheet_plus_retirement" -eq 0 ] || die 'duplicate Spreadsheet Plus retirement policy'; spreadsheet_plus_retirement=$value; seen_spreadsheet_plus_retirement=1 ;;
             LEGACY_REPORTS_RETIREMENT) [ "$seen_legacy_reports_retirement" -eq 0 ] || die 'duplicate legacy report retirement policy'; legacy_reports_retirement=$value; seen_legacy_reports_retirement=1 ;;
             AGED_RECEIVABLE_RETIREMENT) [ "$seen_aged_receivable_retirement" -eq 0 ] || die 'duplicate aged receivable retirement policy'; aged_receivable_retirement=$value; seen_aged_receivable_retirement=1 ;;
@@ -86,6 +84,7 @@ parse_policy() {
     declare -A names=()
     for module in "${modules[@]}"; do
         [[ "$module" =~ ^(baseer_[a-z0-9_]+|abroj_website|abroj_project_costing|abroj_contracting|abroj_project_dashboard)$ ]] || die 'policy module is invalid'
+        case "$module" in baseer_bwork*|baseer_bchat*) die 'BWork is retired' ;; esac
         [ -z "${names[$module]+x}" ] || die 'policy repeats a module'
         names[$module]=1
     done
@@ -127,18 +126,11 @@ parse_policy() {
             && [ "$seen_heritage_retirement" -eq 0 ] || die 'invalid Dashboard 2 retirement policy'
         addon_retirement=dashboard2
     fi
-    if [ "$release_id" = baseer-bwork-retirement-prod ] || [ "$seen_bwork_retirement" -eq 1 ]; then
-        [ "$release_id" = baseer-bwork-retirement-prod ] && [ "$bwork_retirement" = 1 ] \
-            && [ "$policy_modules" = baseer_procurement_requests,baseer_access_roles ] \
-            && [ "$seen_third_party_modules_field" -eq 0 ] && [ "$seen_heritage_retirement" -eq 0 ] \
-            && [ "$seen_dashboard2_retirement" -eq 0 ] && [ "$seen_zatca_bootstrap" -eq 0 ] || die 'invalid BWork retirement policy'
-        addon_retirement=bwork
-    fi
     if [ "$release_id" = baseer-spreadsheet-plus-retirement-prod ] || [ "$seen_spreadsheet_plus_retirement" -eq 1 ]; then
         [ "$release_id" = baseer-spreadsheet-plus-retirement-prod ] && [ "$spreadsheet_plus_retirement" = 1 ] \
             && [ "$policy_modules" = baseer_financial_dashboard ] \
             && [ "$seen_third_party_modules_field" -eq 0 ] && [ "$seen_heritage_retirement" -eq 0 ] \
-            && [ "$seen_dashboard2_retirement" -eq 0 ] && [ "$seen_bwork_retirement" -eq 0 ] && [ "$seen_zatca_bootstrap" -eq 0 ] \
+            && [ "$seen_dashboard2_retirement" -eq 0 ] && [ "$seen_zatca_bootstrap" -eq 0 ] \
             || die 'invalid Spreadsheet Plus retirement policy'
         addon_retirement=spreadsheet_plus
     fi
@@ -146,7 +138,7 @@ parse_policy() {
         [ "$release_id" = baseer-legacy-reports-retirement-prod ] && [ "$legacy_reports_retirement" = 1 ] \
             && [ "$policy_modules" = baseer_report_engine ] \
             && [ "$seen_third_party_modules_field" -eq 0 ] && [ "$seen_heritage_retirement" -eq 0 ] \
-            && [ "$seen_dashboard2_retirement" -eq 0 ] && [ "$seen_bwork_retirement" -eq 0 ] \
+            && [ "$seen_dashboard2_retirement" -eq 0 ] \
             && [ "$seen_spreadsheet_plus_retirement" -eq 0 ] && [ "$seen_zatca_bootstrap" -eq 0 ] \
             || die 'invalid legacy report retirement policy'
         addon_retirement=legacy_reports
@@ -155,7 +147,7 @@ parse_policy() {
         [ "$release_id" = baseer-aged-receivable-retirement-prod ] && [ "$aged_receivable_retirement" = 1 ] \
             && [ "$policy_modules" = baseer_report_engine,baseer_reports_menu ] \
             && [ "$seen_third_party_modules_field" -eq 0 ] && [ "$seen_heritage_retirement" -eq 0 ] \
-            && [ "$seen_dashboard2_retirement" -eq 0 ] && [ "$seen_bwork_retirement" -eq 0 ] \
+            && [ "$seen_dashboard2_retirement" -eq 0 ] \
             && [ "$seen_spreadsheet_plus_retirement" -eq 0 ] && [ "$seen_legacy_reports_retirement" -eq 0 ] && [ "$seen_zatca_bootstrap" -eq 0 ] \
             || die 'invalid aged receivable retirement policy'
         addon_retirement=aged_receivable
@@ -164,7 +156,7 @@ parse_policy() {
         [ "$release_id" = baseer-general-ledger-retirement-prod ] && [ "$general_ledger_retirement" = 1 ] \
             && [ "$policy_modules" = baseer_report_engine,baseer_reports_menu ] \
             && [ "$seen_third_party_modules_field" -eq 0 ] && [ "$seen_heritage_retirement" -eq 0 ] \
-            && [ "$seen_dashboard2_retirement" -eq 0 ] && [ "$seen_bwork_retirement" -eq 0 ] \
+            && [ "$seen_dashboard2_retirement" -eq 0 ] \
             && [ "$seen_spreadsheet_plus_retirement" -eq 0 ] && [ "$seen_legacy_reports_retirement" -eq 0 ] \
             && [ "$seen_aged_receivable_retirement" -eq 0 ] && [ "$seen_zatca_bootstrap" -eq 0 ] \
             || die 'invalid general ledger retirement policy'

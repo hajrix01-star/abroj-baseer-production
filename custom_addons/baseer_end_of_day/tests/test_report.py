@@ -1,0 +1,201 @@
+from datetime import date, datetime, time
+
+from odoo import Command
+from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.tests.common import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestEndDayReport(TransactionCase):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.company = cls.env.company
+        cls.other = cls.env['res.company'].create({'name': 'Other end-of-day company'})
+        cls.cashier = cls.env['res.users'].create({
+            'name': 'End-of-day cashier',
+            'login': 'end-of-day-cashier-test',
+            'company_id': cls.company.id,
+            'company_ids': [Command.set((cls.company | cls.other).ids)],
+            'group_ids': [Command.set([cls.env.ref('point_of_sale.group_pos_user').id])],
+        })
+        cls.item = cls.env['baseer.end.day.item'].create({'name': 'فحم', 'english_name': 'Charcoal'})
+        cls.advance = cls.env['baseer.end.day.item'].create({'name': 'Advance', 'is_advance': True})
+        cls.employee = cls.env['hr.employee'].create({'name': 'Test employee', 'company_id': cls.company.id})
+
+    def _day(self, month, day, *, deposit=0, company=None, **kwargs):
+        Reports = self.env['baseer.end.day.report'].with_company(company or self.company)
+        return Reports.create({'business_date': date(2026, month, day), 'deposit_amount': deposit, **kwargs})
+
+    def _expense(self, report, amount, *, kind='custody', item=None, employee=None):
+        return self.env['baseer.end.day.line'].with_company(report.company_id).create({
+            'report_id': report.id,
+            'type': kind,
+            'item_id': (item or self.item).id,
+            'employee_id': employee.id if employee else False,
+            'amount': amount,
+        })
+
+    def _session(self, business_date=None):
+        config = self.env['pos.config'].create({'name': 'End-of-day test POS'})
+        config.open_ui()
+        self.assertTrue(config.current_session_id)
+        session = config.current_session_id
+        session.start_at = datetime.combine(business_date or date(2026, 2, 2), time(12))
+        return session
+
+    def _confirm_day(self, report, session=None):
+        report.session_ids = [Command.set((session or self._session(report.business_date)).ids)]
+        report.action_confirm()
+
+    def _order(self, session, quantity, state):
+        product = self.env['product.product'].create({'name': 'End-of-day fixture', 'list_price': 10})
+        order = self.env['pos.order'].create({
+            'company_id': session.company_id.id, 'session_id': session.id,
+            'amount_tax': 0, 'amount_total': 10 * quantity, 'amount_paid': 0, 'amount_return': 0,
+            'lines': [Command.create({'product_id': product.id, 'qty': quantity, 'price_unit': 10,
+                                      'price_subtotal': 10 * quantity, 'price_subtotal_incl': 10 * quantity,
+                                      'full_product_name': product.display_name})],
+        })
+        if state != 'draft':
+            order.write({'state': state})
+        return order
+
+    def test_custody_resets_month_and_excludes_future_or_foreign_company(self):
+        prior = self._day(1, 31, deposit=500)
+        self._expense(prior, 100)
+        self._confirm_day(prior)
+        first = self._day(2, 1, deposit=70)
+        self._expense(first, 20)
+        as_of = self._day(2, 3, deposit=25)
+        self._expense(as_of, 15)
+        future = self._day(2, 4, deposit=90)
+        self._expense(future, 5)
+        self._confirm_day(future)
+        self._day(2, 2, deposit=800, company=self.other)
+        self._day(3, 1, deposit=320)
+
+        self.assertEqual(first.custody_remaining, 50)
+        self.assertEqual(as_of.custody_remaining, 10)
+        self.assertEqual(future.custody_remaining, 85)
+        self._confirm_day(as_of)
+        first.deposit_amount = 71.50
+        self._expense(first, 0.50)
+        self._confirm_day(first)
+        self.assertEqual(as_of.custody_month_deposits, 96.50)
+        self.assertEqual(as_of.custody_month_expenses, 35.50)
+        self.assertEqual(as_of.custody_remaining, 61)
+        self.assertEqual(future.custody_remaining, 146)
+
+    def test_pos_snapshot_uses_signed_payments_and_ignores_drafts(self):
+        session = self._session()
+        card = session.config_id.payment_method_ids[:1]
+        self.assertTrue(card)
+        sale = self._order(session, 10, 'draft')
+        refund = self._order(session, -1, 'draft')
+        draft = self._order(session, 7, 'draft')
+        self._order(session, 6, 'cancel')
+        self.env['pos.payment'].create([
+            {'pos_order_id': sale.id, 'payment_method_id': card.id, 'amount': 100},
+            {'pos_order_id': refund.id, 'payment_method_id': card.id, 'amount': -10},
+            {'pos_order_id': draft.id, 'payment_method_id': card.id, 'amount': 70},
+        ])
+        sale.write({'state': 'done', 'amount_paid': 100})
+        refund.write({'state': 'done', 'amount_paid': -10})
+        report = self._day(2, 2, session_ids=[Command.set(session.ids)],
+                           card_method_ids=[Command.set(card.ids)])
+        self.env['baseer.end.day.terminal'].create([
+            {'report_id': report.id, 'name': 'Terminal 1', 'amount': 50},
+            {'report_id': report.id, 'name': 'Terminal 2', 'amount': 35},
+        ])
+        self.assertEqual(report.sales_total, 90)
+        self.assertEqual(report.card_total, 90)
+        self.assertEqual(report.terminal_total, 85)
+        self.assertEqual(report.card_difference, -5)
+        self.assertEqual(report.payment_line_ids.amount, 90)
+        self.assertTrue(report.has_purchases_ratio)
+
+        initial_session_state = session.state
+        report.action_confirm()
+        self.assertEqual(report.state, 'confirmed')
+        self.assertEqual(session.state, initial_session_state)
+        with self.assertRaises(UserError):
+            report.terminal_ids[0].amount = 91
+        with self.assertRaises(ValidationError):
+            self._day(2, 3, session_ids=[Command.set(session.ids)])
+        other_report = self._day(2, 3)
+        with self.assertRaises(ValidationError):
+            other_report.session_ids = [Command.link(session.id)]
+        self.assertFalse(other_report.session_ids)
+        with self.assertRaises(AccessError):
+            other_report.session_ids = [Command.update(session.id, {'state': 'closed'})]
+        with self.assertRaises(AccessError):
+            other_report.card_method_ids = [Command.update(card.id, {'name': 'Forbidden rename'})]
+        self.assertEqual(session.state, initial_session_state)
+
+    def test_purchase_ratios_exclude_advances_and_reset_each_month(self):
+        previous = self._day(1, 31, deposit=200)
+        self._expense(previous, 100)
+        self._confirm_day(previous)
+        first = self._day(2, 1, deposit=200)
+        self._expense(first, 20, kind='cash')
+        self._expense(first, 15, kind='cash', item=self.advance, employee=self.employee)
+        self._expense(first, 10)
+        day = self._day(2, 3, deposit=200, skewer_deposit=42)
+        self._expense(day, 20)
+        self._expense(day, 75, kind='cash', item=self.advance, employee=self.employee)
+        self._expense(self._day(2, 4), 80)
+        self._day(2, 2, deposit=800, company=self.other)
+        next_month = self._day(3, 1, deposit=400)
+
+        self.assertEqual(first.cash_total, 35)
+        self.assertEqual(first.purchases_total, 30)
+        self.assertEqual(day.purchases_total, 20)
+        self.assertEqual(day.skewer_deposit, 42)
+        self.assertEqual(day.purchases_month_total, 20)
+        self.assertFalse(day.has_purchases_ratio)
+        self.assertFalse(day.has_purchases_month_ratio)
+        self.assertEqual(next_month.purchases_month_total, 0)
+
+        first_session = self._session(first.business_date)
+        self._order(first_session, 10, 'done')
+        self._confirm_day(first, first_session)
+        session = self._session(day.business_date)
+        self._order(session, 30, 'done')
+        day.session_ids = [Command.set(session.ids)]
+        self.assertEqual(day.sales_total, 300)
+        self.assertEqual(day.purchases_month_total, 50)
+        self.assertEqual(day.sales_month_total, 400)
+        self.assertEqual(day.purchases_ratio, 6.67)
+        self.assertEqual(day.purchases_month_ratio, 12.50)
+
+    def test_session_business_date_is_local_and_cannot_move_months(self):
+        self.company.partner_id.tz = 'Asia/Riyadh'
+        session = self._session(date(2026, 1, 31))
+        session.start_at = datetime(2026, 1, 31, 22)
+        with self.assertRaises(ValidationError):
+            self._day(1, 31, session_ids=[Command.set(session.ids)])
+        report = self._day(2, 1, session_ids=[Command.set(session.ids)])
+        with self.assertRaises(ValidationError):
+            report.business_date = date(2026, 1, 31)
+        self.assertEqual(report.business_date, date(2026, 2, 1))
+
+    def test_cashier_is_in_active_company_and_cannot_forge_totals(self):
+        own = self._day(2, 1)
+        foreign = self._day(2, 2, company=self.other)
+        active = own.with_user(self.cashier).with_context(allowed_company_ids=[self.company.id, self.other.id])
+        self.assertEqual(active.search([]), active)
+        with self.assertRaises(AccessError):
+            active.browse(foreign.id).read(['deposit_amount'])
+        with self.assertRaises(AccessError):
+            active.sales_total = 12
+        with self.assertRaises(AccessError):
+            active.state = 'confirmed'
+        with self.assertRaises(AccessError):
+            active.create({'business_date': date(2026, 2, 4), 'company_id': self.other.id})
+        with self.assertRaises(ValidationError):
+            self._expense(own, 0.123, kind='cash')
+        with self.assertRaises(ValidationError):
+            self._expense(own, 1, kind='cash', item=self.advance)
+        self.assertIn(self.item.id, dict(self.item.with_user(self.cashier).name_search('coal')))

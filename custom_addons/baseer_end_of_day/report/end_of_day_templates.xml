@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="end_of_day_print_heading">
+        <header>
+            <div class="end-day-company" t-out="document['company']"/>
+            <h1 t-out="document['title']"/>
+            <div class="end-day-summary">
+                <span>التاريخ / Date</span> <bdi t-out="document['date']"/>
+                <span>الجلسة / Session</span> <bdi t-out="document['sessions']"/>
+            </div>
+        </header>
+    </template>
+
+    <template id="end_of_day_print_totals">
+        <table class="end-day-totals">
+            <tbody>
+                <tr t-foreach="amounts" t-as="entry">
+                    <th scope="row" t-out="entry[0]"/>
+                    <td class="end-day-value"><bdi t-out="entry[1]"/></td>
+                </tr>
+            </tbody>
+        </table>
+    </template>
+
+    <template id="end_of_day_print_expenses">
+        <table class="end-day-totals">
+            <tbody>
+                <tr t-foreach="expense_lines" t-as="entry">
+                    <th scope="row">
+                        <t t-out="entry['name']"/>
+                        <span t-if="entry['english_name']" dir="ltr" t-out="entry['english_name']"/>
+                        <div class="end-day-detail" t-if="entry['counterparty'] or entry['reference'] or entry['note']">
+                            <bdi t-if="entry['counterparty']" t-out="entry['counterparty']"/>
+                            <bdi t-if="entry['reference']" t-out="entry['reference']"/>
+                            <bdi t-if="entry['note']" t-out="entry['note']"/>
+                        </div>
+                    </th>
+                    <td class="end-day-value"><bdi t-out="entry['amount']"/></td>
+                </tr>
+            </tbody>
+        </table>
+    </template>
+
+    <template id="end_of_day_print_body">
+        <t t-call="baseer_end_of_day.end_of_day_print_heading"/>
+        <div class="end-day-currency"><span>المبالغ / Amounts</span> <bdi t-out="document['currency']"/></div>
+        <h2>مبيعات الجلسة / Session sales</h2>
+        <t t-call="baseer_end_of_day.end_of_day_print_totals">
+            <t t-set="amounts" t-value="document['payments'] + [('إجمالي المبيعات / Sales total', document['sales_total'])]"/>
+        </t>
+        <t t-if="document['skewer_deposit']" t-call="baseer_end_of_day.end_of_day_print_totals">
+            <t t-set="amounts" t-value="[('تأمين الأسياخ المسترد خارج المبيعات / Refundable skewer deposit outside sales', document['skewer_deposit'])]"/>
+        </t>
+        <h2>موازنة أجهزة الشبكة / Card reconciliation</h2>
+        <t t-call="baseer_end_of_day.end_of_day_print_totals">
+            <t t-set="amounts" t-value="document['terminals'] + [('إجمالي الشبكة في الجلسة / Session card total', document['card_total']), ('مجموع إقفال الأجهزة / Terminal total', document['terminal_total']), ('الفرق الإجمالي / Difference', document['card_difference'])]"/>
+        </t>
+        <h2>مشتريات النقد / Cash purchases</h2>
+        <t t-call="baseer_end_of_day.end_of_day_print_expenses">
+            <t t-set="expense_lines" t-value="document['cash_lines']"/>
+        </t>
+        <t t-call="baseer_end_of_day.end_of_day_print_totals">
+            <t t-set="amounts" t-value="[('إجمالي النقد / Cash total', document['cash_total'])]"/>
+        </t>
+        <h2>مشتريات العهدة / Custody purchases</h2>
+        <t t-call="baseer_end_of_day.end_of_day_print_expenses">
+            <t t-set="expense_lines" t-value="document['custody_lines']"/>
+        </t>
+        <t t-call="baseer_end_of_day.end_of_day_print_totals">
+            <t t-set="amounts" t-value="[('إجمالي العهدة / Custody purchases total', document['custody_total']), ('إيداع اليوم / Today’s deposit', document['deposit']), ('إيداعات الشهر / Month deposits', document['custody_month_deposits']), ('مصروفات الشهر / Month expenses', document['custody_month_expenses']), ('رصيد العهدة من بداية الشهر / Custody balance month-to-date', document['custody_remaining'])]"/>
+        </t>
+        <h2>نسبة المشتريات من المبيعات / Purchases-to-sales</h2>
+        <t t-call="baseer_end_of_day.end_of_day_print_totals">
+            <t t-set="amounts" t-value="[('مشتريات اليوم / Day purchases', document['purchases_total']), ('نسبة اليوم / Day ratio', document['purchases_ratio']), ('مشتريات الشهر / Month purchases', document['purchases_month_total']), ('مبيعات الشهر / Month sales', document['sales_month_total']), ('نسبة الشهر حتى اليوم / Month-to-date ratio', document['purchases_month_ratio'])]"/>
+        </t>
+        <div t-if="document['note']" class="end-day-foot">ملاحظات / Notes <bdi t-out="document['note']"/></div>
+        <t t-call="baseer_end_of_day.end_of_day_print_signature"/>
+    </template>
+
+    <template id="end_of_day_print_signature">
+        <footer class="end-day-foot">
+            <div>معدّ التقرير / Prepared by <bdi t-out="document['prepared_by']"/></div>
+            <div>التوقيع / Signature <span class="end-day-signature"/></div>
+        </footer>
+    </template>
+
+    <template id="end_of_day_print_item">
+        <t t-call="baseer_end_of_day.end_of_day_print_heading"/>
+        <t t-set="line" t-value="document['line']"/>
+        <h2 t-if="line['advance']">سلفية موظف / Employee advance</h2>
+        <table class="end-day-totals">
+            <tbody>
+                <tr>
+                    <th scope="row">البند / Item</th>
+                    <td>
+                        <bdi t-out="line['name']"/>
+                        <div t-if="line['english_name']" dir="ltr" t-out="line['english_name']"/>
+                    </td>
+                </tr>
+                <tr t-if="line['counterparty']">
+                    <th scope="row" t-if="line['advance']">الموظف / Employee</th>
+                    <th scope="row" t-else="">المورد / Supplier</th>
+                    <td><bdi t-out="line['counterparty']"/></td>
+                </tr>
+                <tr t-if="line['reference']">
+                    <th scope="row">رقم الفاتورة / Invoice reference</th>
+                    <td><bdi t-out="line['reference']"/></td>
+                </tr>
+                <tr>
+                    <th scope="row">المصدر / Payment source</th>
+                    <td t-if="document['custody']">العهدة / Custody</td>
+                    <td t-else="">نقد / Cash</td>
+                </tr>
+                <tr t-if="line['note']">
+                    <th scope="row">ملاحظة / Note</th>
+                    <td><bdi t-out="line['note']"/></td>
+                </tr>
+                <tr class="end-day-item-total">
+                    <th scope="row">المبلغ / Amount</th>
+                    <td class="end-day-value"><bdi t-out="line['amount']"/> <bdi t-out="document['currency']"/></td>
+                </tr>
+            </tbody>
+        </table>
+        <t t-call="baseer_end_of_day.end_of_day_print_signature"/>
+    </template>
+
+    <template id="end_of_day_print_styles">
+        <style>
+            .end-day-print { color: #000; font-family: 'Noto Sans Arabic', 'DejaVu Sans', sans-serif; }
+            .end-day-print header { border-bottom: 1px solid #000; margin-bottom: 10px; padding-bottom: 8px; text-align: center; }
+            .end-day-print h1, .end-day-print h2 { margin: 0 0 5px; font-weight: bold; }
+            .end-day-print h1 { font-size: 1.45em; }
+            .end-day-print h2 { border-bottom: 1px solid #000; font-size: 1em; margin-top: 14px; padding-bottom: 3px; }
+            .end-day-summary span, .end-day-detail bdi, .end-day-currency span { margin-left: 6px; }
+            .end-day-company { font-size: 1.2em; font-weight: bold; }
+            .end-day-totals { width: 100%; border-collapse: collapse; margin-bottom: 3px; table-layout: fixed; }
+            .end-day-totals th, .end-day-totals td { border-bottom: 1px solid #ccc; padding: 2px 0; vertical-align: top; word-wrap: break-word; }
+            .end-day-totals th { width: 71%; text-align: right; font-weight: normal; }
+            .end-day-totals td { text-align: left; }
+            .end-day-totals td.end-day-value { direction: ltr; white-space: nowrap; }
+            .end-day-detail { font-size: 0.86em; }
+            .end-day-foot { margin-top: 10px; }
+            .end-day-signature { display: inline-block; width: 32%; border-bottom: 1px solid #000; }
+            .end-day-item-total { font-size: 1.15em; font-weight: bold; }
+            .end-day-item-total th { font-weight: bold; }
+            .end-day-print tr { page-break-inside: avoid; }
+        </style>
+    </template>
+
+    <template id="end_of_day_thermal">
+        <html dir="rtl" lang="ar">
+            <head>
+                <meta charset="utf-8"/>
+                <t t-call="baseer_end_of_day.end_of_day_print_styles"/>
+                <style>
+                    html, body { width: 576px; margin: 0; padding: 0; background: #fff; }
+                    .end-day-print { box-sizing: border-box; width: 576px; padding: 20px 22px; font-size: 24px; line-height: 1.42; }
+                    .end-day-print header { border-bottom: 2px dashed #000; }
+                    .end-day-totals th, .end-day-totals td { border-bottom: 1px dashed #000; }
+                    .end-day-print-single .end-day-totals th { width: 53%; }
+                </style>
+                <style t-if="a4_image">
+                    html, body { width: 794px; }
+                    .end-day-print { width: 794px; min-height: 1123px; padding: 38px 44px; font-size: 16px; }
+                </style>
+            </head>
+            <body t-attf-class="end-day-print {{ 'end-day-print-single' if single_line else '' }}">
+                <t t-if="single_line" t-call="baseer_end_of_day.end_of_day_print_item"/>
+                <t t-else="" t-call="baseer_end_of_day.end_of_day_print_body"/>
+            </body>
+        </html>
+    </template>
+
+    <template id="end_of_day_a4">
+        <t t-call="web.html_container">
+            <t t-foreach="documents" t-as="document">
+                <div class="article" data-oe-model="baseer.end.day.report" t-att-data-oe-id="document['id']">
+                    <t t-call="baseer_end_of_day.end_of_day_print_styles"/>
+                    <div class="page end-day-print" dir="rtl">
+                        <t t-call="baseer_end_of_day.end_of_day_print_body"/>
+                    </div>
+                </div>
+            </t>
+        </t>
+    </template>
+</odoo>

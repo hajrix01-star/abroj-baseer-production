@@ -22,7 +22,7 @@ BACKOFF_SECONDS = (15, 60, 300)
 _logger = logging.getLogger(__name__)
 NATIVE_RECEIPT_MAX_BYTES = 256 * 1024
 NATIVE_RECEIPT_MAX_PIXELS = 5_000_000
-RASTER_JOB_TYPES = ('receipt', 'session_report', 'draft_bill', 'preparation')
+RASTER_JOB_TYPES = ('receipt', 'session_report', 'draft_bill', 'preparation', 'end_of_day')
 DRAFT_BILL_LIFETIME = timedelta(minutes=2)
 
 
@@ -51,7 +51,8 @@ class BaseerPrintJob(models.Model):
     ticket_type = fields.Selection([
         ('receipt', 'Receipt'), ('preparation', 'Preparation'),
         ('draft_bill', 'Unpaid order bill'),
-        ('session_close', 'Session closing report'), ('session_report', 'Current session report'), ('test', 'Test'),
+        ('session_close', 'Session closing report'), ('session_report', 'Current session report'),
+        ('end_of_day', 'End-of-day report'), ('test', 'Test'),
     ],
                                    required=True, index=True)
     payload = fields.Json(required=True, readonly=True)
@@ -930,6 +931,8 @@ class BaseerPrintJob(models.Model):
                 raise AccessError(_('Only a Point of Sale manager can reprint a job.'))
             if job.ticket_type == 'draft_bill':
                 raise ValidationError(_('Print an updated bill from the open order in Point of Sale.'))
+            if job.ticket_type == 'end_of_day':
+                raise ValidationError(_('Reprint this document from the saved end-of-day report.'))
             if job.state not in ('done', 'failed', 'cancelled'):
                 raise ValidationError(_('Only a completed, failed, or cancelled job can be reprinted.'))
             if job.ticket_type == 'preparation' and job.receipt_image_sha256 and not job.receipt_image:

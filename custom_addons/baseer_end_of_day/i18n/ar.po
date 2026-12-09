@@ -852,3 +852,9 @@ msgstr "تقرير جديد"
 #: code:addons/baseer_end_of_day/static/src/archive.xml:0
 msgid "End-of-day report print preview"
 msgstr "معاينة طباعة تقرير نهاية اليوم"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.js:0
+msgid "Select the business date."
+msgstr "اختر تاريخ العمل."

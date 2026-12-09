@@ -249,8 +249,8 @@ class EndDayWorkspace extends Component {
 
     async persistDraft() {
         const input = this.state.input;
-        if (!input.date || !input.sessionIds.length) {
-            throw new Error(_t("Select the business date and at least one session."));
+        if (!input.date) {
+            throw new Error(_t("Select the business date."));
         }
         const values = {
             business_date: input.date,
@@ -277,6 +277,9 @@ class EndDayWorkspace extends Component {
 
     save() {
         return this.run(async () => {
+            if (!this.state.input.sessionIds.length) {
+                throw new Error(_t("Select the business date and at least one session."));
+            }
             const id = await this.persistDraft();
             await this.orm.call(REPORT, "action_confirm", [[id]]);
             await this.load(id);

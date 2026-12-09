@@ -1,7 +1,9 @@
 from datetime import date, datetime, time
 from unittest.mock import patch
 
-from odoo import Command
+import sass
+
+from odoo import Command, tools
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests.common import TransactionCase, tagged
 
@@ -79,6 +81,21 @@ class TestEndDayReport(TransactionCase):
         self.assertEqual(result['filename'], 'end-of-day-thermal-2026-03-01.jpg')
         self.assertEqual(result['image'], 'cHJldmlldw==')
         self.assertEqual(jobs.search_count([]), count)
+
+    def test_design_styles_compile_with_odoo_sass(self):
+        for name in ('workspace', 'entry_dialogs', 'archive'):
+            with tools.file_open(f'baseer_end_of_day/static/src/{name}.scss', 'r') as style:
+                self.assertTrue(sass.compile(string=style.read()))
+
+    def test_session_lookup_uses_the_report_date_and_only_safe_fields(self):
+        selected_date = date(2026, 2, 2)
+        expected = self._session(selected_date)
+        self._session(date(2026, 2, 3))
+        selector = self.env['baseer.end.day.session.choice'].with_user(self.cashier)
+        result = selector.lookup_for_report_day(selected_date.isoformat())
+        self.assertEqual([row['id'] for row in result], expected.ids)
+        self.assertEqual(set(result[0]), {'id', 'name', 'business_date'})
+        self.assertFalse(selector.lookup_for_report_day(selected_date.isoformat(), 'unmatched search'))
 
     def test_custody_resets_month_and_excludes_future_or_foreign_company(self):
         prior = self._day(1, 31, deposit=500)

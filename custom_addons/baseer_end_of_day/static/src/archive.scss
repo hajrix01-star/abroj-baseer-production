@@ -179,7 +179,7 @@
         align-self: center;
         margin-block: 0 14px;
         gap: 0;
-        inline-size: min(100%, 19rem);
+        inline-size: unquote("min(100%, 19rem)");
         border: 1px solid var(--archive-border);
         border-radius: 8px;
         background: #f4f4f6;
@@ -218,10 +218,10 @@
             display: block;
             inline-size: auto;
             block-size: auto;
-            max-inline-size: min(100%, 34rem);
-            box-shadow: 0 2px 10px rgb(38 36 41 / 19%);
+            max-inline-size: unquote("min(100%, 34rem)");
+            box-shadow: 0 2px 10px rgba(38, 36, 41, .19);
 
-            &.is-thermal { max-inline-size: min(100%, 18rem); }
+            &.is-thermal { max-inline-size: unquote("min(100%, 18rem)"); }
         }
 
         .o_eod_archive_status { align-self: center; }

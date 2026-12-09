@@ -163,13 +163,9 @@ class EndDayWorkspace extends Component {
     }
 
     async readSessions(search) {
-        const domain = [["company_id", "=", this.company.id]];
-        if (search) {
-            domain.push(["name", "ilike", search.trim()]);
-        }
         const fields = ["name", "business_date"];
         const [recent, selected] = await Promise.all([
-            this.orm.searchRead(SESSION, domain, fields, { limit: 40, order: "id desc" }),
+            this.orm.call(SESSION, "lookup_for_report_day", [this.state.input.date, search]),
             this.readRows(SESSION, this.state.input.sessionIds, fields),
         ]);
         return [...new Map([...recent, ...selected].map((session) => [session.id, session])).values()];
@@ -177,6 +173,10 @@ class EndDayWorkspace extends Component {
 
     async searchSessions(event) {
         this.state.sessionSearch = event.target.value;
+        await this.updateSessions();
+    }
+
+    async updateSessions() {
         const request = ++this.sessionSearchIndex;
         try {
             const rows = await this.readSessions(this.state.sessionSearch);
@@ -207,10 +207,12 @@ class EndDayWorkspace extends Component {
         return labels.join("، ") || _t("Select card methods");
     }
 
-    changeDate(event) {
+    async changeDate(event) {
         this.state.input.date = event.target.value;
         this.state.input.sessionIds = [];
         this.state.input.methodIds = [];
+        this.state.sessions = [];
+        await this.updateSessions();
     }
 
     toggleChoice(field, id, checked) {

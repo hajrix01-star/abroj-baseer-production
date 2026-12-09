@@ -840,3 +840,15 @@ msgstr "هل تريد مغادرة التقرير دون حفظ آخر تغيي�
 #: code:addons/baseer_end_of_day/static/src/workspace.js:0
 msgid "Discard changes"
 msgstr "تجاهل التغييرات"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/archive.xml:0
+msgid "New report"
+msgstr "تقرير جديد"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/archive.xml:0
+msgid "End-of-day report print preview"
+msgstr "معاينة طباعة تقرير نهاية اليوم"

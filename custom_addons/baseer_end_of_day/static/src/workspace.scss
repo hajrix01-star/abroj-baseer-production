@@ -189,7 +189,7 @@
         inset-block-start: calc(100% + .25rem);
         inset-inline: 0;
         min-width: 11rem;
-        max-height: min(18rem, 42vh);
+        max-height: unquote("min(18rem, 42vh)");
         overflow: auto;
         border: 1px solid var(--eod-border);
         border-radius: .5rem;
@@ -349,7 +349,7 @@
     }
 
     .o_eod_ratios .o_eod_totals {
-        grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+        grid-template-columns: unquote("repeat(auto-fit, minmax(min(100%, 12rem), 1fr))");
 
         > div {
             grid-template-columns: 1fr;

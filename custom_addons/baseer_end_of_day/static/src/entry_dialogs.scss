@@ -4,7 +4,7 @@
     --end-day-entry-border: #d8d9e0;
     --end-day-entry-ink: #252631;
 
-    inline-size: min(100%, 58rem);
+    inline-size: unquote("min(100%, 58rem)");
     margin-inline: auto;
     border: 1px solid var(--end-day-entry-border);
     border-radius: 1rem;
@@ -114,7 +114,7 @@
 
     .o-autocomplete--dropdown-menu {
         max-inline-size: none;
-        max-block-size: min(16rem, 42vh);
+        max-block-size: unquote("min(16rem, 42vh)");
         overflow-y: auto;
         border: 1px solid var(--end-day-entry-border);
         border-radius: .55rem;

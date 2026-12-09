@@ -5,15 +5,16 @@ from odoo import api, fields, models, _
 
 
 REPORTS = {
-    'profit': ('baseer_report_engine.action_profit_and_loss', 'Profit and Loss'),
-    'balance': ('baseer_report_engine.action_balance_sheet', 'Balance Sheet'),
-    'trial': ('baseer_report_engine.action_trial_balance', 'Trial Balance'),
-    'ledger': ('baseer_report_engine.action_general_ledger', 'General Ledger'),
-    'receivable': ('baseer_report_engine.action_aged_receivable', 'Aged Receivable'),
-    'payable': ('baseer_report_engine.action_aged_payable', 'Aged Payable'),
-    'cash_flow': ('baseer_report_engine.action_cash_flow', 'Cash Flow'),
-    'vat': ('baseer_report_engine_vat.action_vat', 'VAT Report'),
-    'tobacco': ('baseer_report_engine_tobacco.action_tobacco', 'Tobacco monthly report'),
+    'profit': 'baseer_report_engine.menu_profit_and_loss',
+    'balance': 'baseer_report_engine.menu_balance_sheet',
+    'trial': 'baseer_report_engine.menu_trial_balance',
+    'ledger': 'baseer_report_engine.menu_general_ledger',
+    'partner_ledger': 'baseer_report_engine.menu_partner_ledger',
+    'receivable': 'baseer_report_engine.menu_aged_receivable',
+    'payable': 'baseer_report_engine.menu_aged_payable',
+    'cash_flow': 'baseer_report_engine.menu_cash_flow',
+    'vat': 'baseer_report_engine_vat.menu_vat',
+    'tobacco': 'baseer_report_engine_tobacco.menu_tobacco',
 }
 
 
@@ -86,14 +87,34 @@ class AccountJournal(models.Model):
 
     def baseer_card_report_action(self):
         self.ensure_one()
+        self.check_access('read')
         return self.baseer_report_action(self.env.context.get("baseer_report"))
+
+    @api.model
+    def _baseer_report_shortcuts(self):
+        visible = self.env['ir.ui.menu'].load_menus(False)
+        shortcuts = {}
+        for key, menu_xmlid in REPORTS.items():
+            menu = self.env.ref(menu_xmlid, raise_if_not_found=False)
+            metadata = visible.get(menu.id) if menu else None
+            if not metadata:
+                continue
+            xmlid = menu_xmlid.replace('.menu_', '.action_', 1)
+            action = self.env.ref(xmlid, raise_if_not_found=False)
+            if action and metadata['action_model'] == action._name and metadata['action_id'] == action.id:
+                shortcuts[key] = {'key': key, 'name': metadata['name'], 'xmlid': xmlid}
+        return shortcuts
 
     @api.model
     def baseer_report_action(self, key=None):
         key = key or self.env.context.get('baseer_report')
-        item = REPORTS.get(key)
-        action = self.env.ref(item[0], raise_if_not_found=False) if item else False
-        return self._baseer_complete_action(action.read()[0]) if action else False
+        if not isinstance(key, str) or key not in REPORTS:
+            return False
+        shortcut = self._baseer_report_shortcuts().get(key)
+        if not shortcut:
+            return False
+        action = self.env['ir.actions.actions']._for_xml_id(shortcut['xmlid'])
+        return self._baseer_complete_action(action)
 
     @api.model
     def baseer_dashboard_summary(self):
@@ -141,7 +162,7 @@ class AccountJournal(models.Model):
             company_moves = moves.filtered(lambda m: m.company_id.id == row['id'])
             row['draft_count'] = len(company_moves)
             row['draft_amount'] = sum(move.currency_id._convert(abs(move.amount_total), move.company_id.currency_id, move.company_id, move.date or fields.Date.context_today(self)) for move in company_moves)
-        reports = [{'key': key, 'name': _(label)} for key, (xmlid, label) in REPORTS.items() if self.env.ref(xmlid, raise_if_not_found=False)]
+        reports = list(self._baseer_report_shortcuts().values())
         return {'companies': rows, 'draft_count': len(moves), 'draft_amounts': {str(row['id']): row['draft_amount'] for row in rows}, 'reports': reports}
 
     @api.model

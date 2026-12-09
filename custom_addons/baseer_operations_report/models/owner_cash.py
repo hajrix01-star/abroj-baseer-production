@@ -7,6 +7,7 @@ complete report. There is no public RPC or stored result.
 
 from collections import Counter
 from decimal import Decimal, localcontext
+from functools import cache
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError
@@ -140,6 +141,10 @@ class OperationsOwnerCash(models.AbstractModel):
         liquidity = Line.search(domain)
         liquidity.check_access('read')
 
+        # The same posted move can be reached from several funding candidates.
+        # Cache only in this collector invocation, after the complete visibility
+        # and access checks in the current user environment.
+        @cache
         def lines_for(move):
             move.check_access('read')
             lines = move.line_ids
@@ -148,6 +153,7 @@ class OperationsOwnerCash(models.AbstractModel):
             lines.mapped('account_id').check_access('read')
             return lines
 
+        @cache
         def funding(move):
             lines = lines_for(move)
             self._assert_visible('account_move', 'reversed_entry_id=%s', [move.id], move.reversal_move_ids)
@@ -171,14 +177,8 @@ class OperationsOwnerCash(models.AbstractModel):
                 return None
             return account, amount, cash, other
 
-        events = []
-        for move in liquidity.mapped('move_id'):
-            proof = funding(move)
-            if not proof:
-                continue
-            account, amount, cash, other = proof
-            if any(line.id in claimed for line in cash):
-                continue
+        @cache
+        def parking_lines(account):
             # Restrict both censuses to this parking account and company. Raw
             # inverse visibility prevents record rules from hiding ambiguity.
             candidates = Line.search([('company_id', '=', company.id),
@@ -192,8 +192,21 @@ class OperationsOwnerCash(models.AbstractModel):
             # A hidden sibling on the parking account makes uniqueness unprovable.
             # Skip this funding rather than failing the whole snapshot.
             if {row[0] for row in self.env.cr.fetchall()} != set(candidates.ids):
-                continue
+                return None
             candidates.check_access('read')
+            return candidates
+
+        events = []
+        for move in liquidity.mapped('move_id'):
+            proof = funding(move)
+            if not proof:
+                continue
+            account, amount, cash, other = proof
+            if any(line.id in claimed for line in cash):
+                continue
+            candidates = parking_lines(account)
+            if candidates is None:
+                continue
             clearings = []
             for follow in candidates.filtered(lambda line: line.balance < 0 and line.date >= move.date).mapped('move_id'):
                 if follow == move:

@@ -2026,11 +2026,15 @@ class BaseerOperationsReport(models.AbstractModel):
             else:
                 return None
         exclusion = 'unassigned_native_payment' if len(partials) != 1 else 'unsupported_native_bill'
+        # A fully settled bill can carry a credit on an expense line. Keep its
+        # original sign and source so the net allocations still equal the cash
+        # witness. Partial settlements only reach this point with a positive share.
         events = [(section, acc, value, 'native_vendor_payment_unconfirmed',
                    {'source_model': 'account.payment', 'source_id': payment.id,
                     'line_model': 'account.move.line', 'line_id': line_id,
                     'payment_move_id': move.id, 'payment_line_id': liquidity.id,
-                    'date': fields.Date.to_string(move.date), 'link_status': 'unconfirmed'})
+                    'date': fields.Date.to_string(move.date), 'link_status': 'unconfirmed',
+                    **({'invoice_credit_adjustment': True} if value < 0 else {})})
                   for line_id, section, acc, value in sources]
         return exclusion, events
 

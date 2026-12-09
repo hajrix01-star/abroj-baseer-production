@@ -212,6 +212,28 @@ class OwnerSummaryTests(unittest.TestCase):
             {"key": "unconfirmed_bill_classification", "amount": D("20"), "count": 1},
         ])
 
+    def test_proved_invoice_credit_reduces_its_positive_cash_witness(self):
+        charge = outgoing(1, 101, "492.17", source_id=8,
+                          classification="unconfirmed_bill_classification")
+        credit = outgoing(2, 101, "-0.17", source_id=8,
+                          classification="unconfirmed_bill_classification",
+                          invoice_credit_adjustment=True)
+        result = self.build([charge, credit], {101: D("492")})
+        self.assertEqual(result["cash_total"], D("492"))
+        self.assertEqual(result["cash_event_count"], 1)
+        self.assertEqual(result["outflow_buckets"], [
+            {"key": "unconfirmed_bill_classification", "amount": D("492"), "count": 1},
+        ])
+        for unsupported in (
+            dict(credit, invoice_credit_adjustment=False),
+            dict(credit, source_model="account.bank.statement.line"),
+            dict(credit, classification="unclassified"),
+        ):
+            with self.subTest(credit=unsupported), self.assertRaises(ValueError):
+                self.build([charge, unsupported], {101: D("492")})
+        with self.assertRaises(ValueError):
+            self.build([charge, credit], {101: D("492.17")})
+
     def test_one_cash_witness_can_split_across_two_purchase_categories(self):
         result = self.build([
             classified_outgoing(

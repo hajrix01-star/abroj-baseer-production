@@ -85,8 +85,9 @@ def build_owner_summary(events, liquidity_totals, *, company_id):
 
     Each incoming event supplies exact, signed channel allocations. Each cash
     event supplies one existing allocation to a source line. Multiple distinct
-    lines may share a liquidity witness; together they must equal that witness
-    exactly. Repeated lines are errors, not silently dropped duplicate amounts.
+    lines may share a positive liquidity witness; signed adjustments proved by
+    a fully settled supplier invoice reduce its allocation to that witness.
+    Together the lines must equal the witness exactly. Repeated lines are errors.
 
     Unconfirmed bill attribution is NOT unconfirmed cash: the proven cash stays
     in the total/difference, but never becomes a purchase category. The current
@@ -133,8 +134,15 @@ def build_owner_summary(events, liquidity_totals, *, company_id):
             payment_id = event.get('payment_line_id')
             if direction == 'outgoing':
                 payment_id = _identity(payment_id)
-                if amount <= 0 or payment_id not in expected:
-                    raise ValueError('An outflow needs a positive witnessed allocation.')
+                if not amount or payment_id not in expected:
+                    raise ValueError('An outflow needs a nonzero witnessed allocation.')
+                if amount < 0 and not (
+                    event.get('invoice_credit_adjustment') is True
+                    and event['source_model'] == 'account.payment'
+                    and line_model == 'account.move.line'
+                    and event.get('classification') == 'unconfirmed_bill_classification'
+                ):
+                    raise ValueError('A negative outflow allocation needs a proved invoice credit.')
             elif payment_id is not None:
                 raise ValueError('An incoming sale must not carry an outflow witness.')
             identity = (line_model, line_id, payment_id or 0)

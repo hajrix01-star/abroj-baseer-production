@@ -33,6 +33,15 @@ jobs:
           --health-retries 12
     steps:
       - uses: actions/checkout@v4
+      - name: Validate Arabic terms with the Odoo web translation reader
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          docker run --rm --network none \
+            --mount type=bind,src="$GITHUB_WORKSPACE/custom_addons/baseer_end_of_day/i18n",dst=/mnt/translations,readonly \
+            --entrypoint python3 \
+            odoo@sha256:f99ffac95cb39a0924622ea4118481c95651d9c84187e5b30a21c2cc4419c7dd \
+            -c 'from odoo.tools.translate import PoFileReader; assert list(PoFileReader("/mnt/translations/ar.po")), "Arabic translation file has no parsed entries"'
       - name: Install and exercise the report and print guards
         shell: bash
         run: |

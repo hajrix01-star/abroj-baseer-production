@@ -6,282 +6,373 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_list
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_search
 msgid "Saved End-of-Day Reports"
 msgstr "تقارير نهاية اليوم المحفوظة"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_list
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_search
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Business date"
 msgstr "تاريخ العمل"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_list
 msgid "Sessions"
 msgstr "الجلسات"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_list
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Session sales"
 msgstr "مبيعات الجلسة"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_list
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Card difference"
 msgstr "فرق الشبكة الإجمالي"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_list
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Month-to-date petty cash balance"
 msgstr "متبقي العهدة من أول الشهر"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_list
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_search
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Prepared by"
 msgstr "معدّ التقرير"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_list
 msgid "Status"
 msgstr "الحالة"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_search
 msgid "Report date"
 msgstr "تاريخ التقرير"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_search
 #: model:ir.model.fields.selection,name:baseer_end_of_day.selection__baseer_end_day_report__state__draft
 msgid "Draft"
 msgstr "مسودة"
 
+#. module: baseer_end_of_day
 #: model:ir.model.fields.selection,name:baseer_end_of_day.selection__baseer_end_day_report__state__confirmed
 msgid "Confirmed"
 msgstr "محفوظ"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_search
 msgid "Saved"
 msgstr "محفوظ"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_line_form
 msgid "Expense Item"
 msgstr "بند صرف"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_line_form
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Item"
 msgstr "البند"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_line_form
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Supplier"
 msgstr "المورد"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_line_form
 msgid "Employee (advance only)"
 msgstr "الموظف"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Employee"
 msgstr "الموظف"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_line_form
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Amount"
 msgstr "المبلغ"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_line_form
 msgid "Supplier invoice reference"
 msgstr "رقم فاتورة المورد"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_line_form
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Notes"
 msgstr "ملاحظات"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_item_form
 msgid "New Report Item"
 msgstr "إنشاء بند جديد"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_item_form
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Active company"
 msgstr "الشركة النشطة"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_item_form
 msgid "Item name"
 msgstr "اسم البند"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_item_form
 msgid "English name"
 msgstr "الاسم بالإنجليزي"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_item_form
 msgid "Employee advance"
 msgstr "سلفية موظف"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 #: model:ir.actions.act_window,name:baseer_end_of_day.action_end_day_report
 #: model:ir.ui.menu,name:baseer_end_of_day.menu_end_day_root
 msgid "End-of-Day Report"
 msgstr "تقرير نهاية اليوم"
 
+#. module: baseer_end_of_day
 #: model:ir.ui.menu,name:baseer_end_of_day.menu_end_day_reports
 msgid "Saved Reports"
 msgstr "التقارير المحفوظة"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Read session sales"
 msgstr "جلب مبيعات الجلسة"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Save report"
 msgstr "حفظ التقرير"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Thermal print"
 msgstr "طباعة حرارية"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Print A4"
 msgstr "طباعة A4"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "POS sessions"
 msgstr "جلسات نقاط البيع"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Card payment methods"
 msgstr "طرق دفع الشبكة"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Session Sales"
 msgstr "مبيعات الجلسة"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Payment method"
 msgstr "طريقة الدفع"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Card Terminal Reconciliation"
 msgstr "موازنة أجهزة الشبكة"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Session card total"
 msgstr "إجمالي الشبكة في الجلسة"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Terminal settlements"
 msgstr "مجموع إقفال الأجهزة"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Add terminal"
 msgstr "إضافة جهاز"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Terminal"
 msgstr "الجهاز"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Settlement amount"
 msgstr "مبلغ إقفال الجهاز"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Card Terminal"
 msgstr "جهاز الشبكة"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Cash Expenses"
 msgstr "مشتريات النقد"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Cash total"
 msgstr "إجمالي النقد"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Add item"
 msgstr "إضافة بند"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Print item"
 msgstr "طباعة البند"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Petty Cash"
 msgstr "العهدة"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Petty cash deposit"
 msgstr "إيداع العهدة"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Petty cash purchases"
 msgstr "مشتريات العهدة"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Purchases as a Share of Sales"
 msgstr "نسبة المشتريات من المبيعات"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Daily purchases / sales"
 msgstr "نسبة اليوم"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Month-to-date purchases / sales"
 msgstr "النسبة من أول الشهر"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "No sales in this period"
 msgstr "لا توجد مبيعات في هذه الفترة"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Share A4 image"
 msgstr "مشاركة صورة A4"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Refundable skewer deposit"
 msgstr "تأمين الأسياخ المسترد"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Purchases today"
 msgstr "مشتريات اليوم"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Month-to-date purchases"
 msgstr "المشتريات من أول الشهر"
 
+#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 msgid "Month-to-date sales"
 msgstr "المبيعات من أول الشهر"
 
+#. module: baseer_end_of_day
+#. odoo-javascript
 #: code:addons/baseer_end_of_day/static/src/share_a4.js:0
 msgid "Could not open sharing. Download the image instead."
 msgstr "تعذّر فتح المشاركة. نزّل الصورة من النافذة."
 
+#. module: baseer_end_of_day
 #: code:addons/baseer_end_of_day/models/printing.py:0
 msgid "The Windows print agent is offline in this environment. Reconnect it before printing."
 msgstr "وكيل الطباعة على ويندوز غير متصل بهذه البيئة. أعد توصيله قبل الطباعة."
 
+#. module: baseer_end_of_day
 #: code:addons/baseer_end_of_day/models/printing.py:0
 msgid "Thermal print queued"
 msgstr "أُرسل طلب الطباعة الحرارية"
 
+#. module: baseer_end_of_day
 #: code:addons/baseer_end_of_day/models/report.py:0
 msgid "Select sessions whose business date matches %s."
 msgstr "اختر جلسات يطابق تاريخ عملها %s."
 
+#. module: baseer_end_of_day
 #: code:addons/baseer_end_of_day/models/report.py:0
 msgid "A selected session already belongs to a report."
 msgstr "إحدى الجلسات المختارة مضافة إلى تقرير آخر."
 
+#. module: baseer_end_of_day
 #: code:addons/baseer_end_of_day/models/report.py:0
 msgid "Select existing sessions or payment methods."
 msgstr "اختر من الجلسات أو طرق الدفع الموجودة."
 
+#. module: baseer_end_of_day
 #: code:addons/baseer_end_of_day/models/report.py:0
 msgid "Enter a valid amount with no more than two decimal places."
 msgstr "أدخل مبلغًا صحيحًا بمنزلتين عشريتين كحد أقصى."
 
+#. module: baseer_end_of_day
 #: code:addons/baseer_end_of_day/models/report.py:0
 msgid "Select the session payment methods settled by the card terminals."
 msgstr "اختر طرق الدفع في الجلسة التي تخص أجهزة الشبكة."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/share_a4.xml:0
+msgid "Share image"
+msgstr "مشاركة الصورة"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/share_a4.xml:0
+msgid "Download image"
+msgstr "تنزيل الصورة"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/share_a4.xml:0
+msgid "End-of-day A4 preview"
+msgstr "معاينة تقرير نهاية اليوم بحجم A4"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/share_a4.js:0
+msgid "End-of-day report"
+msgstr "تقرير نهاية اليوم"

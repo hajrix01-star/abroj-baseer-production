@@ -1,8 +1,15 @@
 import hashlib
+import json
 
 from odoo.tests.common import TransactionCase, tagged
 
-from odoo.addons.baseer_sales_dashboard.models.dashboard_navigation import OPERATIONS_DASHBOARDS
+from odoo.addons.baseer_sales_dashboard.models.dashboard_navigation import (
+    LEGACY_RESTAURANT_CATEGORY_DOMAIN,
+    OPERATIONS_DASHBOARDS,
+    RESTAURANT_CATEGORY_CHART,
+    RESTAURANT_CATEGORY_PIVOT,
+    RESTAURANT_DASHBOARD,
+)
 
 
 @tagged('post_install', '-at_install')
@@ -12,6 +19,35 @@ class TestDashboardNavigation(TransactionCase):
         if isinstance(content, str):
             content = content.encode()
         return hashlib.sha256(content).hexdigest()
+
+    def test_restaurant_category_chart_uses_top_15_scope(self):
+        dashboard = self.env.ref(RESTAURANT_DASHBOARD)
+        digest = self._binary_digest(dashboard)
+        stored = json.loads(dashboard.spreadsheet_data)
+        rendered = json.loads(dashboard._get_serialized_readonly_dashboard())['snapshot']
+
+        def category_figure(workbook):
+            return next(
+                figure['data']
+                for sheet in workbook['sheets']
+                for figure in sheet.get('figures', [])
+                if RESTAURANT_CATEGORY_CHART in figure.get('data', {}).get('chartDefinitions', {})
+            )
+
+        previous = category_figure(stored)
+        current = category_figure(rendered)
+        chart = current['chartDefinitions'][RESTAURANT_CATEGORY_CHART]
+        pivot = rendered['pivots'][RESTAURANT_CATEGORY_PIVOT]
+        self.assertEqual(previous['chartDefinitions'][RESTAURANT_CATEGORY_CHART]['searchParams']['domain'],
+                         LEGACY_RESTAURANT_CATEGORY_DOMAIN)
+        self.assertEqual(chart['searchParams']['domain'], pivot['domain'])
+        self.assertEqual(chart['searchParams']['groupBy'], ['pos_categ_id'])
+        self.assertEqual(chart['metaData']['groupBy'], ['pos_categ_id'])
+        self.assertEqual(chart['metaData']['measure'], 'price_total')
+        self.assertEqual(current['fieldMatching'], previous['fieldMatching'])
+        self.assertEqual(current['items'], previous['items'])
+        self.assertEqual(rendered['pivots'], stored['pivots'])
+        self.assertEqual(self._binary_digest(dashboard), digest)
 
     def test_operation_dashboards_are_reorganized_without_sheet_writes(self):
         Dashboard = self.env['spreadsheet.dashboard']

@@ -21,7 +21,9 @@ class TestDashboardNavigation(TransactionCase):
         return hashlib.sha256(content).hexdigest()
 
     def test_restaurant_category_chart_uses_top_15_scope(self):
-        dashboard = self.env.ref(RESTAURANT_DASHBOARD)
+        dashboard = self.env.ref(RESTAURANT_DASHBOARD, raise_if_not_found=False)
+        if not dashboard:
+            self.skipTest('The optional native restaurant dashboard is not installed')
         digest = self._binary_digest(dashboard)
         stored = json.loads(dashboard.spreadsheet_data)
         rendered = json.loads(dashboard._get_serialized_readonly_dashboard())['snapshot']

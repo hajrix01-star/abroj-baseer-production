@@ -91,6 +91,9 @@ class EndDayPrint(models.Model):
             'terminal_total': _amount_text(self.terminal_total),
             'card_difference': _amount_text(self.card_difference),
             'cash_total': _amount_text(self.cash_total),
+            'cash_purchases_total': _amount_text(
+                Decimal(str(self.purchases_total)) - Decimal(str(self.custody_total))
+            ),
             'custody_total': _amount_text(self.custody_total),
             'deposit': _amount_text(self.deposit_amount),
             'custody_month_deposits': _amount_text(self.custody_month_deposits),

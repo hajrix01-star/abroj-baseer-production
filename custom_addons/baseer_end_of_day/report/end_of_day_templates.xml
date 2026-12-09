@@ -210,103 +210,279 @@
         </html>
     </template>
 
-    <template id="end_of_day_share_expenses">
-        <t t-set="midpoint" t-value="(len(expense_lines) + 1) // 2"/>
-        <table class="end-day-share-grid" role="presentation">
-            <tbody><tr>
-                <td t-foreach="[expense_lines[:midpoint], expense_lines[midpoint:]]" t-as="column">
-                    <t t-call="baseer_end_of_day.end_of_day_print_expenses">
-                        <t t-set="expense_lines" t-value="column"/>
+    <template id="end_of_day_a4_heading">
+        <h2 class="end-day-a4-band">
+            <span lang="ar" t-out="heading_ar"/>
+            <span dir="ltr" lang="en" t-out="heading_en"/>
+        </h2>
+    </template>
+
+    <template id="end_of_day_a4_pair_rows">
+        <tr t-foreach="amounts" t-as="entry">
+            <th scope="row" t-out="entry[0]"/>
+            <td class="end-day-a4-number"><bdi dir="ltr" t-out="entry[1]"/></td>
+        </tr>
+    </template>
+
+    <template id="end_of_day_a4_expense_rows">
+        <tr t-foreach="expense_lines" t-as="entry">
+            <th scope="row">
+                <bdi t-out="entry['name']"/>
+                <div t-if="entry['english_name']" class="end-day-a4-detail">
+                    <bdi dir="ltr" t-out="entry['english_name']"/>
+                </div>
+                <div t-if="entry['note']" class="end-day-a4-note"><bdi t-out="entry['note']"/></div>
+            </th>
+            <td><bdi t-out="entry['counterparty'] or '—'"/></td>
+            <td class="end-day-a4-ref"><bdi t-out="entry['reference'] or '—'"/></td>
+            <td class="end-day-a4-number"><bdi dir="ltr" t-out="entry['amount']"/></td>
+        </tr>
+    </template>
+
+    <template id="end_of_day_a4_expenses">
+        <table class="end-day-a4-table end-day-a4-expenses">
+            <colgroup>
+                <col style="width: 35%"/>
+                <col style="width: 30%"/>
+                <col style="width: 18%"/>
+                <col style="width: 17%"/>
+            </colgroup>
+            <thead>
+                <tr>
+                    <th scope="col">البند</th>
+                    <th scope="col">المورد أو الموظف</th>
+                    <th scope="col" class="end-day-a4-ref">المرجع</th>
+                    <th scope="col" class="end-day-a4-number">المبلغ</th>
+                </tr>
+            </thead>
+            <tbody>
+                <t t-call="baseer_end_of_day.end_of_day_a4_expense_rows"/>
+                <tr class="end-day-a4-strong">
+                    <th scope="row" colspan="3" t-out="expense_total_label"/>
+                    <td class="end-day-a4-number"><bdi dir="ltr" t-out="expense_total"/></td>
+                </tr>
+                <t t-if="advances">
+                    <tr class="end-day-a4-subheading">
+                        <th scope="row" colspan="4">سلف الموظفين <small>خارج إجمالي المشتريات</small></th>
+                    </tr>
+                    <t t-call="baseer_end_of_day.end_of_day_a4_expense_rows">
+                        <t t-set="expense_lines" t-value="advances"/>
                     </t>
-                </td>
-            </tr></tbody>
+                    <tr>
+                        <th scope="row" colspan="3">إجمالي النقد بما فيه السلف</th>
+                        <td class="end-day-a4-number"><bdi dir="ltr" t-out="document['cash_total']"/></td>
+                    </tr>
+                </t>
+                <tr t-foreach="expense_summary" t-as="entry"
+                    t-att-class="'end-day-a4-strong' if entry_last else ''">
+                    <th scope="row" colspan="3" t-out="entry[0]"/>
+                    <td class="end-day-a4-number"><bdi dir="ltr" t-out="entry[1]"/></td>
+                </tr>
+            </tbody>
         </table>
     </template>
 
     <template id="end_of_day_a4_styles">
-        <t t-call="baseer_end_of_day.end_of_day_print_styles"/>
         <style>
-            .end-day-share { box-sizing: border-box; color: #202124; font-size: 19px; line-height: 1.5; }
-            .end-day-share header { padding: 26px 0 24px; margin: 0 0 14px; text-align: right;
-                border-top: 5px solid #714b67; border-bottom: 1px solid #dadce0; }
-            .end-day-share .end-day-company { font-size: 22px; color: #5f6368; margin-bottom: 10px; }
-            .end-day-share h1 { font-size: 41px; line-height: 1.3; margin-bottom: 18px; }
-            .end-day-share h1 span[lang="en"] { font-size: 20px; text-align: right; }
-            .end-day-share .end-day-summary { font-size: 17px; word-wrap: break-word; }
-            .end-day-share .end-day-summary > div { display: inline-block; vertical-align: top;
-                max-width: 75%; margin-left: 30px; }
-            .end-day-share .end-day-summary small { display: block; color: #5f6368; }
-            .end-day-share .end-day-summary bdi { font-weight: bold; }
-            .end-day-share .end-day-currency { color: #5f6368; font-size: 17px; margin-bottom: 17px; }
-            .end-day-share-grid { width: 100%; table-layout: fixed; border: 0; }
-            .end-day-share-grid > tbody > tr > td { width: 50%; vertical-align: top; padding: 0; border: 0; }
-            .end-day-share-grid > tbody > tr > td:first-child { padding-left: 14px; }
-            .end-day-share-grid > tbody > tr > td:last-child { padding-right: 14px; }
-            .end-day-share h2 { color: #352932; border: 0; background: #f2f3f4; margin: 0 0 3px;
-                padding: 8px 11px; font-size: 19px; }
-            .end-day-share .end-day-totals { margin: 0; }
-            .end-day-share .end-day-totals th, .end-day-share .end-day-totals td {
-                border-color: #dadce0; padding: 6px 9px; }
-            .end-day-share .end-day-totals th { width: 70%; }
-            .end-day-share .end-day-value { font-weight: bold; }
-            .end-day-share .end-day-detail { color: #5f6368; }
-            .end-day-share-section { margin: 0 0 20px; }
-            .end-day-share .end-day-foot { font-size: 17px; word-wrap: break-word; }
-            .end-day-share .end-day-foot bdi { white-space: pre-wrap; }
-            .end-day-share footer { border-top: 1px solid #dadce0; padding-top: 16px; margin-top: 22px; }
-            .end-day-share .end-day-signature { border-color: #dadce0; }
-            .end-day-share.is-dense { font-size: 17px; line-height: 1.28; }
-            .end-day-share.is-dense .end-day-totals th, .end-day-share.is-dense .end-day-totals td { padding: 4px 7px; }
-            .end-day-share.is-dense .end-day-share-section { margin-bottom: 13px; }
+            .end-day-a4 { box-sizing: border-box; color: #151515; font-size: 19px; line-height: 1.32;
+                font-family: 'Noto Sans Arabic', 'DejaVu Sans', sans-serif; text-align: right; }
+            .end-day-a4 table { width: 100%; margin: 0; border-collapse: collapse; table-layout: fixed; }
+            .end-day-a4 header { margin: 0; padding: 0 12px 9px; border-bottom: .24em solid #792d55; }
+            .end-day-a4-company { font-size: 1.12em; font-weight: bold; }
+            .end-day-a4 h1 { margin: 3px 0 0; line-height: 1.17; }
+            .end-day-a4 h1 span { display: block; }
+            .end-day-a4-title { color: #792d55; font-size: 2.55em; font-weight: bold; margin: 0; }
+            .end-day-a4-title span[lang="en"] { color: #373737; font-size: .54em; font-weight: normal; }
+            .end-day-a4-meta > tbody > tr > td { border-bottom: 1px solid #9fa1aa; padding: .62em .6em;
+                vertical-align: middle; }
+            .end-day-a4-meta-cell { display: table; width: 100%; }
+            .end-day-a4-meta-cell > span, .end-day-a4-meta-cell > bdi { display: table-cell; vertical-align: middle; }
+            .end-day-a4-meta-cell > bdi { text-align: left; font-weight: bold; word-wrap: break-word; }
+            .end-day-a4-meta-label { width: 42%; border-left: 1px solid #9fa1aa; font-size: .8em; padding-left: .6em; }
+            .end-day-a4-meta-label small { display: block; color: #373737; font-weight: normal; }
+            .end-day-a4-meta > tbody > tr > td:last-child .end-day-a4-meta-label { border: 0; }
+            .end-day-a4-top { margin: 1em 0 1.22em; }
+            .end-day-a4-top > table > tbody > tr > td { width: 50%; vertical-align: top; padding: 0; border: 0; }
+            .end-day-a4-top > table > tbody > tr > td:first-child { padding-left: .55em; border-left: 1px solid #a9aab0; }
+            .end-day-a4-top > table > tbody > tr > td:last-child { padding-right: .55em; }
+            .end-day-a4-band { box-sizing: border-box; padding: .22em .5em; margin: 0 0 .22em;
+                border-right: .2em solid #792d55; color: #792d55; background: #eee6eb;
+                font-size: 1.24em; font-weight: bold; page-break-after: avoid; }
+            .end-day-a4-band span[lang="en"] { color: #333; margin-right: .65em; font-size: .8em;
+                font-weight: normal; white-space: nowrap; }
+            .end-day-a4-table th, .end-day-a4-table td { border-bottom: 1px solid #a9aab0;
+                padding: .26em .56em; vertical-align: top; word-wrap: break-word; }
+            .end-day-a4-table th { text-align: right; font-weight: normal; }
+            .end-day-a4-table thead { display: table-header-group; background: #f0eff1; }
+            .end-day-a4-table thead th { font-weight: bold; }
+            .end-day-a4-table tr { page-break-inside: avoid; }
+            .end-day-a4-table .end-day-a4-ref { text-align: center; }
+            .end-day-a4-table .end-day-a4-number { text-align: left; white-space: nowrap; }
+            .end-day-a4-pair th { width: 61%; }
+            .end-day-a4-table .end-day-a4-strong th, .end-day-a4-table .end-day-a4-strong td { font-weight: bold; }
+            .end-day-a4-table .end-day-a4-subheading th { font-size: .84em; font-weight: bold;
+                background: #f0eff1; page-break-after: avoid; }
+            .end-day-a4-subheading small { font-weight: normal; padding-right: .5em; }
+            .end-day-a4-detail { font-size: .81em; color: #454545; }
+            .end-day-a4-note { font-size: .8em; color: #454545; white-space: pre-wrap; }
+            .end-day-a4-section { margin: 0 0 1.22em; }
+            .end-day-a4-footer { margin-top: 1.2em; page-break-inside: avoid; }
+            .end-day-a4-footer td { vertical-align: top; padding-left: 1.6em; border: 0; }
+            .end-day-a4-footer td:last-child { padding-left: 0; }
+            .end-day-a4-footer strong { display: block; margin-bottom: .28em; font-size: .96em; }
+            .end-day-a4-footer-value { min-height: 1.85em; padding-bottom: .22em;
+                border-bottom: 1px solid #171717; white-space: pre-wrap; word-wrap: break-word; }
+            .end-day-a4.is-dense { font-size: 17px; line-height: 1.2; }
+            .end-day-a4.is-dense .end-day-a4-table th, .end-day-a4.is-dense .end-day-a4-table td {
+                padding-top: .17em; padding-bottom: .17em;
+            }
+            .end-day-a4.is-dense .end-day-a4-section, .end-day-a4.is-dense .end-day-a4-top { margin-bottom: .85em; }
         </style>
     </template>
 
     <template id="end_of_day_a4_content">
-        <t t-set="dense_cash" t-value="len(document['cash_lines']) > 8"/>
-        <t t-set="dense_custody" t-value="len(document['custody_lines']) > 8"/>
         <t t-set="dense" t-value="len(document['cash_lines']) + len(document['custody_lines']) > 8"/>
-        <div t-attf-class="end-day-print end-day-share {{ 'is-dense' if dense else '' }}" dir="rtl">
-            <header>
-                <div class="end-day-company" t-out="document['company']"/>
-                <h1>
-                    <span lang="ar" t-out="document['title_ar']"/>
-                    <span dir="ltr" lang="en" t-out="document['title_en']"/>
-                </h1>
-                <div class="end-day-summary">
-                    <div><small>التاريخ <bdi lang="en">Date</bdi></small><bdi t-out="document['date']"/></div>
-                    <div t-if="document['sessions']"><small>الجلسة <bdi lang="en">Session</bdi></small><bdi t-out="document['sessions']"/></div>
+        <div t-attf-class="end-day-a4 {{ 'is-dense' if dense else '' }}" dir="rtl" lang="ar">
+            <div class="end-day-a4-main">
+                <header>
+                    <div class="end-day-a4-company" t-out="document['company']"/>
+                    <h1 class="end-day-a4-title">
+                        <span t-out="document['title_ar']"/>
+                        <span dir="ltr" lang="en" t-out="document['title_en']"/>
+                    </h1>
+                </header>
+                <table class="end-day-a4-meta" role="presentation">
+                    <tbody><tr>
+                        <td><div class="end-day-a4-meta-cell">
+                            <span class="end-day-a4-meta-label"><strong>تاريخ العمل</strong><small lang="en">Business date</small></span>
+                            <bdi dir="ltr" t-out="document['date']"/>
+                        </div></td>
+                        <td><div class="end-day-a4-meta-cell">
+                            <span class="end-day-a4-meta-label"><strong>الجلسة</strong><small lang="en">POS session</small></span>
+                            <bdi t-out="document['sessions'] or '—'"/>
+                        </div></td>
+                        <td><div class="end-day-a4-meta-cell">
+                            <span class="end-day-a4-meta-label"><strong>العملة</strong><small lang="en">Currency</small></span>
+                            <bdi dir="ltr" t-out="document['currency']"/>
+                        </div></td>
+                    </tr></tbody>
+                </table>
+                <div class="end-day-a4-top">
+                    <table role="presentation">
+                        <tbody><tr>
+                            <td>
+                                <t t-call="baseer_end_of_day.end_of_day_a4_heading">
+                                    <t t-set="heading_ar" t-value="'مبيعات الجلسة'"/>
+                                    <t t-set="heading_en" t-value="'Session sales'"/>
+                                </t>
+                                <table class="end-day-a4-table end-day-a4-pair">
+                                    <tbody>
+                                        <t t-call="baseer_end_of_day.end_of_day_a4_pair_rows">
+                                            <t t-set="amounts" t-value="document['payments']"/>
+                                        </t>
+                                        <tr class="end-day-a4-strong">
+                                            <th scope="row">إجمالي المبيعات</th>
+                                            <td class="end-day-a4-number"><bdi dir="ltr" t-out="document['sales_total']"/></td>
+                                        </tr>
+                                        <tr>
+                                            <th scope="row">تأمين الأسياخ المسترد</th>
+                                            <td class="end-day-a4-number"><bdi dir="ltr" t-out="document['skewer_deposit'] or '0.00'"/></td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </td>
+                            <td>
+                                <t t-call="baseer_end_of_day.end_of_day_a4_heading">
+                                    <t t-set="heading_ar" t-value="'موازنة الشبكة'"/>
+                                    <t t-set="heading_en" t-value="'Card reconciliation'"/>
+                                </t>
+                                <table class="end-day-a4-table end-day-a4-pair">
+                                    <tbody>
+                                        <t t-call="baseer_end_of_day.end_of_day_a4_pair_rows">
+                                            <t t-set="amounts" t-value="document['terminals'] + [('إجمالي الشبكة في الجلسة', document['card_total']), ('مجموع الأجهزة', document['terminal_total'])]"/>
+                                        </t>
+                                        <tr class="end-day-a4-strong">
+                                            <th scope="row">فرق المطابقة</th>
+                                            <td class="end-day-a4-number"><bdi dir="ltr" t-out="document['card_difference']"/></td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </td>
+                        </tr></tbody>
+                    </table>
                 </div>
-            </header>
-            <div class="end-day-currency"><span>المبالغ / Amounts</span> <bdi t-out="document['currency']"/></div>
-            <table class="end-day-share-grid" role="presentation">
-                <tbody><tr>
-                    <td><section class="end-day-share-section"><t t-call="baseer_end_of_day.end_of_day_print_sales"/></section></td>
-                    <td><section class="end-day-share-section"><t t-call="baseer_end_of_day.end_of_day_print_cards"/></section></td>
-                </tr>
-                <tr t-if="not (dense_cash or dense_custody)">
-                    <td><section class="end-day-share-section"><t t-call="baseer_end_of_day.end_of_day_print_cash"/></section></td>
-                    <td><section class="end-day-share-section"><t t-call="baseer_end_of_day.end_of_day_print_custody"/></section></td>
-                </tr></tbody>
-            </table>
-            <t t-if="dense_cash or dense_custody">
-                <section class="end-day-share-section">
-                    <h2>مشتريات النقد / Cash purchases</h2>
-                    <t t-call="baseer_end_of_day.end_of_day_share_expenses">
-                        <t t-set="expense_lines" t-value="document['cash_lines']"/>
+                <section class="end-day-a4-section">
+                    <t t-call="baseer_end_of_day.end_of_day_a4_heading">
+                        <t t-set="heading_ar" t-value="'المشتريات النقدية'"/>
+                        <t t-set="heading_en" t-value="'Cash purchases'"/>
                     </t>
-                    <t t-call="baseer_end_of_day.end_of_day_print_cash_total"/>
+                    <t t-call="baseer_end_of_day.end_of_day_a4_expenses">
+                        <t t-set="expense_lines" t-value="[line for line in document['cash_lines'] if not line['advance']]"/>
+                        <t t-set="advances" t-value="[line for line in document['cash_lines'] if line['advance']]"/>
+                        <t t-set="expense_total_label" t-value="'إجمالي مشتريات النقد'"/>
+                        <t t-set="expense_total" t-value="document['cash_purchases_total']"/>
+                        <t t-set="expense_summary" t-value="[]"/>
+                    </t>
                 </section>
-                <section class="end-day-share-section">
-                    <h2>مشتريات العهدة / Custody purchases</h2>
-                    <t t-call="baseer_end_of_day.end_of_day_share_expenses">
+                <section class="end-day-a4-section">
+                    <t t-call="baseer_end_of_day.end_of_day_a4_heading">
+                        <t t-set="heading_ar" t-value="'مشتريات العهدة'"/>
+                        <t t-set="heading_en" t-value="'Petty cash purchases'"/>
+                    </t>
+                    <t t-call="baseer_end_of_day.end_of_day_a4_expenses">
                         <t t-set="expense_lines" t-value="document['custody_lines']"/>
+                        <t t-set="advances" t-value="[]"/>
+                        <t t-set="expense_total_label" t-value="'إجمالي مشتريات العهدة اليوم'"/>
+                        <t t-set="expense_total" t-value="document['custody_total']"/>
+                        <t t-set="expense_summary" t-value="[('إيداع اليوم', document['deposit']), ('إيداعات الشهر', document['custody_month_deposits']), ('مشتريات الشهر من العهدة', document['custody_month_expenses']), ('متبقي العهدة', document['custody_remaining'])]"/>
                     </t>
-                    <t t-call="baseer_end_of_day.end_of_day_print_custody_totals"/>
                 </section>
-            </t>
-            <section class="end-day-share-section"><t t-call="baseer_end_of_day.end_of_day_print_ratios"/></section>
-            <div t-if="document['note']" class="end-day-foot">ملاحظات / Notes <bdi t-out="document['note']"/></div>
-            <t t-call="baseer_end_of_day.end_of_day_print_signature"/>
+                <section class="end-day-a4-section">
+                    <t t-call="baseer_end_of_day.end_of_day_a4_heading">
+                        <t t-set="heading_ar" t-value="'نسبة المشتريات من المبيعات'"/>
+                        <t t-set="heading_en" t-value="'Purchases as a share of sales'"/>
+                    </t>
+                    <table class="end-day-a4-table">
+                        <colgroup>
+                            <col style="width: 40%"/>
+                            <col style="width: 21%"/>
+                            <col style="width: 21%"/>
+                            <col style="width: 18%"/>
+                        </colgroup>
+                        <thead>
+                            <tr>
+                                <th scope="col">الفترة</th>
+                                <th scope="col" class="end-day-a4-number">المشتريات</th>
+                                <th scope="col" class="end-day-a4-number">المبيعات</th>
+                                <th scope="col" class="end-day-a4-number">النسبة</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <th scope="row">اليوم</th>
+                                <td class="end-day-a4-number"><bdi dir="ltr" t-out="document['purchases_total']"/></td>
+                                <td class="end-day-a4-number"><bdi dir="ltr" t-out="document['sales_total']"/></td>
+                                <td class="end-day-a4-number"><bdi dir="ltr" t-out="document['purchases_ratio']"/></td>
+                            </tr>
+                            <tr>
+                                <th scope="row">من أول الشهر</th>
+                                <td class="end-day-a4-number"><bdi dir="ltr" t-out="document['purchases_month_total']"/></td>
+                                <td class="end-day-a4-number"><bdi dir="ltr" t-out="document['sales_month_total']"/></td>
+                                <td class="end-day-a4-number"><bdi dir="ltr" t-out="document['purchases_month_ratio']"/></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </section>
+            </div>
+            <footer class="end-day-a4-footer">
+                <table role="presentation">
+                    <tbody><tr>
+                        <td style="width: 38%"><strong>ملاحظات</strong><div class="end-day-a4-footer-value" t-out="document['note']"/></td>
+                        <td style="width: 31%"><strong>معدّ التقرير</strong><div class="end-day-a4-footer-value" t-out="document['prepared_by']"/></td>
+                        <td style="width: 31%"><strong>التوقيع</strong><div class="end-day-a4-footer-value"/></td>
+                    </tr></tbody>
+                </table>
+            </footer>
         </div>
     </template>
 
@@ -317,7 +493,8 @@
                 <t t-call="baseer_end_of_day.end_of_day_a4_styles"/>
                 <style>
                     html, body { width: 945px; margin: 0; background: #fff; }
-                    .end-day-share { min-height: 1336px; padding: 52px 49px; }
+                    .end-day-a4 { width: 945px; min-height: 1336px; padding: 22px 35px 34px; }
+                    .end-day-a4-main { min-height: 1180px; }
                 </style>
             </head>
             <body><t t-call="baseer_end_of_day.end_of_day_a4_content"/></body>
@@ -330,24 +507,12 @@
                 <div class="article" data-oe-model="baseer.end.day.report" t-att-data-oe-id="document['id']">
                     <t t-call="baseer_end_of_day.end_of_day_a4_styles"/>
                     <style>
-                        .end-day-paper .end-day-share { font-size: 10.5pt; line-height: 1.38; }
-                        .end-day-paper .end-day-share.is-dense { line-height: 1.26; }
-                        .end-day-paper header { padding: 3mm 0; margin-bottom: 2mm; border-top-width: 2pt; }
-                        .end-day-paper h1 { font-size: 22pt; margin-bottom: 2mm; }
-                        .end-day-paper .end-day-share h1 span[lang="en"] { font-size: 11pt; }
-                        .end-day-paper .end-day-share .end-day-company { font-size: 12pt; margin-bottom: 2mm; }
-                        .end-day-paper .end-day-share .end-day-summary,
-                        .end-day-paper .end-day-share .end-day-currency,
-                        .end-day-paper .end-day-share .end-day-foot { font-size: 9.5pt; }
-                        .end-day-paper .end-day-share .end-day-currency { margin-bottom: 2mm; }
-                        .end-day-paper .end-day-share h2 { font-size: 10.5pt; padding: 1.4mm 2mm; page-break-after: avoid; }
-                        .end-day-paper .end-day-share-grid,
-                        .end-day-paper .end-day-share-grid > tbody > tr > td { border: 0 !important; }
-                        .end-day-paper .end-day-share .end-day-totals th, .end-day-paper .end-day-share .end-day-totals td {
-                            padding: 1mm 1.6mm; border-right: 0; border-left: 0; border-top: 0; }
-                        .end-day-paper .end-day-share .end-day-share-section { margin-bottom: 3mm; }
-                        .end-day-paper .end-day-share footer { padding-top: 2mm; margin-top: 3mm; page-break-inside: avoid; }
-                        .end-day-paper .end-day-share-grid > tbody > tr { page-break-inside: auto; }
+                        .end-day-paper .end-day-a4 { font-size: 10pt; line-height: 1.28; }
+                        .end-day-paper .end-day-a4.is-dense { font-size: 9.2pt; line-height: 1.22; }
+                        .end-day-paper .end-day-a4-table th, .end-day-paper .end-day-a4-table td {
+                            padding: .86mm 1.35mm;
+                        }
+                        .end-day-paper .end-day-a4-footer { margin-top: 4mm; }
                     </style>
                     <div class="page end-day-paper">
                         <t t-call="baseer_end_of_day.end_of_day_a4_content"/>

@@ -83,7 +83,8 @@
                                 <small t-if="props.currencyLabel" t-out="props.currencyLabel"/>
                             </span>
                             <input type="text" class="form-control o_end_day_entry_number" t-att-id="fieldIds.amount"
-                                   inputmode="decimal" autocomplete="off" placeholder="0.00" dir="ltr" t-model="state.amount"/>
+                                   inputmode="decimal" autocomplete="off" placeholder="0.00" dir="ltr" t-model="state.amount"
+                                   t-on-blur="showAmountPlaceholder"/>
                         </label>
                         <label t-if="!isTerminal" class="o_end_day_entry_field" t-att-for="fieldIds.invoice">
                             <span>Supplier invoice reference</span>

@@ -1,6 +1,6 @@
 /** @odoo-module **/
 
-import { Component, onWillStart, onWillUpdateProps, useState } from "@odoo/owl";
+import { Component, onWillStart, onWillUpdateProps, useExternalListener, useRef, useState } from "@odoo/owl";
 import { ConfirmationDialog } from "@web/core/confirmation_dialog/confirmation_dialog";
 import { _t } from "@web/core/l10n/translation";
 import { registry } from "@web/core/registry";
@@ -61,6 +61,8 @@ class EndDayWorkspace extends Component {
             sessionSearch: "",
         });
         this.sessionSearchIndex = 0;
+        this.pickers = [useRef("sessionsPicker"), useRef("methodsPicker")];
+        useExternalListener(window, "click", this.closeOutsidePickers, { capture: true });
         useSetupAction({
             beforeLeave: ({ forceLeave } = {}) => this.beforeLeave(forceLeave),
             beforeUnload: (event) => {
@@ -80,6 +82,23 @@ class EndDayWorkspace extends Component {
 
     get confirmed() {
         return this.state.report.state === "confirmed";
+    }
+
+    closeOutsidePickers(event) {
+        for (const { el } of this.pickers) {
+            if (el?.open && !el.contains(event.target)) {
+                el.open = false;
+            }
+        }
+    }
+
+    onPickerKeydown(event) {
+        const picker = event.currentTarget;
+        if (event.key === "Escape" && picker.open) {
+            event.preventDefault();
+            picker.open = false;
+            picker.querySelector("summary").focus();
+        }
     }
 
     async readRows(model, ids, fields) {
@@ -118,8 +137,8 @@ class EndDayWorkspace extends Component {
             date: data.business_date || "",
             sessionIds: data.session_choice_ids || [],
             methodIds: data.card_method_choice_ids || [],
-            deposit: data.deposit_amount || 0,
-            skewer: data.skewer_deposit || 0,
+            deposit: data.deposit_amount || "",
+            skewer: data.skewer_deposit || "",
             note: data.note || "",
         };
         this.savedInput = this.inputSignature();
@@ -218,6 +237,12 @@ class EndDayWorkspace extends Component {
     toggleChoice(field, id, checked) {
         const values = this.state.input[field];
         this.state.input[field] = checked ? [...values, id] : values.filter((value) => value !== id);
+    }
+
+    showAmountPlaceholder(field) {
+        if (Number(this.state.input[field]) === 0) {
+            this.state.input[field] = "";
+        }
     }
 
     money(value) {

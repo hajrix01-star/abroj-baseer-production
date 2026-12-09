@@ -43,7 +43,7 @@
                     <div class="o_eod_source">
                         <span class="o_eod_label">POS sessions</span>
                         <span t-if="confirmed" class="o_eod_control o_eod_readonly" t-esc="sessionLabel"/>
-                        <details t-else="" class="o_eod_picker">
+                        <details t-else="" class="o_eod_picker" t-ref="sessionsPicker" t-on-keydown="onPickerKeydown">
                             <summary class="o_eod_control"><span t-esc="sessionLabel"/><i class="fa fa-angle-down" aria-hidden="true"/></summary>
                             <div class="o_eod_options">
                                 <input type="search" class="o_eod_control" placeholder="Search sessions" aria-label="Search sessions"
@@ -79,7 +79,8 @@
                                 <dt><label for="o_eod_skewer">Refundable skewer deposit</label></dt>
                                 <dd t-if="confirmed" t-esc="money(state.report.skewer_deposit)" dir="ltr"/>
                                 <dd t-else=""><input id="o_eod_skewer" class="o_eod_money_input" type="number" inputmode="decimal"
-                                                      min="0" step="0.01" t-model="state.input.skewer" t-att-disabled="state.busy"/></dd>
+                                                      min="0" step="0.01" placeholder="0.00" t-model="state.input.skewer"
+                                                      t-on-blur="() => this.showAmountPlaceholder('skewer')" t-att-disabled="state.busy"/></dd>
                             </div>
                         </dl>
                     </section>
@@ -95,7 +96,7 @@
                         <div class="o_eod_method_picker">
                             <span class="o_eod_label">Card payment methods</span>
                             <span t-if="confirmed" class="o_eod_muted" t-esc="methodLabel"/>
-                            <details t-else="" class="o_eod_picker">
+                            <details t-else="" class="o_eod_picker" t-ref="methodsPicker" t-on-keydown="onPickerKeydown">
                                 <summary class="o_eod_control"><span t-esc="methodLabel"/><i class="fa fa-angle-down" aria-hidden="true"/></summary>
                                 <div class="o_eod_options">
                                     <label t-foreach="state.methods" t-as="row" t-key="row.id">
@@ -141,7 +142,8 @@
                             <label for="o_eod_deposit">Petty cash deposit</label>
                             <bdi t-if="confirmed" t-esc="money(state.report.deposit_amount)"/>
                             <input t-else="" id="o_eod_deposit" class="o_eod_money_input" type="number" inputmode="decimal"
-                                   min="0" step="0.01" t-model="state.input.deposit" t-att-disabled="state.busy"/>
+                                   min="0" step="0.01" placeholder="0.00" t-model="state.input.deposit"
+                                   t-on-blur="() => this.showAmountPlaceholder('deposit')" t-att-disabled="state.busy"/>
                         </div>
                         <div class="o_eod_table">
                             <table>

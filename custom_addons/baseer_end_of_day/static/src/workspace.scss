@@ -346,6 +346,9 @@
         background: var(--eod-surface);
         text-align: center;
         direction: ltr;
+
+        &::placeholder { color: var(--eod-muted); opacity: .76; }
+        &:focus::placeholder { opacity: 0; }
     }
 
     .o_eod_ratios .o_eod_totals {

@@ -166,6 +166,9 @@
     .o_end_day_entry_number {
         text-align: right;
         font-variant-numeric: tabular-nums;
+
+        &::placeholder { color: var(--end-day-entry-muted); opacity: .76; }
+        &:focus::placeholder { opacity: 0; }
     }
 
     .o_end_day_entry_check {

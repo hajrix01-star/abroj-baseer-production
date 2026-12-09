@@ -114,14 +114,28 @@ class TestEndDayReport(TransactionCase):
             self.assertLess(max(shared.getpixel((525, 1410))), 20)
 
     def test_session_lookup_uses_the_report_date_and_only_safe_fields(self):
+        self.company.partner_id.tz = 'Asia/Riyadh'
         selected_date = date(2026, 2, 2)
-        expected = self._session(selected_date)
+        morning = self._session(selected_date)
+        morning.start_at = datetime(2026, 2, 2, 6)
+        evening = self._session(selected_date)
+        evening.write({'start_at': datetime(2026, 2, 2, 15), 'stop_at': datetime(2026, 2, 2, 22)})
         self._session(date(2026, 2, 3))
         selector = self.env['baseer.end.day.session.choice'].with_user(self.cashier)
         result = selector.lookup_for_report_day(selected_date.isoformat())
-        self.assertEqual([row['id'] for row in result], expected.ids)
+        sessions = morning | evening
+        self.assertCountEqual([row['id'] for row in result], sessions.ids)
         self.assertEqual(set(result[0]), {'id', 'name', 'business_date'})
         self.assertFalse(selector.lookup_for_report_day(selected_date.isoformat(), 'unmatched search'))
+        self.assertNotIn(evening.id, [row['id'] for row in selector.lookup_for_report_day('2026-02-03')])
+
+        self._order(morning, 10, 'done')
+        self._order(evening, 20, 'done')
+        session_status = sessions.read(['state', 'stop_at'])
+        report = self._day(2, 2, session_ids=[Command.set(sessions.ids)])
+        report.action_confirm()
+        self.assertEqual(report.sales_total, 300)
+        self.assertEqual(sessions.read(['state', 'stop_at']), session_status)
 
     def test_custody_resets_month_and_excludes_future_or_foreign_company(self):
         prior = self._day(1, 31, deposit=500)

@@ -1,4 +1,5 @@
 from datetime import date, datetime, time
+from unittest.mock import patch
 
 from odoo import Command
 from odoo.exceptions import AccessError, UserError, ValidationError
@@ -63,6 +64,21 @@ class TestEndDayReport(TransactionCase):
         if state != 'draft':
             order.write({'state': state})
         return order
+
+    def test_archive_thermal_preview_requires_confirmation_and_never_queues_print(self):
+        report = self._day(3, 1)
+        with self.assertRaises(UserError):
+            report.get_thermal_preview_image()
+
+        self._confirm_day(report)
+        jobs = self.env['baseer.print.job'].sudo()
+        count = jobs.search_count([])
+        with patch.object(type(report), '_end_day_image', return_value=(b'preview', 576, 10, 'digest')) as render:
+            result = report.get_thermal_preview_image()
+            render.assert_called_once()
+        self.assertEqual(result['filename'], 'end-of-day-thermal-2026-03-01.jpg')
+        self.assertEqual(result['image'], 'cHJldmlldw==')
+        self.assertEqual(jobs.search_count([]), count)
 
     def test_custody_resets_month_and_excludes_future_or_foreign_company(self):
         prior = self._day(1, 31, deposit=500)

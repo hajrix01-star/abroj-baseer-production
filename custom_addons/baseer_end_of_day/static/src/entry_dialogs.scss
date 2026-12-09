@@ -1,0 +1,237 @@
+.o_end_day_entry_dialog {
+    --end-day-entry-accent: #73466b;
+    --end-day-entry-soft: #ede2ec;
+    --end-day-entry-border: #d8d9e0;
+    --end-day-entry-ink: #252631;
+
+    inline-size: min(100%, 58rem);
+    margin-inline: auto;
+    border: 1px solid var(--end-day-entry-border);
+    border-radius: 1rem;
+    color: var(--end-day-entry-ink);
+    background: #fff;
+
+    .modal-header,
+    .modal-body,
+    .modal-footer {
+        padding: 1.25rem clamp(1rem, 3vw, 2rem);
+    }
+
+    .modal-header,
+    .modal-footer {
+        border-color: var(--end-day-entry-border);
+    }
+
+    .modal-header {
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 1rem;
+    }
+
+    .modal-body {
+        min-block-size: 0;
+        overflow: auto;
+    }
+
+    .btn-close {
+        flex: none;
+        margin: 0;
+    }
+
+    .o_end_day_entry_heading h4 {
+        margin: 0;
+        font-size: clamp(1.3rem, 2.8vw, 1.8rem);
+        font-weight: 750;
+        line-height: 1.3;
+    }
+
+    .o_end_day_entry_heading span {
+        display: block;
+        margin-block-start: .25rem;
+        color: var(--end-day-entry-accent);
+        font-weight: 650;
+    }
+
+    .o_end_day_entry_form fieldset {
+        display: grid;
+        min-inline-size: 0;
+        gap: 1rem;
+    }
+
+    .o_end_day_entry_field {
+        display: grid;
+        grid-template-columns: minmax(7.5rem, 9rem) minmax(0, 1fr);
+        align-items: center;
+        min-inline-size: 0;
+        gap: .65rem;
+        margin: 0;
+        font-weight: 650;
+    }
+
+    .o_end_day_entry_field > span > small {
+        margin-inline-start: .35rem;
+        color: #636572;
+    }
+
+    .o_end_day_entry_field .form-control,
+    .o_end_day_entry_field .o-autocomplete--input {
+        min-block-size: 3rem;
+        padding: .55rem .8rem;
+        border: 1px solid var(--end-day-entry-border);
+        border-radius: .55rem;
+        color: inherit;
+        background-color: #fff;
+        font-size: 1rem;
+        font-weight: 450;
+    }
+
+    .o_end_day_entry_field .form-control:focus,
+    .o_end_day_entry_field .o-autocomplete--input:focus {
+        outline: 2px solid var(--end-day-entry-accent);
+        outline-offset: -2px;
+        box-shadow: none;
+    }
+
+    .o_end_day_entry_picker {
+        position: relative;
+        min-inline-size: 0;
+    }
+
+    .o_end_day_entry_picker > i {
+        position: absolute;
+        z-index: 2;
+        inset-inline-end: .9rem;
+        inset-block-start: 50%;
+        color: #636572;
+        line-height: 1;
+        pointer-events: none;
+        translate: 0 -50%;
+    }
+
+    .o_end_day_entry_picker .o-autocomplete--input {
+        padding-inline-end: 2.4rem;
+    }
+
+    .o-autocomplete--dropdown-menu {
+        max-inline-size: none;
+        max-block-size: min(16rem, 42vh);
+        overflow-y: auto;
+        border: 1px solid var(--end-day-entry-border);
+        border-radius: .55rem;
+        background: #fff;
+    }
+
+    .o-autocomplete--dropdown-item .dropdown-item {
+        display: flex;
+        min-block-size: 2.75rem;
+        align-items: center;
+        padding-block: .5rem;
+        color: var(--end-day-entry-ink);
+    }
+
+    .o-autocomplete--dropdown-item .ui-state-active {
+        background: var(--end-day-entry-soft);
+    }
+
+    .o_end_day_entry_choice {
+        display: grid;
+        min-inline-size: 0;
+        gap: .15rem;
+    }
+
+    .o_end_day_entry_choice small {
+        color: #636572;
+    }
+
+    .o_end_day_create_option > a {
+        color: var(--end-day-entry-accent) !important;
+        font-weight: 650;
+    }
+
+    .o_end_day_entry_choice i {
+        margin-inline-end: .4rem;
+    }
+
+    .o_end_day_entry_amount_row {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: .85rem;
+    }
+
+    .o_end_day_entry_amount_row.is-terminal {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .o_end_day_entry_number {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .o_end_day_entry_check {
+        display: flex;
+        min-block-size: 2.75rem;
+        align-items: center;
+        gap: .55rem;
+    }
+
+    .o_end_day_entry_check .form-check-input {
+        margin: 0;
+    }
+
+    .o_end_day_entry_alert {
+        margin-block-end: 1rem;
+    }
+
+    .o_end_day_entry_remove_notice {
+        font-weight: 650;
+    }
+
+    .o_end_day_entry_footer {
+        display: flex;
+        inline-size: 100%;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: .65rem;
+    }
+
+    .o_end_day_entry_footer .btn {
+        min-block-size: 2.75rem;
+        padding-inline: 1.1rem;
+        border-radius: .55rem;
+        font-weight: 650;
+    }
+
+    .o_end_day_entry_footer .btn-primary {
+        border-color: var(--end-day-entry-accent);
+        background-color: var(--end-day-entry-accent);
+
+        &:hover:not(:disabled) {
+            border-color: #603759;
+            background-color: #603759;
+        }
+    }
+
+    .o_end_day_entry_remove {
+        margin-inline-end: auto;
+    }
+
+    @media (max-width: 767.98px) {
+        .modal-header,
+        .modal-body,
+        .modal-footer {
+            padding-block: .9rem;
+        }
+
+        .o_end_day_entry_field {
+            grid-template-columns: minmax(0, 1fr);
+            align-items: stretch;
+            gap: .3rem;
+        }
+    }
+
+    @media (max-width: 360px) {
+        .o_end_day_entry_amount_row {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+}

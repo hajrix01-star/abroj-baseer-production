@@ -130,6 +130,15 @@ class EndDayPrint(models.Model):
             'filename': f'end-of-day-{self.business_date.isoformat()}.jpg',
         }
 
+    def get_thermal_preview_image(self):
+        """Render the receipt format without selecting a printer or creating a job."""
+        values = self._end_day_print_values()
+        raw, _width, _height, _digest = self._end_day_image(values)
+        return {
+            'image': base64.b64encode(raw).decode(),
+            'filename': f'end-of-day-thermal-{self.business_date.isoformat()}.jpg',
+        }
+
     def _end_day_image(self, values, single_line=False, a4_image=False):
         html = str(self.env['ir.qweb']._render('baseer_end_of_day.end_of_day_thermal', {
             'document': values, 'single_line': single_line, 'a4_image': a4_image,

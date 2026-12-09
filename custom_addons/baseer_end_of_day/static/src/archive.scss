@@ -1,0 +1,301 @@
+.o_eod_archive {
+    --archive-primary: var(--eod-plum, #714b67);
+    --archive-soft: #e9dce8;
+    --archive-border: #d7d9dd;
+    --archive-ink: #25262b;
+    --archive-muted: #575e66;
+    --archive-radius: 12px;
+
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 12px;
+    color: var(--archive-ink);
+
+    .o_eod_archive_panel {
+        display: flex;
+        flex-direction: column;
+        min-inline-size: 0;
+        padding: clamp(12px, 1.5vw, 20px);
+        border: 1px solid var(--archive-border);
+        border-radius: var(--archive-radius);
+        background: #fff;
+    }
+
+    .o_eod_archive_heading {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        flex-wrap: wrap;
+        gap: 8px 12px;
+        margin-block-end: 16px;
+
+        h2 {
+            margin: 0;
+            font-size: clamp(1.15rem, 2.1vw, 1.7rem);
+            line-height: 1.3;
+            font-weight: 700;
+        }
+
+        p {
+            margin: 12px 0 0;
+            font-size: 1.1rem;
+            font-weight: 600;
+        }
+    }
+
+    .o_eod_archive_dates {
+        min-inline-size: 0;
+        padding: 14px 0;
+        margin: 0 0 14px;
+        border-block: 1px solid var(--archive-border);
+
+        legend {
+            float: none;
+            inline-size: auto;
+            padding: 0;
+            margin-block-end: 9px;
+            font-size: 1rem;
+            font-weight: 650;
+        }
+    }
+
+    .o_eod_archive_date_inputs {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+
+        label {
+            display: flex;
+            gap: 5px;
+            align-items: center;
+            min-inline-size: 0;
+            padding-inline: 9px;
+            border: 1px solid var(--archive-border);
+            border-radius: 8px;
+            color: var(--archive-muted);
+            font-weight: 600;
+
+            &:focus-within {
+                outline: 2px solid var(--archive-primary);
+                outline-offset: 2px;
+            }
+        }
+
+        input {
+            flex: 1 1 0;
+            inline-size: 100%;
+            min-inline-size: 0;
+            min-block-size: 44px;
+            padding-block: 4px;
+            border: 0;
+            outline: 0;
+            background: transparent;
+            color: var(--archive-ink);
+        }
+    }
+
+    .o_eod_archive_records {
+        flex: 1 1 auto;
+        margin-block-end: 14px;
+    }
+
+    .o_eod_archive_table {
+        inline-size: 100%;
+        border-collapse: separate;
+        border-spacing: 0 4px;
+        table-layout: fixed;
+        text-align: start;
+        font-variant-numeric: tabular-nums;
+
+        th, td {
+            padding: 8px clamp(7px, 1.4vw, 15px);
+            overflow-wrap: anywhere;
+            vertical-align: middle;
+
+            &:first-child {
+                border-start-start-radius: 8px;
+                border-end-start-radius: 8px;
+            }
+
+            &:last-child {
+                border-start-end-radius: 8px;
+                border-end-end-radius: 8px;
+                text-align: end;
+            }
+        }
+
+        th {
+            background: #eeedf0;
+            font-weight: 700;
+        }
+
+        tbody tr {
+            cursor: pointer;
+
+            td {
+                border-block-end: 1px solid var(--archive-border);
+            }
+
+            &:hover td, &:focus-within td {
+                background: #f5f0f5;
+            }
+
+            &.is-selected td {
+                background: var(--archive-soft);
+                border-block-end-color: transparent;
+            }
+        }
+    }
+
+    .o_eod_archive_row_date {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: center;
+        min-block-size: 38px;
+        padding: 0;
+        border: 0;
+        color: inherit;
+        background: transparent;
+        text-align: start;
+        font: inherit;
+
+        small { color: var(--archive-muted); }
+    }
+
+    .o_eod_archive_amount { font-weight: 700; }
+
+    .o_eod_archive_pager,
+    .o_eod_archive_formats {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        margin-block: 10px 0;
+    }
+
+    .o_eod_archive_formats {
+        align-self: center;
+        margin-block: 0 14px;
+        gap: 0;
+        inline-size: unquote("min(100%, 19rem)");
+        border: 1px solid var(--archive-border);
+        border-radius: 8px;
+        background: #f4f4f6;
+
+        button {
+            flex: 1 1 0;
+            min-block-size: 44px;
+            padding: 8px;
+            border: 0;
+            color: var(--archive-ink);
+            background: transparent;
+            font: inherit;
+            font-weight: 650;
+
+            &.is-active {
+                border-radius: 7px;
+                color: #fff;
+                background: var(--archive-primary);
+            }
+        }
+    }
+
+    .o_eod_archive_preview_stage {
+        display: flex;
+        flex: 1 1 auto;
+        align-items: flex-start;
+        justify-content: center;
+        block-size: clamp(18rem, 58vh, 42rem);
+        min-block-size: 18rem;
+        overflow: auto;
+        padding: clamp(12px, 2.3vw, 24px);
+        border-radius: 10px;
+        background: #d9d9dc;
+
+        img {
+            display: block;
+            inline-size: auto;
+            block-size: auto;
+            max-inline-size: unquote("min(100%, 34rem)");
+            box-shadow: 0 2px 10px rgba(38, 36, 41, .19);
+
+            &.is-thermal { max-inline-size: unquote("min(100%, 18rem)"); }
+        }
+
+        .o_eod_archive_status { align-self: center; }
+    }
+
+    .o_eod_archive_print_actions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        margin-block-start: 14px;
+    }
+
+    .o_eod_archive_button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        min-block-size: 44px;
+        padding: 8px 13px;
+        border: 1px solid transparent;
+        border-radius: 8px;
+        background: #fff;
+        font: inherit;
+        font-weight: 650;
+        text-align: center;
+        text-decoration: none;
+
+        &:disabled {
+            opacity: .58;
+            cursor: default;
+        }
+    }
+
+    .o_eod_archive_button_primary {
+        color: #fff;
+        background: var(--archive-primary);
+    }
+
+    .o_eod_archive_button_secondary {
+        border-color: var(--archive-border);
+        color: var(--archive-primary);
+    }
+
+    .o_eod_archive_button_share {
+        border-color: #138333;
+        color: #08712b;
+    }
+
+    .o_eod_archive_open { margin-block-start: auto; }
+
+    .o_eod_archive_error {
+        margin: 8px 0 0;
+        color: #9b2831;
+    }
+
+    .o_eod_archive_status {
+        margin: 0;
+        padding: 12px;
+        color: var(--archive-muted);
+        text-align: center;
+    }
+
+    :is(button, a):focus-visible {
+        outline: 2px solid var(--archive-primary);
+        outline-offset: 3px;
+    }
+
+    @media (max-width: 850px), (orientation: portrait) and (max-width: 1024px) {
+        grid-template-columns: minmax(0, 1fr);
+
+        .o_eod_archive_preview_stage { block-size: clamp(18rem, 65vh, 36rem); }
+    }
+
+    @media (max-width: 430px) {
+        .o_eod_archive_date_inputs { grid-template-columns: minmax(0, 1fr); }
+    }
+}

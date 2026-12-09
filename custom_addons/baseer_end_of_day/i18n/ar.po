@@ -13,14 +13,18 @@ msgid "Saved End-of-Day Reports"
 msgstr "تقارير نهاية اليوم المحفوظة"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_list
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_search
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 msgid "Business date"
 msgstr "تاريخ العمل"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_list
+#: code:addons/baseer_end_of_day/static/src/archive.xml:0
 msgid "Sessions"
 msgstr "الجلسات"
 
@@ -31,21 +35,27 @@ msgid "Session sales"
 msgstr "مبيعات الجلسة"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_list
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 msgid "Card difference"
 msgstr "فرق الشبكة الإجمالي"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_list
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 msgid "Month-to-date petty cash balance"
 msgstr "متبقي العهدة من أول الشهر"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_list
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_search
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 msgid "Prepared by"
 msgstr "معدّ التقرير"
 
@@ -55,13 +65,17 @@ msgid "Status"
 msgstr "الحالة"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_search
+#: code:addons/baseer_end_of_day/static/src/archive.xml:0
 msgid "Report date"
 msgstr "تاريخ التقرير"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_search
 #: model:ir.model.fields.selection,name:baseer_end_of_day.selection__baseer_end_day_report__state__draft
+#: code:addons/baseer_end_of_day/static/src/archive.xml:0
 msgid "Draft"
 msgstr "مسودة"
 
@@ -71,7 +85,9 @@ msgid "Confirmed"
 msgstr "محفوظ"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_search
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 msgid "Saved"
 msgstr "محفوظ"
 
@@ -81,14 +97,19 @@ msgid "Expense Item"
 msgstr "بند صرف"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_line_form
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
 msgid "Item"
 msgstr "البند"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_line_form
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
 msgid "Supplier"
 msgstr "المورد"
 
@@ -98,24 +119,34 @@ msgid "Employee (advance only)"
 msgstr "الموظف"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
 msgid "Employee"
 msgstr "الموظف"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_line_form
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
 msgid "Amount"
 msgstr "المبلغ"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_line_form
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
 msgid "Supplier invoice reference"
 msgstr "رقم فاتورة المورد"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_line_form
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
 msgid "Notes"
 msgstr "ملاحظات"
 
@@ -125,70 +156,97 @@ msgid "New Report Item"
 msgstr "إنشاء بند جديد"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_item_form
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 msgid "Active company"
 msgstr "الشركة النشطة"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_item_form
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
 msgid "Item name"
 msgstr "اسم البند"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_item_form
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
 msgid "English name"
 msgstr "الاسم بالإنجليزي"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_item_form
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
 msgid "Employee advance"
 msgstr "سلفية موظف"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 #: model:ir.actions.act_window,name:baseer_end_of_day.action_end_day_report
 #: model:ir.ui.menu,name:baseer_end_of_day.menu_end_day_root
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 msgid "End-of-Day Report"
 msgstr "تقرير نهاية اليوم"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model:ir.ui.menu,name:baseer_end_of_day.menu_end_day_reports
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+#: code:addons/baseer_end_of_day/static/src/archive.xml:0
 msgid "Saved Reports"
 msgstr "التقارير المحفوظة"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 msgid "Read session sales"
 msgstr "جلب مبيعات الجلسة"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 msgid "Save report"
 msgstr "حفظ التقرير"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 msgid "Thermal print"
 msgstr "طباعة حرارية"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 msgid "Print A4"
 msgstr "طباعة A4"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 msgid "POS sessions"
 msgstr "جلسات نقاط البيع"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 msgid "Card payment methods"
 msgstr "طرق دفع الشبكة"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 msgid "Session Sales"
 msgstr "مبيعات الجلسة"
 
@@ -198,32 +256,48 @@ msgid "Payment method"
 msgstr "طريقة الدفع"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
 msgid "Card Terminal Reconciliation"
 msgstr "موازنة أجهزة الشبكة"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 msgid "Session card total"
 msgstr "إجمالي الشبكة في الجلسة"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 msgid "Terminal settlements"
 msgstr "مجموع إقفال الأجهزة"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
 msgid "Add terminal"
 msgstr "إضافة جهاز"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
 msgid "Terminal"
 msgstr "الجهاز"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
 msgid "Settlement amount"
 msgstr "مبلغ إقفال الجهاز"
 
@@ -233,22 +307,32 @@ msgid "Card Terminal"
 msgstr "جهاز الشبكة"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.js:0
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
 msgid "Cash Expenses"
 msgstr "مشتريات النقد"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.js:0
 msgid "Cash total"
 msgstr "إجمالي النقد"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
 msgid "Add item"
 msgstr "إضافة بند"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 msgid "Print item"
 msgstr "طباعة البند"
 
@@ -258,27 +342,38 @@ msgid "Petty Cash"
 msgstr "العهدة"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 msgid "Petty cash deposit"
 msgstr "إيداع العهدة"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.js:0
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
 msgid "Petty cash purchases"
 msgstr "مشتريات العهدة"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 msgid "Purchases as a Share of Sales"
 msgstr "نسبة المشتريات من المبيعات"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 msgid "Daily purchases / sales"
 msgstr "نسبة اليوم"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 msgid "Month-to-date purchases / sales"
 msgstr "النسبة من أول الشهر"
 
@@ -288,33 +383,44 @@ msgid "No sales in this period"
 msgstr "لا توجد مبيعات في هذه الفترة"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 msgid "Share A4 image"
 msgstr "مشاركة صورة A4"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 msgid "Refundable skewer deposit"
 msgstr "تأمين الأسياخ المسترد"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 msgid "Purchases today"
 msgstr "مشتريات اليوم"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 msgid "Month-to-date purchases"
 msgstr "المشتريات من أول الشهر"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 msgid "Month-to-date sales"
 msgstr "المبيعات من أول الشهر"
 
 #. module: baseer_end_of_day
 #. odoo-javascript
 #: code:addons/baseer_end_of_day/static/src/share_a4.js:0
+#: code:addons/baseer_end_of_day/static/src/archive.js:0
 msgid "Could not open sharing. Download the image instead."
 msgstr "تعذّر فتح المشاركة. نزّل الصورة من النافذة."
 
@@ -344,7 +450,9 @@ msgid "Select existing sessions or payment methods."
 msgstr "اختر من الجلسات أو طرق الدفع الموجودة."
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: code:addons/baseer_end_of_day/models/report.py:0
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
 msgid "Enter a valid amount with no more than two decimal places."
 msgstr "أدخل مبلغًا صحيحًا بمنزلتين عشريتين كحد أقصى."
 
@@ -374,5 +482,379 @@ msgstr "معاينة تقرير نهاية اليوم بحجم A4"
 #. module: baseer_end_of_day
 #. odoo-javascript
 #: code:addons/baseer_end_of_day/static/src/share_a4.js:0
+#: code:addons/baseer_end_of_day/static/src/archive.js:0
 msgid "End-of-day report"
 msgstr "تقرير نهاية اليوم"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Baseer"
+msgstr "بصير"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "End-of-day navigation"
+msgstr "التنقل في تقرير نهاية اليوم"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Report actions"
+msgstr "إجراءات التقرير"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Search sessions"
+msgstr "ابحث عن جلسة"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "No sessions found for this date."
+msgstr "لا توجد جلسات لهذا التاريخ."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "From Point of Sale"
+msgstr "من نقاط البيع"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "No session payments loaded."
+msgstr "لم تُحمّل مدفوعات الجلسة."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Total sales"
+msgstr "إجمالي المبيعات"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "No card methods available."
+msgstr "لا توجد طرق دفع متاحة."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "No terminal settlements."
+msgstr "لم تُضف تسويات أجهزة الشبكة."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Supplier / employee"
+msgstr "المورد / الموظف"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Print"
+msgstr "طباعة"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "No items added."
+msgstr "لم تُضف بنود."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "No notes"
+msgstr "لا توجد ملاحظات"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.js:0
+msgid "This report is no longer available."
+msgstr "هذا التقرير غير متاح."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.js:0
+msgid "Select sessions"
+msgstr "اختر الجلسة"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.js:0
+msgid "Select card methods"
+msgstr "اختر طرق الشبكة"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.js:0
+msgid "Could not update the report."
+msgstr "تعذّر تحديث التقرير."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.js:0
+msgid "Select the business date and at least one session."
+msgstr "اختر تاريخ العمل وجلسة واحدة على الأقل."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.js:0
+msgid "Report saved."
+msgstr "تم حفظ التقرير."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/archive.xml:0
+msgid "From"
+msgstr "من"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/archive.xml:0
+msgid "To"
+msgstr "إلى"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/archive.xml:0
+msgid "Loading reports…"
+msgstr "جارٍ تحميل التقارير…"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/archive.js:0
+msgid "The saved reports could not be loaded."
+msgstr "تعذّر تحميل التقارير المحفوظة."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/archive.xml:0
+msgid "Retry"
+msgstr "إعادة المحاولة"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/archive.xml:0
+msgid "Sales total"
+msgstr "إجمالي المبيعات"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/archive.xml:0
+msgid "No reports in this date range."
+msgstr "لا توجد تقارير في الفترة المحددة."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/archive.xml:0
+msgid "Report pages"
+msgstr "صفحات التقارير"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/archive.xml:0
+msgid "Previous"
+msgstr "السابق"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/archive.xml:0
+msgid "Next"
+msgstr "التالي"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/archive.xml:0
+msgid "Open report"
+msgstr "فتح التقرير"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/archive.xml:0
+msgid "Print preview"
+msgstr "معاينة الطباعة"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/archive.xml:0
+msgid "Print format"
+msgstr "مقاس الطباعة"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/archive.xml:0
+msgid "80 mm thermal"
+msgstr "حرارية 80 مم"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/archive.xml:0
+msgid "Preparing preview…"
+msgstr "جارٍ تجهيز المعاينة…"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/archive.js:0
+msgid "The print preview could not be prepared."
+msgstr "تعذّر تجهيز معاينة الطباعة."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/archive.xml:0
+msgid "Confirm this report to preview it."
+msgstr "احفظ التقرير لتظهر معاينته."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/archive.xml:0
+msgid "Select a saved report to preview it."
+msgstr "اختر تقريرًا محفوظًا لمعاينته."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
+msgid "Close"
+msgstr "إغلاق"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
+msgid "Create a new item"
+msgstr "إنشاء بند جديد"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
+msgid "Cancel"
+msgstr "إلغاء"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
+msgid "Remove entry"
+msgstr "حذف البند"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
+msgid "Save terminal"
+msgstr "حفظ الجهاز"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
+msgid "Save item"
+msgstr "حفظ البند"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
+msgid "Edit terminal"
+msgstr "تعديل الجهاز"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
+msgid "Edit item"
+msgstr "تعديل البند"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
+msgid "Search in Arabic or English"
+msgstr "ابحث بالعربية أو الإنجليزية"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
+msgid "No matching records"
+msgstr "لا توجد نتائج مطابقة"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
+msgid "Could not load results"
+msgstr "تعذّر تحميل النتائج"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
+msgid "Enter the item name."
+msgstr "أدخل اسم البند."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
+msgid "Could not create the item."
+msgstr "تعذّر إنشاء البند."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
+msgid "Enter the terminal name."
+msgstr "أدخل اسم الجهاز."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
+msgid "Select an item."
+msgstr "اختر بندًا."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
+msgid "Select an active employee for a cash advance."
+msgstr "اختر موظفًا نشطًا للسلفية."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
+msgid "Could not save the entry."
+msgstr "تعذّر حفظ البند."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
+msgid "Could not remove the entry."
+msgstr "تعذّر حذف البند."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
+msgid "Remove this entry from the report?"
+msgstr "هل تريد حذف هذا البند من التقرير؟"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.js:0
+msgid "Leave this report without saving your latest changes?"
+msgstr "هل تريد مغادرة التقرير دون حفظ آخر تغييراتك؟"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.js:0
+msgid "Discard changes"
+msgstr "تجاهل التغييرات"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/archive.xml:0
+msgid "New report"
+msgstr "تقرير جديد"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/archive.xml:0
+msgid "End-of-day report print preview"
+msgstr "معاينة طباعة تقرير نهاية اليوم"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.js:0
+msgid "Select the business date."
+msgstr "اختر تاريخ العمل."

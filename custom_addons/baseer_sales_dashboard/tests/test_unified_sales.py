@@ -641,6 +641,21 @@ class TestUnifiedSales(AccountTestInvoicingCommon):
         self.assertEqual(payment['coverage']['unclassified_sales']['value'], '85.00')
         self.assertFalse(payment['coverage']['complete'])
 
+    def test_recorded_payment_methods_do_not_require_a_category(self):
+        session, _categories, methods = self._category_session(kinds=('bank',), unclassified=True)
+        unknown = methods[-1]
+        order = self._pos(price=30, session=session, guests=1, payments=[(unknown, 30)])
+        payment = self._assert_sales(30)['payment_performance']
+        self.assertFalse(payment['coverage']['complete'])
+        self.assertTrue(payment['coverage']['method_complete'])
+        self.assertEqual(len(payment['rows']), 1)
+        row = payment['rows'][0]
+        self.assertEqual((row['method_id'], row['name']), (unknown.id, unknown.name))
+        self.assertEqual(row['sales']['value'], '30.00')
+        self.assertEqual(row['share']['value'], '100.00')
+        details = row['source_actions'][0]['action']
+        self.assertEqual(self.env[details['res_model']].search(details['domain']), order.payment_ids)
+
     def test_unclassified_native_payment_and_invoice_unknown_are_separate(self):
         session, _categories, methods = self._category_session(kinds=('bank',), unclassified=True)
         self._pos(price=30, session=session, guests=1, payments=[(methods[-1], 30)])
@@ -649,6 +664,8 @@ class TestUnifiedSales(AccountTestInvoicingCommon):
         payment = result['payment_performance']
         self.assertEqual(Decimal(payment['coverage']['unclassified_sales']['value']), 30)
         self.assertEqual(Decimal(payment['coverage']['invoice_tender_unknown']['value']), 100)
+        self.assertFalse(payment['coverage']['method_complete'])
+        self.assertFalse(payment['rows'][0]['share']['available'])
         self.assertEqual(Decimal(payment['coverage']['settlement_difference']['value']), 0)
         self.assertFalse(payment['coverage']['complete'])
         self.assertFalse(payment['category_performance']['available'])
@@ -768,6 +785,12 @@ class TestUnifiedSales(AccountTestInvoicingCommon):
         })
         with self.assertRaises(AccessError):
             self._metrics(dashboard=dashboard)
+        filters = {'preset': 'custom', 'date_from': '2026-10-01', 'date_to': '2026-10-31'}
+        tender = dashboard.get_baseer_sales_metrics(filters, include_categories=False)['payment_performance']
+        self.assertTrue(tender['coverage']['method_complete'])
+        self.assertFalse(tender['categories'])
+        self.assertEqual(tender['rows'][0]['name'], methods[0].name)
+        self.assertEqual(tender['rows'][0]['sales']['value'], '100.00')
         category_rule.unlink()
         admin_rules.create({
             'name': 'Unified hidden POS payment fixture',

@@ -1136,3 +1136,9 @@ msgstr "أدلة تقارير مبيعات نوركس"
 #: model:ir.ui.menu,name:baseer_sales_dashboard.noorix_evidence_menu
 msgid "Noorix report evidence"
 msgstr "أدلة تقارير نوركس"
+
+#. module: baseer_sales_dashboard
+#. odoo-python
+#: code:addons/baseer_sales_dashboard/models/unified_sales.py:0
+msgid "Choose a valid payment breakdown."
+msgstr "اختر طريقة صحيحة لعرض تفاصيل الدفع."

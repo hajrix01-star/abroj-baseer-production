@@ -122,14 +122,13 @@ export class BaseerSalesDashboard extends Component {
             comparison: _t("Compared with"), previous: _t("Previous"),
             sales: _t("Sales"), customers: _t("Customers"),
             chartTitle: _t("Sales and customers"),
-            payments: _t("Sales by payment category"), paymentMethod: _t("Payment category"),
+            payments: _t("Sales by payment method"), paymentMethod: _t("Payment method"),
             paymentScope: _t("Summary allocations and POS payments; invoice receipts are not inferred"),
             knownCustomers: _t("Recorded customer counts are partial when source rows have no guest count."),
             missingCustomerRows: _t("Source rows without guest counts"),
             invoiceTenderUnknown: _t("Invoice sales with unknown payment category"),
             noorixTenderUnknown: _t("Noorix sales with unknown payment category"),
             settlementDifference: _t("Sale and tender difference"),
-            unclassifiedSales: _t("Unclassified payment amounts"),
             paymentShare: _t("Share of total sales (%)"),
             categorySales: _t("Approved summaries only"),
             categoryDistribution: _t("Summary sales by category"),
@@ -138,7 +137,6 @@ export class BaseerSalesDashboard extends Component {
             categoryUnavailable: _t("Category percentages and rankings are unavailable until all payment allocations are complete."),
             paymentEmpty: _t("No payment allocations recorded in this period"),
             paymentIncomplete: _t("Payment coverage is incomplete or inconsistent. Amounts remain visible; full-sales percentages are unavailable."),
-            applicationShare: _t("Applications share of total sales (%)"),
             coveredSales: _t("Sales with matched payment allocation"), uncoveredSales: _t("Sales excluded from payment breakdown"),
             coveredSummaries: _t("Covered summaries"), missingAllocations: _t("Missing allocations"),
             mismatchedAllocations: _t("Inconsistent allocations"),
@@ -181,7 +179,7 @@ export class BaseerSalesDashboard extends Component {
         try {
             const payload = await this.orm.call("spreadsheet.dashboard", "get_baseer_sales_metrics", [
                 [props.dashboardId], filters,
-            ], { include_noorix: this.state.includeNoorix });
+            ], { include_noorix: this.state.includeNoorix, include_categories: false });
             if (this.disposed || generation !== this.requestGeneration) { return; }
             this.state.payload = payload;
         } catch (error) {
@@ -200,10 +198,9 @@ export class BaseerSalesDashboard extends Component {
         return Boolean(coverage && (coverage.operating_days || coverage.incomplete_days || coverage.closed_days));
     }
 
-    get paymentRows() { return this.state.payload?.payment_performance?.categories || []; }
+    get paymentRows() { return this.state.payload?.payment_performance?.rows || []; }
     get paymentCoverage() { return this.state.payload?.payment_performance?.coverage; }
     get paymentPerformance() { return this.state.payload?.payment_performance; }
-    get applicationShare() { return this.state.payload?.payment_performance?.application_share; }
     get categoryRows() { return this.state.payload?.payment_performance?.categories || []; }
     get categoryChartRows() { return this.state.payload?.payment_performance?.chart_categories || []; }
     get categoryPerformance() { return this.state.payload?.payment_performance?.category_performance || { available: false }; }

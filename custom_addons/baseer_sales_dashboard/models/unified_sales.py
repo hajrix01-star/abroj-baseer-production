@@ -458,12 +458,13 @@ class UnifiedSalesDashboard(models.Model):
             return None
         return journal.type
 
-    def _baseer_unified_payment_performance(self, company, period, sales_total):
+    def _baseer_unified_payment_performance(self, company, period, sales_total, include_categories):
         """Recorded sale tender, never a claim of bank/platform collection."""
         translate = self.env._
-        for model in ('baseer.pos.summary.allocation', 'pos.payment',
-                      'pos.payment.method', 'baseer.pos.payment.category'):
+        for model in ('baseer.pos.summary.allocation', 'pos.payment', 'pos.payment.method'):
             self.env[model].check_access('read')
+        if include_categories:
+            self.env['baseer.pos.payment.category'].check_access('read')
         # Source-row cap does not bound payment splits: one order can carry
         # many tender lines. Check the union budget before traversing either
         # relation, rather than silently truncating a payment category.
@@ -493,7 +494,7 @@ class UnifiedSalesDashboard(models.Model):
         summary_method_ids = set()
         native_categories = {}
         liquidity_categories = {}
-        if period['orders']:
+        if include_categories and period['orders']:
             Category = self.env['baseer.pos.payment.category']
             domain = [('company_id', '=', company.id), ('active', '=', True), ('kind', 'in', ('cash', 'bank'))]
             # Count category identities in this company even when one is hidden by a record rule.
@@ -507,6 +508,13 @@ class UnifiedSalesDashboard(models.Model):
             method.check_access('read')
             if method.company_id != company:
                 raise ValidationError(translate('A sale tender method belongs to another company.'))
+            method_bucket = by_method.setdefault(method.id, {
+                'name': method.name, 'sales': ZERO, 'source_ids': defaultdict(set),
+            })
+            method_bucket['sales'] += amount
+            method_bucket['source_ids'][source].add(source_id)
+            if not include_categories:
+                return
             # Archived categories remain historically classified by their
             # stored ID/name. Active status governs new configuration only.
             category = method.with_context(active_test=False).baseer_category_id
@@ -527,14 +535,9 @@ class UnifiedSalesDashboard(models.Model):
                 unclassified_count += 1
             else:
                 category_id, category_name, kind = category.id, category.name, category.kind
-            method_bucket = by_method.setdefault(method.id, {
-                'name': method.name, 'category_id': category_id, 'category_name': category_name,
-                'kind': kind, 'sales': ZERO, 'source_ids': defaultdict(set),
-            })
-            if method_bucket['category_id'] != category_id:
+            method_category = {'id': category_id, 'name': category_name, 'kind': kind}
+            if method_bucket.setdefault('category', method_category)['id'] != category_id:
                 raise ValidationError(translate('A sale tender method changed category during reporting.'))
-            method_bucket['sales'] += amount
-            method_bucket['source_ids'][source].add(source_id)
             category_bucket = by_category.setdefault(category_id, {
                 'name': category_name, 'kind': kind, 'sales': ZERO,
                 'source_ids': defaultdict(set),
@@ -594,9 +597,10 @@ class UnifiedSalesDashboard(models.Model):
 
         invoice_unknown = period['totals']['sales']
         unclassified_sales = by_category.get(-1, {}).get('sales', ZERO)
-        complete = not (mismatched_count or unclassified_count or period['invoices']
-                        or period.get('noorix_rows'))
-        shares_available = complete and sales_total > ZERO
+        method_complete = not (mismatched_count or period['invoices'] or period.get('noorix_rows'))
+        complete = method_complete and not unclassified_count
+        shares_available = include_categories and complete and sales_total > ZERO
+        method_shares_available = method_complete and sales_total > ZERO
         category_result = self._baseer_category_performance(by_category, sales_total, shares_available)
 
         def actions(source_ids):
@@ -610,13 +614,11 @@ class UnifiedSalesDashboard(models.Model):
 
         rows = []
         for method_id, bucket in sorted(by_method.items()):
-            category = {'id': bucket['category_id'], 'name': bucket['category_name'],
-                        'kind': bucket['kind']}
             rows.append({
-                'method_id': method_id, 'name': bucket['name'], 'category': category,
+                'method_id': method_id, 'name': bucket['name'], 'category': bucket.get('category'),
                 'sales': _card(bucket['sales']),
                 'share': _card(bucket['sales'] * Decimal(100) / sales_total
-                               if shares_available else None, shares_available),
+                               if method_shares_available else None, method_shares_available),
                 'source_actions': actions(bucket['source_ids']),
             })
         for row in category_result['rows']:
@@ -628,7 +630,7 @@ class UnifiedSalesDashboard(models.Model):
         difference_card = _card(settlement_difference)
         unclassified_card = _card(unclassified_sales)
         coverage = {
-            'complete': complete, 'summary_count': len(period['summaries']),
+            'complete': complete, 'method_complete': method_complete, 'summary_count': len(period['summaries']),
             'pos_order_count': len(period['orders']), 'invoice_count': len(period['invoices']),
             'covered_summary_count': covered_summary_count,
             'missing_summary_count': missing_summary_count,
@@ -659,12 +661,14 @@ class UnifiedSalesDashboard(models.Model):
         }
 
     @api.readonly
-    def get_baseer_sales_metrics(self, filters=None, include_noorix=False):
+    def get_baseer_sales_metrics(self, filters=None, include_noorix=False, include_categories=True):
+        if type(include_categories) is not bool:
+            raise ValidationError(_('Choose a valid payment breakdown.'))
         if type(include_noorix) is not bool:
             raise ValidationError(_('Choose a valid Noorix sales option.'))
         self = (clean_context(self, self.env.company) if include_noorix else self).with_context(
             baseer_include_noorix=include_noorix)
-        payload = super().get_baseer_sales_metrics(filters=filters, include_noorix=include_noorix)
+        payload = self._baseer_sales_payload(filters, include_noorix)
         company = self.env.company
         self._baseer_unified_access()
         first = fields.Date.to_date(payload['filters']['date_from'])
@@ -785,7 +789,7 @@ class UnifiedSalesDashboard(models.Model):
             'complete': current_guests_complete,
         }
         payload['payment_performance'] = self._baseer_unified_payment_performance(
-            company, current, current_total,
+            company, current, current_total, include_categories,
         )
         payload['source_breakdown'] = [
             {'key': key, 'name': label, 'sales': _card(current['totals'][key]),

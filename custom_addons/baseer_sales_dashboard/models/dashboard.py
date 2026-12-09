@@ -433,7 +433,7 @@ class SalesDashboard(models.Model):
         return {'granularity': granularity, 'points': points}
 
     @api.readonly
-    def get_baseer_sales_metrics(self, filters=None, include_noorix=False):
+    def _baseer_sales_payload(self, filters, include_noorix):
         if type(include_noorix) is not bool:
             raise ValidationError(_('Choose a valid Noorix sales option.'))
         self.ensure_one()
@@ -463,5 +463,4 @@ class SalesDashboard(models.Model):
             'issues': current['issues'], 'has_data': current['has_sample'],
             'timeline': scoped._baseer_timeline(current['data']['days'], granularity),
             'source_action': scoped._baseer_source_action(company, first, last),
-            'payment_performance': scoped._baseer_payment_performance(company, first, last, totals['recorded_sales']),
         }

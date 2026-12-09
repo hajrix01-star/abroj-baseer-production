@@ -17,6 +17,7 @@ export class PriceMonitor extends Component {
   static props = ["*"];
   setup() {
     this.orm = useService("orm");
+    this.action = useService("action");
     this.notification = useService("notification");
     const today = new Date();
     const start = new Date(today);
@@ -27,11 +28,15 @@ export class PriceMonitor extends Component {
         date_to: iso(today),
         threshold_pct: 5,
         lookback_days: 90,
+        search: "",
+        category_id: false,
       },
       data: null,
       detail: null,
       loading: false,
       period: "30",
+      alertsCollapsed: this.readPreference("collapsed", true),
+      hiddenAlerts: this.readPreference("hidden", []),
     });
     this.sequence = 0;
     onWillStart(() => this.load());
@@ -46,6 +51,7 @@ export class PriceMonitor extends Component {
     });
     onWillUnmount(() => {
       clearInterval(this.timer);
+      clearTimeout(this.searchTimer);
       window.removeEventListener("keydown", this.keyHandler);
       this.sequence++;
     });
@@ -81,10 +87,32 @@ export class PriceMonitor extends Component {
     this.state.params.threshold_pct = parseInt(event.target.value, 10);
     this.load();
   }
+  search(event) {
+    const value = event.target.value.slice(0, 100);
+    clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => { this.state.params.search = value.trim(); this.load(); }, 300);
+  }
+  category(event) {
+    this.state.params.category_id = event.target.value ? parseInt(event.target.value, 10) : false;
+    this.load();
+  }
+  clearFilters() {
+    clearTimeout(this.searchTimer);
+    this.state.params.search = "";
+    this.state.params.category_id = false;
+    this.load();
+  }
+  get categoryName() {
+    return this.state.data?.categories.find((c) => c.id === this.state.params.category_id)?.name || "";
+  }
+  openBill(id) {
+    this.state.detail = null;
+    this.action.doAction({type: "ir.actions.act_window", res_model: "account.move", res_id: id, views: [[false, "form"]], target: "current"});
+  }
   async detail(row) {
     this.state.detail = await this.orm.call(MODEL, "detail", [
       row.product_id,
-      this.state.params,
+      { ...this.state.params, search: "", category_id: false },
     ]);
     requestAnimationFrame(() => document.querySelector(".pm_modal")?.focus());
   }
@@ -196,8 +224,34 @@ export class PriceMonitor extends Component {
       lastIndex: points.length ? points[points.length - 1].index : -1,
     };
   }
-  get alerts() {
-    return this.state.data?.alerts || [];
+  readPreference(name, fallback) {
+    try {
+      const value = JSON.parse(localStorage.getItem(`baseer_pm_${name}`));
+      return name === "hidden" ? (Array.isArray(value) ? value : fallback) : (typeof value === "boolean" ? value : fallback);
+    } catch { return fallback; }
+  }
+  savePreference(name, value) {
+    try { localStorage.setItem(`baseer_pm_${name}`, JSON.stringify(value)); } catch { /* Storage may be unavailable. */ }
+  }
+  alertKey(alert) { return JSON.stringify([alert.type, alert.product_id, alert.company_id, alert.title]); }
+  get alerts() { return (this.state.data?.alerts || []).filter((a) => !this.state.hiddenAlerts.includes(this.alertKey(a))); }
+  get hiddenAlertCount() { return (this.state.data?.alerts || []).filter((a) => this.state.hiddenAlerts.includes(this.alertKey(a))).length; }
+  toggleAlerts() {
+    this.state.alertsCollapsed = !this.state.alertsCollapsed;
+    this.savePreference("collapsed", this.state.alertsCollapsed);
+  }
+  hideAlert(alert) {
+    this.state.hiddenAlerts = [...new Set([...this.state.hiddenAlerts, this.alertKey(alert)])];
+    this.savePreference("hidden", this.state.hiddenAlerts);
+  }
+  hideAllAlerts() {
+    this.state.hiddenAlerts = [...new Set([...this.state.hiddenAlerts, ...this.alerts.map((a) => this.alertKey(a))])];
+    this.savePreference("hidden", this.state.hiddenAlerts);
+  }
+  restoreAlerts() {
+    const current = new Set((this.state.data?.alerts || []).map((a) => this.alertKey(a)));
+    this.state.hiddenAlerts = this.state.hiddenAlerts.filter((key) => !current.has(key));
+    this.savePreference("hidden", this.state.hiddenAlerts);
   }
 }
 registry.category("actions").add("baseer_purchase_price_monitor", PriceMonitor);

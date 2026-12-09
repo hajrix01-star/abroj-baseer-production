@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="paperformat_end_of_day" model="report.paperformat">
+        <field name="name">End-of-day A4</field>
+        <field name="format">A4</field>
+        <field name="orientation">Portrait</field>
+        <field name="margin_top">10</field>
+        <field name="margin_bottom">10</field>
+        <field name="margin_left">11</field>
+        <field name="margin_right">11</field>
+        <field name="dpi">90</field>
+    </record>
+    <record id="action_end_of_day_a4" model="ir.actions.report">
+        <field name="name">End-of-day report (A4)</field>
+        <field name="model">baseer.end.day.report</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">baseer_end_of_day.end_of_day_a4</field>
+        <field name="report_file">baseer_end_of_day.end_of_day_a4</field>
+        <field name="paperformat_id" ref="paperformat_end_of_day"/>
+    </record>
+</odoo>

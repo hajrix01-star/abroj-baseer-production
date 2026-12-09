@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="baseer_end_of_day.ShareA4">
+        <div class="p-3 d-flex flex-column gap-3">
+            <div class="d-flex flex-wrap gap-2">
+                <button t-if="canShare" type="button" class="btn btn-primary" t-on-click="share">Share image</button>
+                <a class="btn btn-secondary" t-att-href="imageUrl" t-att-download="file.name">Download image</a>
+            </div>
+            <img class="img-fluid border align-self-center" t-att-src="imageUrl" alt="End-of-day A4 preview"/>
+        </div>
+    </t>
+</templates>

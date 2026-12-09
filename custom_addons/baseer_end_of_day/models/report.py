@@ -1,0 +1,687 @@
+from collections import defaultdict
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+
+from psycopg2.errors import UniqueViolation
+
+from odoo import Command, api, fields, models, tools, _
+from odoo.exceptions import AccessError, UserError, ValidationError
+
+
+ZERO = Decimal(0)
+CENT = Decimal('0.01')
+SESSION_INDEX = 'baseer_end_day_report_session_once'
+SOURCE_CHOICES = {
+    'pos.session': 'baseer.end.day.session.choice',
+    'pos.payment.method': 'baseer.end.day.method.choice',
+}
+CHOICE_INPUTS = {
+    'session_choice_ids': 'session_ids',
+    'card_method_choice_ids': 'card_method_ids',
+}
+MONTH_FIELDS = [
+    'custody_month_deposits', 'custody_month_expenses', 'custody_remaining',
+    'purchases_month_total', 'sales_month_total', 'purchases_month_ratio',
+    'has_purchases_month_ratio',
+]
+REPORT_INPUT_FIELDS = frozenset({
+    'company_id', 'business_date', 'session_ids', 'card_method_ids', 'deposit_amount', 'skewer_deposit',
+    'cash_line_ids', 'custody_line_ids', 'terminal_ids', 'note',
+})
+
+
+def _decimal(amount):
+    return Decimal(str(amount or 0))
+
+
+def _validate_money(amount, translate, *, positive=False):
+    try:
+        number = _decimal(amount)
+    except (InvalidOperation, ValueError):
+        raise ValidationError(translate('Enter a valid amount.')) from None
+    if (not number.is_finite() or number < ZERO or (positive and not number)
+            or number.as_tuple().exponent < -2):
+        raise ValidationError(translate('Enter a valid amount with no more than two decimal places.'))
+
+
+def _percentage(numerator, denominator):
+    if not denominator:
+        return ZERO
+    return (numerator * 100 / denominator).quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def _currency_amount(currency, amount):
+    step = _decimal(currency.rounding) or CENT
+    return (_decimal(amount) / step).quantize(Decimal(1), rounding=ROUND_HALF_UP) * step
+
+
+def _session_business_date(session):
+    company = session.company_id
+    # An authorized source can carry an exact date from the optional summary add-on.
+    summary = session.baseer_summary_id if 'baseer_summary_id' in session._fields else False
+    if summary and summary.company_id == company and summary.session_id.id == session.id:
+        return summary.business_date
+    timezone = company.partner_id.tz or ('Asia/Riyadh' if company.country_id.code == 'SA' else 'UTC')
+    timestamp = session.start_at or session.create_date
+    return fields.Datetime.context_timestamp(session.with_context(tz=timezone), timestamp).date()
+
+
+class EndDayReport(models.Model):
+    _name = 'baseer.end.day.report'
+    _description = 'End-of-Day Report'
+    _order = 'business_date desc, id desc'
+    _check_company_auto = True
+
+    name = fields.Char(compute='_compute_name')
+    company_id = fields.Many2one('res.company', required=True, index=True,
+                                 default=lambda self: self.env.company, ondelete='restrict')
+    currency_id = fields.Many2one(related='company_id.currency_id')
+    business_date = fields.Date(required=True, index=True, default=fields.Date.context_today)
+    session_ids = fields.Many2many('baseer.end.day.session.choice', 'baseer_end_day_report_session_rel',
+                                  'report_id', 'session_id', check_company=True)
+    card_method_ids = fields.Many2many('baseer.end.day.method.choice', 'baseer_end_day_report_card_rel',
+                                      'report_id', 'method_id', string='Card Payment Methods',
+                                      check_company=True)
+    session_choice_ids = fields.Many2many('baseer.end.day.session.choice', string='POS Sessions',
+                                         compute='_compute_session_choices', inverse='_inverse_session_choices')
+    card_method_choice_ids = fields.Many2many('baseer.end.day.method.choice', string='Card Payment Methods',
+                                             compute='_compute_card_choices', inverse='_inverse_card_choices')
+    session_labels = fields.Char(compute='_compute_session_choices')
+    state = fields.Selection([('draft', 'Draft'), ('confirmed', 'Confirmed')],
+                             default='draft', required=True, readonly=True, copy=False)
+    prepared_by_id = fields.Many2one('res.users', required=True, readonly=True,
+                                     default=lambda self: self.env.user, copy=False)
+    sales_refreshed_at = fields.Datetime(readonly=True, copy=False)
+    note = fields.Text()
+    deposit_amount = fields.Monetary(string='Custody Deposit')
+    skewer_deposit = fields.Monetary(string='Refundable Skewer Deposit')
+    line_ids = fields.One2many('baseer.end.day.line', 'report_id', readonly=True)
+    cash_line_ids = fields.One2many('baseer.end.day.line', 'report_id',
+                                   domain=[('type', '=', 'cash')], string='Cash Purchases')
+    custody_line_ids = fields.One2many('baseer.end.day.line', 'report_id',
+                                      domain=[('type', '=', 'custody')], string='Custody Purchases')
+    terminal_ids = fields.One2many('baseer.end.day.terminal', 'report_id')
+    payment_line_ids = fields.One2many('baseer.end.day.payment', 'report_id', readonly=True, copy=False)
+
+    sales_total = fields.Monetary(readonly=True, copy=False)
+    card_total = fields.Monetary(compute='_compute_terminal_balance')
+    terminal_total = fields.Monetary(compute='_compute_terminal_balance')
+    card_difference = fields.Monetary(compute='_compute_terminal_balance')
+    cash_total = fields.Monetary(compute='_compute_expense_totals', store=True)
+    custody_total = fields.Monetary(compute='_compute_expense_totals', store=True)
+    purchases_total = fields.Monetary(compute='_compute_expense_totals', store=True)
+    purchases_ratio = fields.Float(compute='_compute_purchases_ratio', digits=(16, 2))
+    has_purchases_ratio = fields.Boolean(compute='_compute_purchases_ratio')
+    custody_month_deposits = fields.Monetary(compute='_compute_month_totals')
+    custody_month_expenses = fields.Monetary(compute='_compute_month_totals')
+    custody_remaining = fields.Monetary(compute='_compute_month_totals')
+    purchases_month_total = fields.Monetary(compute='_compute_month_totals')
+    sales_month_total = fields.Monetary(compute='_compute_month_totals')
+    purchases_month_ratio = fields.Float(compute='_compute_month_totals', digits=(16, 2))
+    has_purchases_month_ratio = fields.Boolean(compute='_compute_month_totals')
+
+    _daily_unique = models.Constraint('UNIQUE(company_id, business_date)',
+                                      'An end-of-day report already exists for this company and date.')
+
+    def init(self):
+        # The ORM relation's unique pair alone allows the same session in two reports.
+        self.env.cr.execute('''
+            CREATE UNIQUE INDEX IF NOT EXISTS baseer_end_day_report_session_once
+              ON baseer_end_day_report_session_rel (session_id)
+        ''')
+
+    @api.depends('business_date')
+    def _compute_name(self):
+        for report in self:
+            report.name = fields.Date.to_string(report.business_date) if report.business_date else False
+
+    @api.depends('session_ids')
+    def _compute_session_choices(self):
+        for report in self:
+            report.session_choice_ids = report.session_ids
+            report.session_labels = ', '.join(report.session_ids.mapped('name'))
+
+    def _inverse_session_choices(self):
+        for report in self:
+            report.session_ids = [Command.set(report.session_choice_ids.ids)]
+
+    @api.depends('card_method_ids')
+    def _compute_card_choices(self):
+        for report in self:
+            report.card_method_choice_ids = report.card_method_ids
+
+    def _inverse_card_choices(self):
+        for report in self:
+            report.card_method_ids = [Command.set(report.card_method_choice_ids.ids)]
+
+    @api.depends('card_method_ids', 'payment_line_ids.amount', 'payment_line_ids.payment_method_id',
+                 'terminal_ids.amount')
+    def _compute_terminal_balance(self):
+        for report in self:
+            card = sum((_decimal(line.amount) for line in report.payment_line_ids
+                        if line.payment_method_id in report.card_method_ids), ZERO)
+            terminals = sum((_decimal(line.amount) for line in report.terminal_ids), ZERO)
+            report.card_total = card
+            report.terminal_total = terminals
+            report.card_difference = terminals - card
+
+    @api.depends('line_ids.amount', 'line_ids.type', 'line_ids.item_id.is_advance')
+    def _compute_expense_totals(self):
+        for report in self:
+            report.cash_total = sum((_decimal(line.amount) for line in report.line_ids if line.type == 'cash'), ZERO)
+            report.custody_total = sum((_decimal(line.amount) for line in report.line_ids
+                                        if line.type == 'custody'), ZERO)
+            report.purchases_total = sum((_decimal(line.amount) for line in report.line_ids
+                                           if not line.item_id.is_advance), ZERO)
+
+    @api.depends('purchases_total', 'sales_total')
+    def _compute_purchases_ratio(self):
+        for report in self:
+            sales = _decimal(report.sales_total)
+            report.has_purchases_ratio = bool(sales)
+            report.purchases_ratio = _percentage(_decimal(report.purchases_total), sales)
+
+    @api.depends('company_id', 'business_date', 'deposit_amount', 'custody_total',
+                 'purchases_total', 'sales_total')
+    @api.depends_context('company', 'uid')
+    def _compute_month_totals(self):
+        groups = defaultdict(lambda: self.browse())
+        for report in self.filtered(lambda report: report.company_id and report.business_date):
+            groups[(report.company_id, report.business_date.replace(day=1))] |= report
+
+        for report in self:
+            report.update(dict.fromkeys(MONTH_FIELDS, 0))
+
+        for (company, month_start), reports in groups.items():
+            # Confirmed predecessors are read as of the report business date.
+            # A later confirmation of an earlier day deliberately updates the
+            # view and reprint's cumulative figures, not any saved daily inputs.
+            predecessors = self.search_fetch([
+                ('company_id', '=', company.id),
+                ('business_date', '>=', month_start),
+                ('business_date', '<', max(reports.mapped('business_date'))),
+                ('state', '=', 'confirmed'),
+            ], ['business_date', 'deposit_amount', 'custody_total', 'purchases_total', 'sales_total'])
+            for report in reports:
+                previous = predecessors.filtered(lambda day: day.business_date < report.business_date)
+                deposits = sum(map(_decimal, previous.mapped('deposit_amount')), _decimal(report.deposit_amount))
+                expenses = sum(map(_decimal, previous.mapped('custody_total')), _decimal(report.custody_total))
+                purchases = sum(map(_decimal, previous.mapped('purchases_total')), _decimal(report.purchases_total))
+                sales = sum(map(_decimal, previous.mapped('sales_total')), _decimal(report.sales_total))
+                report.custody_month_deposits = deposits
+                report.custody_month_expenses = expenses
+                report.custody_remaining = deposits - expenses
+                report.purchases_month_total = purchases
+                report.sales_month_total = sales
+                report.has_purchases_month_ratio = bool(sales)
+                report.purchases_month_ratio = _percentage(purchases, sales)
+
+    def _invalidate_month_totals(self):
+        self.invalidate_model(MONTH_FIELDS, flush=False)
+
+    def _check_active_company(self):
+        if any(report.company_id != self.env.company for report in self):
+            raise AccessError(_('Switch to the company that owns this report.'))
+
+    def _check_input(self, values):
+        if set(values) - REPORT_INPUT_FIELDS:
+            raise AccessError(_('Report totals and confirmation are managed by the system.'))
+        if 'company_id' in values and values['company_id'] != self.env.company.id:
+            raise AccessError(_('Select the active company.'))
+        for field in ('deposit_amount', 'skewer_deposit'):
+            if field in values:
+                _validate_money(values[field], self.env._)
+
+    def _normalize_choice_inputs(self, values):
+        result = dict(values)
+        for choice, native in CHOICE_INPUTS.items():
+            if choice in result:
+                if native in result:
+                    raise ValidationError(_('Provide a single source selection.'))
+                result[native] = result.pop(choice)
+        return result
+
+    @api.model
+    def _source_selection(self, commands, current_ids=()):
+        if commands and not isinstance(commands, (list, tuple)):
+            raise ValidationError(_('Select existing sessions or payment methods.'))
+        selected = set(current_ids)
+        for command in commands or ():
+            if not isinstance(command, (list, tuple)) or len(command) != 3:
+                raise ValidationError(_('Select existing sessions or payment methods.'))
+            action, record_id, ids = command
+            if action == Command.SET:
+                if not isinstance(ids, (list, tuple)) or any(type(i) is not int or i < 1 for i in ids):
+                    raise ValidationError(_('Select existing sessions or payment methods.'))
+                selected = set(ids)
+            elif action == Command.CLEAR:
+                selected.clear()
+            elif action == Command.LINK:
+                if type(record_id) is not int or record_id < 1:
+                    raise ValidationError(_('Select existing sessions or payment methods.'))
+                selected.add(record_id)
+            elif action == Command.UNLINK:
+                if type(record_id) is not int or record_id < 1:
+                    raise ValidationError(_('Select existing sessions or payment methods.'))
+                selected.discard(record_id)
+            else:
+                raise AccessError(_('This report can only link existing sessions and payment methods.'))
+        return selected
+
+    @api.model
+    def _check_source_selection(self, model, selected):
+        if not selected:
+            return self.env[model].browse()
+        company = self.env.company
+        choices = self.env[SOURCE_CHOICES[model]].search([
+            ('id', 'in', sorted(selected)), ('company_id', '=', company.id),
+        ])
+        if set(choices.ids) != selected:
+            raise AccessError(_('Select sources belonging to the active company.'))
+        # Native session models contain fields unrelated to reporting. Read only
+        # the validated IDs internally without granting callers native access.
+        return self.env[model].sudo().with_context(allowed_company_ids=[company.id]).browse(choices.ids)
+
+    @api.model
+    def _check_session_selection(self, selected, business_date, current_report=None):
+        sessions = self._check_source_selection('pos.session', selected)
+        if sessions and self.sudo().search_count([
+            ('company_id', '=', self.env.company.id), ('session_ids', 'in', sessions.ids),
+            ('id', '!=', current_report.id if current_report else False),
+        ], limit=1):
+            raise ValidationError(_('A selected session already belongs to a report.'))
+        self._check_session_business_date(sessions, fields.Date.to_date(business_date))
+
+    @api.model
+    def _check_session_business_date(self, sessions, business_date):
+        for session in sessions:
+            if _session_business_date(session) != business_date:
+                raise ValidationError(_('Select sessions whose business date matches %s.', business_date))
+
+    def _assert_session_selection(self, expected):
+        self.ensure_one()
+        # Odoo can silently skip a conflicting M2M insert with ON CONFLICT DO NOTHING.
+        # Read the persisted links and fail the whole change if a session was claimed.
+        self.invalidate_recordset(['session_ids'])
+        if set(self.session_ids.ids) != expected:
+            raise ValidationError(_('A selected session already belongs to a report.'))
+
+    def _check_sources(self):
+        for report in self:
+            report._check_active_company()
+            sessions = self._check_source_selection('pos.session', set(report.session_ids.ids))
+            methods = self._check_source_selection('pos.payment.method', set(report.card_method_ids.ids))
+            actual_method_ids = set(report.payment_line_ids.payment_method_id.ids)
+            configs = sessions.config_id.filtered(lambda config: config.company_id == report.company_id)
+            allowed_method_ids = actual_method_ids.union(configs.payment_method_ids.ids)
+            if sessions and not set(methods.ids).issubset(allowed_method_ids):
+                raise ValidationError(_('Card payment methods must belong to the selected sessions.'))
+
+    def _lock_for_edit(self):
+        self.check_access('write')
+        self._check_active_company()
+        # Child edits and final confirmation use the same row lock.
+        if self:
+            self.env.cr.execute('''
+                SELECT id FROM baseer_end_day_report WHERE id IN %s ORDER BY id FOR UPDATE
+            ''', [tuple(self.ids)])
+            self.invalidate_recordset(['state'])
+        if any(report.state != 'draft' for report in self):
+            raise UserError(_('A confirmed end-of-day report cannot be changed.'))
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        company = self.env.company
+        payloads, expected_sessions = [], []
+        for vals in vals_list:
+            vals = self._normalize_choice_inputs(vals)
+            self._check_input(vals)
+            default_fields = ('business_date', 'deposit_amount', 'skewer_deposit', 'session_ids', 'card_method_ids')
+            defaults = self.default_get([field for field in default_fields if field not in vals])
+            values = {**defaults, **vals}
+            self._check_input(values)
+            sessions = self._source_selection(values.get('session_ids'))
+            methods = self._source_selection(values.get('card_method_ids'))
+            self._check_session_selection(sessions, values.get('business_date'))
+            self._check_source_selection('pos.payment.method', methods)
+            expected_sessions.append(sessions)
+            payloads.append(dict(values, company_id=company.id, state='draft', prepared_by_id=self.env.uid,
+                                 session_ids=[Command.set(sorted(sessions))],
+                                 card_method_ids=[Command.set(sorted(methods))],
+                                 sales_total=0, payment_line_ids=[], sales_refreshed_at=False))
+        try:
+            with self.env.cr.savepoint():
+                reports = super().create(payloads)
+                for report, expected in zip(reports, expected_sessions):
+                    report._assert_session_selection(expected)
+                    report._refresh_sales_snapshot()
+        except UniqueViolation as error:
+            if error.diag.constraint_name == SESSION_INDEX:
+                raise ValidationError(_('A selected session already belongs to a report.')) from None
+            raise
+        reports._invalidate_month_totals()
+        return reports
+
+    def write(self, vals):
+        vals = self._normalize_choice_inputs(vals)
+        self._check_input(vals)
+        if 'company_id' in vals and any(report.company_id.id != vals['company_id'] for report in self):
+            raise AccessError(_('The company of a report cannot be changed.'))
+        try:
+            with self.env.cr.savepoint():
+                self._lock_for_edit()
+                expected_sessions = {}
+                if 'session_ids' in vals:
+                    expected_sessions = {
+                        report.id: self._source_selection(vals['session_ids'], report.session_ids.ids)
+                        for report in self
+                    }
+                if 'session_ids' in vals or 'business_date' in vals:
+                    for report in self:
+                        self._check_session_selection(
+                            expected_sessions.get(report.id, set(report.session_ids.ids)),
+                            vals.get('business_date', report.business_date), report,
+                        )
+                if 'card_method_ids' in vals:
+                    for report in self:
+                        methods = self._source_selection(vals['card_method_ids'], report.card_method_ids.ids)
+                        self._check_source_selection('pos.payment.method', methods)
+                result = super().write(vals)
+                if 'session_ids' in vals:
+                    for report in self:
+                        report._assert_session_selection(expected_sessions[report.id])
+                        report._refresh_sales_snapshot()
+                elif 'card_method_ids' in vals:
+                    self._check_sources()
+        except UniqueViolation as error:
+            if error.diag.constraint_name == SESSION_INDEX:
+                raise ValidationError(_('A selected session already belongs to a report.')) from None
+            raise
+        self._invalidate_month_totals()
+        return result
+
+    def unlink(self):
+        self._lock_for_edit()
+        result = super().unlink()
+        self._invalidate_month_totals()
+        return result
+
+    def _refresh_sales_snapshot(self):
+        self.ensure_one()
+        self._check_active_company()
+        sessions = self._check_source_selection('pos.session', set(self.session_ids.ids))
+        self._check_session_business_date(sessions, self.business_date)
+
+        sales, payments = ZERO, []
+        if self.session_ids:
+            params = [tuple(self.session_ids.ids), self.company_id.id]
+            # Match the existing POS closing report without running its enqueue or close action.
+            self.env['pos.order'].flush_model(['state', 'amount_total', 'session_id', 'company_id', 'config_id'])
+            self.env['pos.payment'].flush_model(['pos_order_id', 'payment_method_id', 'amount'])
+            self.env.cr.execute('''
+                SELECT COALESCE(SUM(o.amount_total::numeric), 0)
+                  FROM pos_order o JOIN pos_session s ON s.id = o.session_id
+                 WHERE o.session_id IN %s AND o.company_id = %s
+                   AND o.config_id = s.config_id AND o.state NOT IN ('draft', 'cancel')
+            ''', params)
+            sales = self.env.cr.fetchone()[0]
+            self.env.cr.execute('''
+                SELECT p.payment_method_id, SUM(p.amount::numeric)
+                  FROM pos_payment p JOIN pos_order o ON o.id = p.pos_order_id
+                  JOIN pos_session s ON s.id = o.session_id
+                 WHERE o.session_id IN %s AND o.company_id = %s
+                   AND o.config_id = s.config_id AND o.state NOT IN ('draft', 'cancel')
+                 GROUP BY p.payment_method_id ORDER BY p.payment_method_id
+            ''', params)
+            payments = self.env.cr.fetchall()
+
+        snapshot = self.env['baseer.end.day.payment'].sudo()
+        self.payment_line_ids.sudo().unlink()
+        snapshot.create([{
+            'report_id': self.id,
+            'payment_method_id': method_id,
+            'amount': _currency_amount(self.currency_id, amount),
+        } for method_id, amount in payments])
+        super(EndDayReport, self).write({
+            'sales_total': _currency_amount(self.currency_id, sales),
+            'sales_refreshed_at': fields.Datetime.now() if self.session_ids else False,
+        })
+        self._check_sources()
+        self._invalidate_month_totals()
+
+    def action_refresh_sales(self):
+        self.ensure_one()
+        with self.env.cr.savepoint():
+            self._lock_for_edit()
+            self._refresh_sales_snapshot()
+
+    def action_confirm(self):
+        self.ensure_one()
+        with self.env.cr.savepoint():
+            self._lock_for_edit()
+            if not self.session_ids:
+                raise UserError(_('Select at least one POS session before confirming.'))
+            if self.terminal_ids and not self.card_method_ids:
+                raise UserError(_('Select the session payment methods settled by the card terminals.'))
+            self._refresh_sales_snapshot()
+            super(EndDayReport, self).write({'state': 'confirmed'})
+            self._invalidate_month_totals()
+
+
+class EndDayItem(models.Model):
+    _name = 'baseer.end.day.item'
+    _description = 'End-of-Day Report Item'
+    _order = 'name, id'
+
+    name = fields.Char(required=True, index=True)
+    english_name = fields.Char()
+    company_id = fields.Many2one('res.company', required=True, index=True,
+                                 default=lambda self: self.env.company, ondelete='restrict')
+    is_advance = fields.Boolean(string='Employee Advance')
+    active = fields.Boolean(default=True)
+
+    _name_unique = models.Constraint('UNIQUE(company_id, name)',
+                                      'An item with this name already exists in this company.')
+
+    @api.model
+    def _search_display_name(self, operator, value):
+        if operator in ('not ilike', 'not like', '!=', 'not in'):
+            return [('name', operator, value), ('english_name', operator, value)]
+        return ['|', ('name', operator, value), ('english_name', operator, value)]
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        company_id = self.env.company.id
+        if any(vals.get('company_id', company_id) != company_id for vals in vals_list):
+            raise AccessError(_('Select the active company.'))
+        return super().create([dict(vals, company_id=company_id) for vals in vals_list])
+
+    def write(self, vals):
+        if 'company_id' in vals or 'is_advance' in vals:
+            raise UserError(_('The company and advance type of an item cannot be changed.'))
+        return super().write(vals)
+
+
+class EndDayEntry(models.AbstractModel):
+    _name = 'baseer.end.day.entry.mixin'
+    _description = 'End-of-Day Report Entry Protection'
+    _check_company_auto = True
+
+    report_id = fields.Many2one('baseer.end.day.report', required=True, index=True,
+                                 ondelete='cascade')
+    company_id = fields.Many2one(related='report_id.company_id', store=True, index=True)
+    currency_id = fields.Many2one(related='report_id.currency_id')
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        with self.env.cr.savepoint():
+            default_report = self.default_get(['report_id']).get('report_id')
+            report_ids = {vals.get('report_id', default_report) for vals in vals_list}
+            if not report_ids or False in report_ids or None in report_ids:
+                raise ValidationError(_('Choose an end-of-day report first.'))
+            self.env['baseer.end.day.report'].browse(list(report_ids))._lock_for_edit()
+            entries = super().create(vals_list)
+            entries.report_id._invalidate_month_totals()
+            return entries
+
+    def write(self, vals):
+        if 'report_id' in vals and any(entry.report_id.id != vals['report_id'] for entry in self):
+            raise AccessError(_('An entry cannot be moved to another report.'))
+        with self.env.cr.savepoint():
+            self.report_id._lock_for_edit()
+            result = super().write(vals)
+            self.report_id._invalidate_month_totals()
+            return result
+
+    def unlink(self):
+        with self.env.cr.savepoint():
+            reports = self.report_id
+            reports._lock_for_edit()
+            result = super().unlink()
+            reports._invalidate_month_totals()
+            return result
+
+
+class EndDayLine(models.Model):
+    _name = 'baseer.end.day.line'
+    _description = 'End-of-Day Expense Line'
+    _inherit = 'baseer.end.day.entry.mixin'
+    _order = 'id'
+
+    type = fields.Selection([('cash', 'Cash'), ('custody', 'Custody')], required=True, default='cash')
+    item_id = fields.Many2one('baseer.end.day.item', required=True, check_company=True,
+                              ondelete='restrict')
+    is_advance = fields.Boolean(related='item_id.is_advance')
+    supplier_id = fields.Many2one('res.partner', check_company=True, ondelete='restrict')
+    employee_id = fields.Many2one('hr.employee.public', check_company=True, ondelete='restrict')
+    invoice_reference = fields.Char()
+    note = fields.Char()
+    amount = fields.Monetary(required=True)
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            _validate_money(vals.get('amount', self.env.context.get('default_amount', 0)), self.env._, positive=True)
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if 'amount' in vals:
+            _validate_money(vals['amount'], self.env._, positive=True)
+        return super().write(vals)
+
+    @api.constrains('type', 'item_id', 'employee_id', 'supplier_id')
+    def _check_party(self):
+        for line in self:
+            if line.item_id.is_advance:
+                if (line.type != 'cash' or not line.employee_id or not line.employee_id.active
+                        or line.employee_id.company_id != line.company_id or line.supplier_id):
+                    raise ValidationError(_('Select an active employee for a cash advance.'))
+                line.employee_id.check_access('read')
+            elif line.employee_id:
+                raise ValidationError(_('An employee is only used for an employee advance.'))
+            if line.supplier_id:
+                line.supplier_id.check_access('read')
+                if line.supplier_id.company_id and line.supplier_id.company_id != line.company_id:
+                    raise AccessError(_('Select a supplier available to the active company.'))
+
+
+class EndDayTerminal(models.Model):
+    _name = 'baseer.end.day.terminal'
+    _description = 'End-of-Day Card Terminal'
+    _inherit = 'baseer.end.day.entry.mixin'
+    _order = 'id'
+
+    name = fields.Char(required=True)
+    amount = fields.Monetary(string='Settlement Amount', required=True)
+
+    _terminal_unique = models.Constraint('UNIQUE(report_id, name)',
+                                         'This terminal is already recorded on the report.')
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            _validate_money(vals.get('amount', self.env.context.get('default_amount', 0)), self.env._)
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if 'amount' in vals:
+            _validate_money(vals['amount'], self.env._)
+        return super().write(vals)
+
+
+class EndDayPayment(models.Model):
+    _name = 'baseer.end.day.payment'
+    _description = 'End-of-Day POS Payment Snapshot'
+    _order = 'id'
+    _check_company_auto = True
+
+    report_id = fields.Many2one('baseer.end.day.report', required=True, index=True,
+                                 ondelete='cascade')
+    company_id = fields.Many2one(related='report_id.company_id', store=True, index=True)
+    currency_id = fields.Many2one(related='report_id.currency_id')
+    payment_method_id = fields.Many2one('baseer.end.day.method.choice', required=True, check_company=True,
+                                        ondelete='restrict')
+    payment_method_label = fields.Char(compute='_compute_payment_method_label')
+    amount = fields.Monetary(required=True)
+
+    _payment_unique = models.Constraint('UNIQUE(report_id, payment_method_id)',
+                                        'The payment method already appears in this report snapshot.')
+
+    @api.depends('payment_method_id')
+    @api.depends_context('lang')
+    def _compute_payment_method_label(self):
+        for line in self:
+            line.payment_method_label = line.payment_method_id.name
+
+
+class EndDaySessionChoice(models.Model):
+    _name = 'baseer.end.day.session.choice'
+    _description = 'End-of-Day Session Lookup'
+    _auto = False
+    _log_access = False
+    _order = 'id desc'
+
+    name = fields.Char(readonly=True)
+    company_id = fields.Many2one('res.company', readonly=True)
+    business_date = fields.Date(compute='_compute_business_date')
+
+    def init(self):
+        tools.drop_view_if_exists(self.env.cr, self._table)
+        self.env.cr.execute('''
+            CREATE VIEW baseer_end_day_session_choice AS
+            SELECT session.id, session.name, config.company_id
+              FROM pos_session session JOIN pos_config config ON config.id = session.config_id
+        ''')
+
+    @api.depends_context('company', 'uid')
+    def _compute_business_date(self):
+        self.check_access('read')
+        company = self.env.company
+        if any(choice.company_id != company for choice in self):
+            raise AccessError(_('Select sources belonging to the active company.'))
+        sessions = self.env['pos.session'].sudo().with_context(allowed_company_ids=[company.id]).browse(self.ids)
+        dates = {session.id: _session_business_date(session) for session in sessions}
+        for choice in self:
+            choice.business_date = dates.get(choice.id)
+
+    @api.depends('name', 'business_date')
+    def _compute_display_name(self):
+        for choice in self:
+            choice.display_name = f'{choice.name} · {choice.business_date}' if choice.business_date else choice.name
+
+
+class EndDayMethodChoice(models.Model):
+    _name = 'baseer.end.day.method.choice'
+    _description = 'End-of-Day Payment Method Lookup'
+    _auto = False
+    _log_access = False
+    _order = 'name, id'
+
+    name = fields.Char(readonly=True, translate=True)
+    company_id = fields.Many2one('res.company', readonly=True)
+
+    def init(self):
+        tools.drop_view_if_exists(self.env.cr, self._table)
+        self.env.cr.execute('''
+            CREATE VIEW baseer_end_day_method_choice AS
+            SELECT id, name, company_id FROM pos_payment_method
+        ''')

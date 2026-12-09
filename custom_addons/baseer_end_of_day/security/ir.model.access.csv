@@ -1,0 +1,22 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_end_day_report_pos,End of day report cashier,model_baseer_end_day_report,point_of_sale.group_pos_user,1,1,1,0
+access_end_day_report_account,End of day report accountant,model_baseer_end_day_report,account.group_account_invoice,1,1,1,0
+access_end_day_report_admin,End of day report administrator,model_baseer_end_day_report,base.group_system,1,1,1,1
+access_end_day_item_pos,End of day item cashier,model_baseer_end_day_item,point_of_sale.group_pos_user,1,0,1,0
+access_end_day_item_account,End of day item accountant,model_baseer_end_day_item,account.group_account_invoice,1,1,1,0
+access_end_day_item_admin,End of day item administrator,model_baseer_end_day_item,base.group_system,1,1,1,0
+access_end_day_line_pos,End of day expense cashier,model_baseer_end_day_line,point_of_sale.group_pos_user,1,1,1,1
+access_end_day_line_account,End of day expense accountant,model_baseer_end_day_line,account.group_account_invoice,1,1,1,1
+access_end_day_line_admin,End of day expense administrator,model_baseer_end_day_line,base.group_system,1,1,1,1
+access_end_day_terminal_pos,End of day terminal cashier,model_baseer_end_day_terminal,point_of_sale.group_pos_user,1,1,1,1
+access_end_day_terminal_account,End of day terminal accountant,model_baseer_end_day_terminal,account.group_account_invoice,1,1,1,1
+access_end_day_terminal_admin,End of day terminal administrator,model_baseer_end_day_terminal,base.group_system,1,1,1,1
+access_end_day_payment_pos,End of day payment cashier,model_baseer_end_day_payment,point_of_sale.group_pos_user,1,0,0,0
+access_end_day_payment_account,End of day payment accountant,model_baseer_end_day_payment,account.group_account_invoice,1,0,0,0
+access_end_day_payment_admin,End of day payment administrator,model_baseer_end_day_payment,base.group_system,1,0,0,0
+access_end_day_session_choice_pos,End of day session lookup cashier,model_baseer_end_day_session_choice,point_of_sale.group_pos_user,1,0,0,0
+access_end_day_session_choice_account,End of day session lookup accountant,model_baseer_end_day_session_choice,account.group_account_invoice,1,0,0,0
+access_end_day_session_choice_admin,End of day session lookup administrator,model_baseer_end_day_session_choice,base.group_system,1,0,0,0
+access_end_day_method_choice_pos,End of day payment method lookup cashier,model_baseer_end_day_method_choice,point_of_sale.group_pos_user,1,0,0,0
+access_end_day_method_choice_account,End of day payment method lookup accountant,model_baseer_end_day_method_choice,account.group_account_invoice,1,0,0,0
+access_end_day_method_choice_admin,End of day payment method lookup administrator,model_baseer_end_day_method_choice,base.group_system,1,0,0,0

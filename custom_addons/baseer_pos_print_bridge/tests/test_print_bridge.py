@@ -571,6 +571,42 @@ class TestBaseerPrintBridgeHybrid(TransactionCase):
             self.assertTrue(result['job_id'])
             self.assertEqual(order.state, state)
 
+    def test_end_of_day_uses_existing_agent_raster_without_pos_order(self):
+        jobs = self.env['baseer.print.job']
+        image = self._native_receipt_sample()
+        raw, width, height, digest = jobs._validated_native_receipt_image(image)
+        job = jobs._create_once({
+            'company_id': self.company.id,
+            'agent_id': self.agent.id,
+            'printer_id': self.receipt.id,
+            'ticket_type': 'end_of_day',
+            'available_at': fields.Datetime.now() - timedelta(hours=1),
+            'payload': {
+                'schema': 4,
+                'document_kind': 'end_of_day_item',
+                'printer': {'machine_identifier': self.receipt.machine_identifier, 'paper_width': '80', 'copies': 1},
+                'receipt_image': {'sha256': digest, 'width': width, 'height': height, 'format': 'jpeg'},
+                'end_day_report_id': 123,
+                'end_day_line_id': 456,
+            },
+            'receipt_image': base64.b64encode(raw),
+            'receipt_image_sha256': digest,
+            'idempotency_key': jobs._canonical_key('end-of-day-test', 123, 456),
+        })
+        self.agent.with_context(baseer_print_internal=True).write({'agent_version': '1.3.9'})
+        self.assertFalse(jobs._claim_for_agent(self.agent))
+        self.agent.with_context(baseer_print_internal=True).write({'agent_version': '1.4.0'})
+        claim = jobs._claim_for_agent(self.agent)
+        self.assertEqual(claim['id'], job.id)
+        self.assertEqual(claim['payload']['ticket_type'], 'receipt')
+        self.assertEqual(claim['payload']['schema'], 4)
+        self.assertEqual(claim['payload']['document_kind'], 'end_of_day_item')
+        self.assertEqual(base64.b64decode(claim['payload']['receipt_image']['base64']), raw)
+        self.assertNotIn('end_day_report_id', claim['payload'])
+        job._complete_for_agent(self.agent, claim['lease_token'])
+        self.assertEqual(job.state, 'done')
+        self.assertFalse(job.source_order_id or job.source_session_id or job.paper_confirmed_at)
+
     def test_native_receipt_missing_vat_keeps_paid_order(self):
         self._enable()
         self.config.baseer_native_receipt_enabled = True

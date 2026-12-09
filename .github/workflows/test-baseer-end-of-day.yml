@@ -1,0 +1,70 @@
+name: Test Baseer end-of-day report
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - custom_addons/baseer_end_of_day/**
+      - custom_addons/baseer_pos_print_bridge/**
+      - .github/workflows/test-baseer-end-of-day.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  odoo-end-of-day:
+    name: Odoo 19 end-of-day tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres@sha256:f1c3376c26f2609ab9f29f71f824103fe2fcd8ee0346485cb6122a4f93df6f94
+        env:
+          POSTGRES_DB: postgres
+          POSTGRES_USER: odoo
+          POSTGRES_PASSWORD: odoo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U odoo -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Arabic terms with the Odoo web translation reader
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          docker run --rm --network none \
+            --mount type=bind,src="$GITHUB_WORKSPACE/custom_addons/baseer_end_of_day/i18n",dst=/mnt/translations,readonly \
+            --entrypoint python3 \
+            odoo@sha256:f99ffac95cb39a0924622ea4118481c95651d9c84187e5b30a21c2cc4419c7dd \
+            -c 'from odoo.tools.translate import PoFileReader; assert list(PoFileReader("/mnt/translations/ar.po")), "Arabic translation file has no parsed entries"'
+      - name: Install and exercise the report and print guards
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          log="$RUNNER_TEMP/baseer-end-of-day.log"
+          docker run --rm --network host \
+            -e HOST=127.0.0.1 -e USER=odoo -e PASSWORD=odoo \
+            --mount type=bind,src="$GITHUB_WORKSPACE/custom_addons",dst=/mnt/baseer-addons,readonly \
+            odoo@sha256:f99ffac95cb39a0924622ea4118481c95651d9c84187e5b30a21c2cc4419c7dd \
+            odoo --db_host=127.0.0.1 --db_port=5432 --db_user=odoo --db_password=odoo \
+            --addons-path=/usr/lib/python3/dist-packages/odoo/addons,/mnt/baseer-addons \
+            -d baseer_end_of_day_ci -i baseer_end_of_day --without-demo=all \
+            --test-enable \
+            --test-tags=/baseer_end_of_day,/baseer_pos_print_bridge:TestSessionTicket,/baseer_pos_print_bridge:TestBaseerPrintBridgeHybrid.test_end_of_day_uses_existing_agent_raster_without_pos_order \
+            --stop-after-init --max-cron-threads=0 --workers=0 --log-level=test \
+            2>&1 | tee "$log"
+          grep -Eq 'odoo\.addons\.baseer_end_of_day\.tests\.[^ ]+: Starting ' "$log"
+          grep -Fq 'Starting TestBaseerPrintBridgeHybrid.test_end_of_day_uses_existing_agent_raster_without_pos_order' "$log"
+          grep -Eq '0 failed, 0 error\(s\) of [1-9][0-9]* tests' "$log"
+      - name: Preserve test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: baseer-end-of-day-odoo-log
+          path: ${{ runner.temp }}/baseer-end-of-day.log
+          retention-days: 7

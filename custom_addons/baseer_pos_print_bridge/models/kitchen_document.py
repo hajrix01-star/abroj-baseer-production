@@ -152,15 +152,19 @@ class BaseerKitchenDocument(models.Model):
 
     def _render_kitchen_jpeg(self):
         self.ensure_one()
-        if not self.print_html or len(self.print_html.encode()) > MAX_HTML_BYTES:
-            raise ValidationError(_('The frozen kitchen document is missing or too large.'))
         width = 384 if str(self.payload.get('printer', {}).get('paper_width')) == '58' else 576
+        return self._render_thermal_jpeg(self.print_html, width)
+
+    @api.model
+    def _render_thermal_jpeg(self, html, width):
+        if not html or len(html.encode()) > MAX_HTML_BYTES:
+            raise ValidationError(_('The frozen kitchen document is missing or too large.'))
         command = [find_in_path('wkhtmltoimage'), '--disable-local-file-access', '--disable-javascript',
                    '--quiet', '--width', str(width), '--disable-smart-width', '--height', '0',
                    '--format', 'jpg', '--quality', '90', '-', '-']
         # File-backed output avoids buffering an unbounded raster in the Odoo worker.
         with kitchen_font_environment() as font_environment, tempfile.TemporaryFile() as output:
-            subprocess.run(command, input=self.print_html.encode(), stdout=output,
+            subprocess.run(command, input=html.encode(), stdout=output,
                            stderr=subprocess.DEVNULL, timeout=RENDER_TIMEOUT_SECONDS, check=True,
                            env=font_environment)
             output.seek(0)

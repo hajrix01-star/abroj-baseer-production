@@ -198,6 +198,29 @@ class TestOwnerCash(TransactionCase):
         bill.action_post()
         return bill.invoice_line_ids
 
+    def _posted_manual_cash_move(self, entries):
+        move = self.env['account.move'].with_company(self.company).create({
+            'move_type': 'entry', 'journal_id': self.bank.id, 'date': '2026-06-20',
+            'line_ids': [Command.create({
+                'name': account.name, 'account_id': account.id,
+                'debit': max(balance, 0), 'credit': max(-balance, 0),
+            }) for account, balance in entries],
+        })
+        move.action_post()
+        return move
+
+    def _posted_vendor_cash_bill(self, *prices):
+        bill = self.env['account.move'].with_company(self.company).create({
+            'move_type': 'in_invoice', 'partner_id': self.partner.id,
+            'journal_id': self.purchase.id, 'invoice_date': '2026-06-20',
+            'invoice_line_ids': [Command.create({
+                'name': self.expense.name, 'price_unit': price,
+                'account_id': self.expense.id, 'tax_ids': [Command.clear()],
+            }) for price in prices],
+        })
+        bill.action_post()
+        return bill
+
     def _payment_to_outstanding(self, bill, amount, payment_day, bank_day):
         wizard = self.env['account.payment.register'].with_context(
             active_model='account.move', active_ids=bill.ids,
@@ -428,6 +451,75 @@ class TestOwnerCash(TransactionCase):
         self.assertTrue(all(row['classification'] == 'unconfirmed_bill_classification' for row in events))
         self.assertTrue(result['coverage_complete'])
 
+    def test_two_native_payments_of_multiline_bill_each_keep_own_cash_witness(self):
+        bill = self._posted_vendor_cash_bill(400, 600)
+        self.method.payment_account_id = self.bank.default_account_id
+        payments = self.env['account.payment']
+        for _ in range(2):
+            payment = self.env['account.payment.register'].with_context(
+                active_model=bill._name, active_ids=bill.ids,
+            ).create({
+                'journal_id': self.bank.id, 'payment_method_line_id': self.method.id,
+                'amount': 500, 'payment_date': '2026-06-20', 'installments_mode': 'full',
+                'payment_difference_handling': 'open',
+            })._create_payments()
+            payments |= payment
+        self.assertEqual(len(payments), 2)
+        self.assertEqual(bill.amount_residual, 0)
+        bill_payable = bill.line_ids.filtered(lambda line: line.account_id == self.payable)
+        witnesses = {payment.id: payment.move_id.line_ids.filtered(
+            lambda line: line.account_id == self.bank.default_account_id,
+        ).id for payment in payments}
+
+        result = self.report._owner_cash(self.company, '2026-06-01', '2026-06-30', [])
+        self.assertTrue(result['coverage_complete'], result['excluded'])
+        self.assertEqual(result['liquidity_totals'], {
+            witness: Decimal('500') for witness in witnesses.values()
+        })
+        self.assertEqual(len(result['events']), 2)
+        self.assertEqual({(row['source_model'], row['source_id'], row['payment_line_id'],
+                           row['amount'], row['classification']) for row in result['events']}, {
+            ('account.payment', payment_id, witness, Decimal('500'), 'unconfirmed_bill_classification')
+            for payment_id, witness in witnesses.items()
+        })
+        self.assertEqual({row['line_id'] for row in result['events']}, {bill_payable.id})
+
+    def test_native_grouped_bill_payment_includes_positive_expense_writeoff(self):
+        bills = self._posted_vendor_cash_bill(400) | self._posted_vendor_cash_bill(600)
+        writeoff = self.accounts.create({
+            'code': '959193', 'name': 'Owner cash rounding expense', 'account_type': 'expense',
+            'company_ids': [Command.set(self.company.ids)],
+        })
+        self.method.payment_account_id = self.bank.default_account_id
+        payment = self.env['account.payment.register'].with_context(
+            active_model='account.move', active_ids=bills.ids,
+        ).create({
+            'journal_id': self.bank.id, 'payment_method_line_id': self.method.id,
+            'group_payment': True, 'amount': 1001, 'payment_date': '2026-06-20',
+            'installments_mode': 'full', 'payment_difference_handling': 'reconcile',
+            'writeoff_account_id': writeoff.id,
+        })._create_payments()
+        self.assertEqual(len(payment), 1)
+        self.assertEqual(bills.mapped('amount_residual'), [0, 0])
+        lines = payment.move_id.line_ids
+        liquidity = lines.filtered(lambda line: line.account_id == self.bank.default_account_id)
+        rounding = lines.filtered(lambda line: line.account_id == writeoff)
+        self.assertEqual(len(lines), 3)
+        self.assertEqual((liquidity.balance, rounding.balance), (-1001, 1))
+
+        result = self.report._owner_cash(self.company, '2026-06-01', '2026-06-30', [])
+        self.assertTrue(result['coverage_complete'], result['excluded'])
+        self.assertEqual(result['liquidity_totals'], {liquidity.id: Decimal('1001')})
+        self.assertEqual(len(result['events']), 3)
+        self.assertEqual({(row['source_model'], row['source_id'], row['payment_line_id'],
+                           row['classification']) for row in result['events']}, {
+            ('account.payment', payment.id, liquidity.id, 'unconfirmed_bill_classification'),
+        })
+        self.assertEqual({row['line_id']: row['amount'] for row in result['events']}, {
+            **{line.id: Decimal(str(line.balance)) for line in bills.invoice_line_ids},
+            rounding.id: Decimal('1'),
+        })
+
     def test_fully_paid_bill_with_prepaid_line_is_unconfirmed_cash(self):
         prepaid = self.accounts.create({
             'code': '959192', 'name': 'Owner cash prepaid',
@@ -509,6 +601,64 @@ class TestOwnerCash(TransactionCase):
         self.assertFalse(any(row['payment_move_id'] == move.id for row in result['events']))
         self.assertEqual(result['excluded'].get('proven_internal_transfer', 0), 1)
         self.assertTrue(result['coverage_complete'])
+
+    def test_posted_split_expense_uses_distinct_lines_of_one_cash_witness(self):
+        other_expense = self.accounts.create({
+            'code': '959193', 'name': 'Owner cash second direct expense',
+            'account_type': 'expense', 'company_ids': [Command.set(self.company.ids)],
+        })
+        bank_cash = self.bank.default_account_id
+        move = self._posted_manual_cash_move([
+            (self.expense, 40), (other_expense, 60), (bank_cash, -100),
+        ])
+        liquidity = move.line_ids.filtered(lambda line: line.account_id == bank_cash)
+        expense_lines = move.line_ids - liquidity
+
+        result = self.report._owner_cash(self.company, '2026-06-01', '2026-06-30', [])
+        self.assertTrue(result['coverage_complete'], result['excluded'])
+        self.assertEqual(result['liquidity_totals'], {liquidity.id: Decimal('100')})
+        self.assertEqual(len(result['events']), 2)
+        self.assertEqual({(row['source_model'], row['source_id'], row['payment_line_id'],
+                           row['classification']) for row in result['events']}, {
+            ('account.move', move.id, liquidity.id, 'operating_account'),
+        })
+        self.assertEqual({row['line_id']: (row['account_id'], row['amount'])
+                          for row in result['events']}, {
+            line.id: (line.account_id.id, Decimal(str(line.balance))) for line in expense_lines
+        })
+
+    def test_manual_cash_transfer_mixed_with_expense_remains_unproven(self):
+        till = self.accounts.create({
+            'code': '959193', 'name': 'Owner cash custody till',
+            'account_type': 'asset_cash', 'company_ids': [Command.set(self.company.ids)],
+        })
+        self._posted_manual_cash_move([
+            (self.expense, 40), (till, 60), (self.bank.default_account_id, -100),
+        ])
+        result = self.report._owner_cash(self.company, '2026-06-01', '2026-06-30', [])
+        self.assertFalse(result['coverage_complete'])
+        self.assertEqual(result['liquidity_totals'], {})
+        self.assertEqual(result['events'], [])
+        self.assertEqual(result['excluded'].get('unproven_liquidity_outflow'), 1)
+
+    def test_manual_transfer_with_two_exact_pairs_is_not_a_payment(self):
+        cash_accounts = self.accounts.create([{
+            'code': str(code), 'name': name, 'account_type': 'asset_cash',
+            'company_ids': [Command.set(self.company.ids)],
+        } for code, name in (
+            (959193, 'Owner cash transit'), (959194, 'Owner cash custody'),
+            (959195, 'Owner cash collection'),
+        )])
+        transit, custody, collection = cash_accounts
+        self._posted_manual_cash_move([
+            (self.bank.default_account_id, -40), (transit, -60),
+            (custody, 60), (collection, 40),
+        ])
+        result = self.report._owner_cash(self.company, '2026-06-01', '2026-06-30', [])
+        self.assertTrue(result['coverage_complete'], result['excluded'])
+        self.assertEqual(result['liquidity_totals'], {})
+        self.assertEqual(result['events'], [])
+        self.assertEqual(result['excluded'].get('proven_internal_transfer'), 2)
 
     def test_opening_advance_reclass_is_not_a_paid_advance(self):
         loan = self.env['account.account'].with_company(self.company).create({

@@ -959,7 +959,7 @@ class BaseerOperationsReport(models.AbstractModel):
 
     @api.model
     def _direct_cash_expenses(self, company, start, end, journal_ids, sections, excluded):
-        """Prove simple posted cash-to-expense entries from both visible legs."""
+        """Prove posted expenses funded by a single visible cash credit."""
         domain = [('company_id', '=', company.id), ('parent_state', '=', 'posted'),
                   ('date', '>=', start), ('date', '<=', end),
                   ('account_id.account_type', '=', 'asset_cash'), ('balance', '<', 0)]
@@ -976,23 +976,45 @@ class BaseerOperationsReport(models.AbstractModel):
             lines.mapped('account_id').check_access('read')
             self._assert_visible('account_move', 'reversed_entry_id=%s', [move.id], move.reversal_move_ids)
             other = lines - liquidity
-            if (len(lines) != 2 or len(other) != 1 or move.company_id != company
+            if (not other or move.company_id != company
                     or move.move_type != 'entry' or move.origin_payment_id
                     or move.statement_line_id or move.reversed_entry_id or move.reversal_move_ids
                     or move.currency_id != company.currency_id
-                    or any(line.company_id != company or line.currency_id != company.currency_id for line in lines)
-                    or other.account_id.account_type not in EXPENSE_KEYS
-                    or self._decimal(other.balance) <= 0
-                    or self._decimal(other.balance) != -self._decimal(liquidity.balance)):
+                    or any(line.company_id != company or line.currency_id != company.currency_id
+                           or line.journal_id != move.journal_id or line.date != move.date
+                           for line in lines)
+                    or any(line.account_id.account_type not in EXPENSE_KEYS
+                           or self._decimal(line.balance) <= 0 for line in other)
+                    or sum((self._decimal(line.balance) for line in other), Decimal(0))
+                    != -self._decimal(liquidity.balance)):
                 continue
-            self._record(sections, other.account_id.account_type, other.account_id,
-                         self._decimal(other.balance), 'direct_cash_expense',
-                         {'source_model': 'account.move', 'source_id': move.id,
-                          'line_model': 'account.move.line', 'line_id': other.id,
-                          'payment_move_id': move.id, 'payment_line_id': liquidity.id,
-                          'date': fields.Date.to_string(move.date)})
-            recognized.add(other.id)
+            for line in other:
+                self._record(sections, line.account_id.account_type, line.account_id,
+                             self._decimal(line.balance), 'direct_cash_expense',
+                             {'source_model': 'account.move', 'source_id': move.id,
+                              'line_model': 'account.move.line', 'line_id': line.id,
+                              'payment_move_id': move.id, 'payment_line_id': liquidity.id,
+                              'date': fields.Date.to_string(move.date)})
+                recognized.add(line.id)
         return recognized
+
+    def _is_grouped_internal_cash_transfer(self, company, move, lines):
+        """Recognize a complete manual entry made entirely of paired cash legs."""
+        if (len(lines) <= 2 or move.move_type != 'entry' or move.state != 'posted'
+                or move.company_id != company
+                or move.origin_payment_id or move.statement_line_id or move.reversed_entry_id
+                or move.currency_id != company.currency_id or len(lines.account_id) < 2
+                or any(line.account_id.account_type != 'asset_cash' or line.company_id != company
+                       or line.currency_id != company.currency_id or line.date != move.date
+                       or line.journal_id != move.journal_id
+                       for line in lines)):
+            return False
+        self._assert_visible('account_move', 'reversed_entry_id=%s', [move.id], move.reversal_move_ids)
+        if move.reversal_move_ids:
+            return False
+        amounts = [self._decimal(line.balance) for line in lines]
+        return (all(amounts) and Counter(amount for amount in amounts if amount > 0)
+                == Counter(-amount for amount in amounts if amount < 0))
 
     def _is_noncash_advance_reclass(self, company, liquidity):
         """A loan opening reclass washes through a cash-typed clearing account."""
@@ -1103,15 +1125,15 @@ class BaseerOperationsReport(models.AbstractModel):
             self._assert_visible('account_move_line', 'move_id=%s',
                                  [line.move_id.id], move_lines)
             move_lines.mapped('account_id').check_access('read')
-            # A single balanced cash-to-cash entry is an internal transfer,
-            # not a purchase. Other debits require stronger source evidence.
+            # Cash-only entries with proved offsetting legs are internal transfers.
             other = move_lines - line
             if self._is_proven_representative_advance(company, line, move_lines):
                 excluded['proven_representative_advance'] += 1
-            elif (len(move_lines) == 2 and len(other) == 1
-                    and other.account_id.account_type == 'asset_cash'
-                    and other.company_id == company
-                    and self._decimal(other.balance) == -self._decimal(line.balance)):
+            elif ((len(move_lines) == 2 and len(other) == 1
+                   and other.account_id.account_type == 'asset_cash'
+                   and other.company_id == company
+                   and self._decimal(other.balance) == -self._decimal(line.balance))
+                  or self._is_grouped_internal_cash_transfer(company, line.move_id, move_lines)):
                 excluded['proven_internal_transfer'] += 1
             elif self._is_noncash_advance_reclass(company, line):
                 excluded['proven_noncash_advance_reclass'] += 1
@@ -1964,14 +1986,24 @@ class BaseerOperationsReport(models.AbstractModel):
         liquidity = lines.filtered(lambda line: line.account_id == account)
         payable = lines.filtered(lambda line: line.account_id.account_type == 'liability_payable')
         amount = self._decimal(payment.amount)
-        if (len(lines) != 2 or len(liquidity) != 1 or len(payable) != 1 or amount <= 0
+        if (len(liquidity) != 1 or len(payable) != 1 or amount <= 0
                 or self._decimal(liquidity.balance) != -amount
-                or self._decimal(payable.balance) != amount or payable.partner_id != partner):
+                or payable.partner_id != partner):
+            return None
+        settled = self._decimal(payable.balance)
+        adjustment = lines - liquidity - payable
+        if adjustment:
+            if (len(adjustment) != 1 or settled <= 0 or settled >= amount
+                    or adjustment.account_id.account_type != 'expense'
+                    or adjustment.partner_id != partner or adjustment.tax_line_id or adjustment.tax_ids
+                    or self._decimal(adjustment.balance) != amount - settled):
+                return None
+        elif settled != amount:
             return None
         partials = payable.matched_credit_ids
         visible('account_partial_reconcile', 'debit_move_id', payable.id, partials)
         self._owner_check_read(partials.mapped('credit_move_id'), read_facts)
-        if (not partials or sum((self._decimal(p.amount) for p in partials), Decimal(0)) != amount
+        if (not partials or sum((self._decimal(p.amount) for p in partials), Decimal(0)) != settled
                 or any(p.debit_move_id != payable or p.company_id != company
                        or self._decimal(p.amount) <= 0 for p in partials)):
             return None
@@ -2009,7 +2041,7 @@ class BaseerOperationsReport(models.AbstractModel):
             bill_sections, bill_excluded, entries = {key: {} for key in SECTION_KEYS}, Counter(), []
             self._invoice_amounts(bill, company, bill_sections, bill_excluded, entries, read_facts=read_facts)
             total, paid = self._decimal(bill.amount_total), self._decimal(partial.amount)
-            if paid <= 0 or paid > total:
+            if paid <= 0 or paid > total or (adjustment and paid != total):
                 return None
             classifiable = (
                 entries and not any(bill_excluded.values())
@@ -2019,13 +2051,18 @@ class BaseerOperationsReport(models.AbstractModel):
             if classifiable and (paid == total or len(entries) == 1):
                 sources.extend((line_id, section, acc, gross if paid == total else paid)
                                for line_id, section, acc, gross in entries)
-            elif paid == total:
-                # A fully paid bill can include prepaid or input-VAT lines.
-                # The cash is still a payment; classification stays unconfirmed.
+            elif paid == total or (classifiable and all(entry[3] > 0 for entry in entries)):
+                # A settled bill may contain non-expense lines. For a partial
+                # settlement of a multi-line expense bill, the payable proves
+                # the amount paid but not its allocation to individual lines.
                 sources.append((bill_line.id, 'expense', bill_line.account_id, paid))
             else:
                 return None
-        exclusion = 'unassigned_native_payment' if len(partials) != 1 else 'unsupported_native_bill'
+        if adjustment:
+            sources.append((adjustment.id, 'expense', adjustment.account_id, amount - settled))
+            exclusion = 'unsupported_native_payment'
+        else:
+            exclusion = 'unassigned_native_payment' if len(partials) != 1 else 'unsupported_native_bill'
         # A fully settled bill can carry a credit on an expense line. Keep its
         # original sign and source so the net allocations still equal the cash
         # witness. Partial settlements only reach this point with a positive share.

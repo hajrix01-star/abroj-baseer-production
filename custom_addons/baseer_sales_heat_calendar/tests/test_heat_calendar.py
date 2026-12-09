@@ -65,6 +65,13 @@ class HeatCalendarCase(TransactionCase):
             'company_ids': [Command.set([self.company_a.id])],
         })
 
+    def test_home_action_opens_the_native_heat_calendar(self):
+        action = self.env.ref('baseer_sales_heat_calendar.action_heat_calendar_home')
+        dashboard = self.env.ref('baseer_sales_heat_calendar.dashboard_sales_heat_calendar')
+        self.assertEqual(action.tag, 'action_spreadsheet_dashboard')
+        self.assertEqual(action.params, {'dashboard_id': dashboard.id})
+        self.assertTrue(dashboard.is_published)
+
     def _user(self, name, groups):
         return self.env['res.users'].sudo().with_context(
             no_reset_password=True,

@@ -25,14 +25,14 @@ def _decimal(amount):
     return Decimal(str(amount or 0))
 
 
-def _validate_money(amount, *, positive=False):
+def _validate_money(amount, translate, *, positive=False):
     try:
         number = _decimal(amount)
     except (InvalidOperation, ValueError):
-        raise ValidationError(_('Enter a valid amount.')) from None
+        raise ValidationError(translate('Enter a valid amount.')) from None
     if (not number.is_finite() or number < ZERO or (positive and not number)
             or number.as_tuple().exponent < -2):
-        raise ValidationError(_('Enter a valid amount with no more than two decimal places.'))
+        raise ValidationError(translate('Enter a valid amount with no more than two decimal places.'))
 
 
 def _percentage(numerator, denominator):
@@ -186,29 +186,33 @@ class EndDayReport(models.Model):
             raise AccessError(_('Select the active company.'))
         for field in ('deposit_amount', 'skewer_deposit'):
             if field in values:
-                _validate_money(values[field])
+                _validate_money(values[field], self.env._)
 
     @api.model
     def _source_selection(self, commands, current_ids=()):
+        if commands and not isinstance(commands, (list, tuple)):
+            raise ValidationError(_('Select existing sessions or payment methods.'))
         selected = set(current_ids)
         for command in commands or ():
             if not isinstance(command, (list, tuple)) or len(command) != 3:
                 raise ValidationError(_('Select existing sessions or payment methods.'))
             action, record_id, ids = command
             if action == Command.SET:
-                if not isinstance(ids, (list, tuple)):
+                if not isinstance(ids, (list, tuple)) or any(type(i) is not int or i < 1 for i in ids):
                     raise ValidationError(_('Select existing sessions or payment methods.'))
                 selected = set(ids)
             elif action == Command.CLEAR:
                 selected.clear()
             elif action == Command.LINK:
+                if type(record_id) is not int or record_id < 1:
+                    raise ValidationError(_('Select existing sessions or payment methods.'))
                 selected.add(record_id)
             elif action == Command.UNLINK:
+                if type(record_id) is not int or record_id < 1:
+                    raise ValidationError(_('Select existing sessions or payment methods.'))
                 selected.discard(record_id)
             else:
                 raise AccessError(_('This report can only link existing sessions and payment methods.'))
-        if any(type(record_id) is not int or record_id < 1 for record_id in selected):
-            raise ValidationError(_('Select existing sessions or payment methods.'))
         return selected
 
     @api.model
@@ -512,12 +516,12 @@ class EndDayLine(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
-            _validate_money(vals.get('amount', self.env.context.get('default_amount', 0)), positive=True)
+            _validate_money(vals.get('amount', self.env.context.get('default_amount', 0)), self.env._, positive=True)
         return super().create(vals_list)
 
     def write(self, vals):
         if 'amount' in vals:
-            _validate_money(vals['amount'], positive=True)
+            _validate_money(vals['amount'], self.env._, positive=True)
         return super().write(vals)
 
     @api.constrains('type', 'item_id', 'employee_id', 'supplier_id')
@@ -551,12 +555,12 @@ class EndDayTerminal(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
-            _validate_money(vals.get('amount', self.env.context.get('default_amount', 0)))
+            _validate_money(vals.get('amount', self.env.context.get('default_amount', 0)), self.env._)
         return super().create(vals_list)
 
     def write(self, vals):
         if 'amount' in vals:
-            _validate_money(vals['amount'])
+            _validate_money(vals['amount'], self.env._)
         return super().write(vals)
 
 

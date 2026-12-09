@@ -51,7 +51,8 @@ class EndDayPrint(models.Model):
         self._assert_print_access()
         data = {
             'id': self.id,
-            'title': 'تقرير نهاية اليوم / End-of-Day Report',
+            'title_ar': 'تقرير نهاية اليوم',
+            'title_en': 'End-of-Day Report',
             'company': self.company_id.name,
             'date': str(self.business_date),
             'sessions': ', '.join(self.session_ids.mapped('name')),
@@ -64,7 +65,8 @@ class EndDayPrint(models.Model):
             if line.report_id != self:
                 raise AccessError(_('The line does not belong to this report.'))
             data.update({
-                'title': 'فاتورة نقدية داخلية / Internal Cash Receipt',
+                'title_ar': 'فاتورة نقدية داخلية',
+                'title_en': 'Internal Cash Receipt',
                 'line': self._end_day_print_line(line),
                 'custody': line.type == 'custody',
             })

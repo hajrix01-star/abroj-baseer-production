@@ -3,7 +3,10 @@
     <template id="end_of_day_print_heading">
         <header>
             <div class="end-day-company" t-out="document['company']"/>
-            <h1 t-out="document['title']"/>
+            <h1>
+                <span dir="rtl" lang="ar" t-out="document['title_ar']"/>
+                <span dir="ltr" lang="en" t-out="document['title_en']"/>
+            </h1>
             <div class="end-day-summary">
                 <span>التاريخ / Date</span> <bdi t-out="document['date']"/>
                 <span>الجلسة / Session</span> <bdi t-out="document['sessions']"/>
@@ -130,6 +133,8 @@
             .end-day-print header { border-bottom: 1px solid #000; margin-bottom: 10px; padding-bottom: 8px; text-align: center; }
             .end-day-print h1, .end-day-print h2 { margin: 0 0 5px; font-weight: bold; }
             .end-day-print h1 { font-size: 1.45em; }
+            .end-day-print h1 span { display: block; }
+            .end-day-print h1 span[lang="en"] { font-size: .8em; }
             .end-day-print h2 { border-bottom: 1px solid #000; font-size: 1em; margin-top: 14px; padding-bottom: 3px; }
             .end-day-summary span, .end-day-detail bdi, .end-day-currency span { margin-left: 6px; }
             .end-day-company { font-size: 1.2em; font-weight: bold; }

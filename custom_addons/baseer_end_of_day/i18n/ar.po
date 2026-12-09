@@ -265,3 +265,23 @@ msgstr "وكيل الطباعة على ويندوز غير متصل بهذه ا�
 #: code:addons/baseer_end_of_day/models/printing.py:0
 msgid "Thermal print queued"
 msgstr "أُرسل طلب الطباعة الحرارية"
+
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "Select sessions whose business date matches %s."
+msgstr "اختر جلسات يطابق تاريخ عملها %s."
+
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "A selected session already belongs to a report."
+msgstr "إحدى الجلسات المختارة مضافة إلى تقرير آخر."
+
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "Select existing sessions or payment methods."
+msgstr "اختر من الجلسات أو طرق الدفع الموجودة."
+
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "Enter a valid amount with no more than two decimal places."
+msgstr "أدخل مبلغًا صحيحًا بمنزلتين عشريتين كحد أقصى."
+
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "Select the session payment methods settled by the card terminals."
+msgstr "اختر طرق الدفع في الجلسة التي تخص أجهزة الشبكة."

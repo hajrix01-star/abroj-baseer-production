@@ -51,7 +51,7 @@ export class EndDayEntryDialog extends Component {
             supplier: relation(entry.supplier_id),
             employee: relation(entry.employee_id),
             isAdvance: Boolean(entry.is_advance),
-            amount: entry.id ? Number(entry.amount || 0).toFixed(2) : "",
+            amount: entry.amount ? Number(entry.amount).toFixed(2) : "",
             name: entry.name || "",
             invoiceReference: entry.invoice_reference || "",
             note: entry.note || "",
@@ -198,7 +198,7 @@ export class EndDayEntryDialog extends Component {
         if (this.state.creator || this.state.confirmRemove || this.state.pending) {
             return;
         }
-        const amount = amountNumber(this.state.amount);
+        const amount = this.isTerminal && !this.state.amount.trim() ? 0 : amountNumber(this.state.amount);
         if (!Number.isFinite(amount) || (!this.isTerminal && amount <= 0)) {
             this.state.error = _t("Enter a valid amount with no more than two decimal places.");
             return;
@@ -233,6 +233,12 @@ export class EndDayEntryDialog extends Component {
             await this.props.onSave(values);
             this.props.close();
         }, _t("Could not save the entry."));
+    }
+
+    showAmountPlaceholder() {
+        if (amountNumber(this.state.amount) === 0) {
+            this.state.amount = "";
+        }
     }
 
     askRemove() {

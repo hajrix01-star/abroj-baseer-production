@@ -1,4 +1,5 @@
 from collections import defaultdict
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from psycopg2.errors import UniqueViolation
@@ -651,6 +652,37 @@ class EndDaySessionChoice(models.Model):
             SELECT session.id, session.name, config.company_id
               FROM pos_session session JOIN pos_config config ON config.id = session.config_id
         ''')
+
+    @api.model
+    def lookup_for_report_day(self, day, query=''):
+        self.check_access('read')
+        day = fields.Date.to_date(day)
+        if not day:
+            return []
+
+        company = self.env.company
+        # The coarse UTC window covers every company time zone. The existing
+        # business-date resolver remains the final authority for each match.
+        lower = fields.Datetime.to_datetime(day - timedelta(days=1))
+        upper = fields.Datetime.to_datetime(day + timedelta(days=2))
+        sessions = self.env['pos.session'].sudo().with_context(allowed_company_ids=[company.id])
+        dates = [
+            [('start_at', '>=', lower), ('start_at', '<', upper)],
+            [('start_at', '=', False), ('create_date', '>=', lower), ('create_date', '<', upper)],
+        ]
+        if 'baseer_summary_id' in sessions._fields:
+            dates.append([('baseer_summary_id.business_date', '=', day)])
+        domain = ['|'] * (len(dates) - 1)
+        for window in dates:
+            domain += ['&'] * (len(window) - 1) + window
+        scope = [('company_id', '=', company.id)]
+        if query:
+            scope.append(('name', 'ilike', query.strip()[:80]))
+        matches = sessions.search(scope + domain, order='id desc')
+        ids = [session.id for session in matches if _session_business_date(session) == day]
+        return self.search_read(
+            [('id', 'in', ids[:40]), ('company_id', '=', company.id)], ['name', 'business_date'],
+        )
 
     @api.depends_context('company', 'uid')
     def _compute_business_date(self):

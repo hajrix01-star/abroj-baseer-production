@@ -1,0 +1,200 @@
+<?xml version="1.0" encoding="utf-8"?>
+<templates xml:space="preserve">
+    <t t-name="baseer_end_of_day.Workspace">
+        <div class="o_baseer_end_day">
+            <nav class="o_eod_brandbar" aria-label="End-of-day navigation">
+                <span class="o_eod_brand">Baseer</span>
+                <button t-if="!props.archive" type="button" class="o_eod_archive_link" t-on-click="showArchive">Saved Reports</button>
+                <span t-else="" class="o_eod_archive_link">Saved Reports</span>
+            </nav>
+            <EndDayArchive t-if="props.archive" companyId="company.id" companyName="company.name"
+                           onOpen.bind="openReport" onNew.bind="newReport"/>
+            <main t-else="" class="o_eod_page">
+                <div class="o_eod_toolbar">
+                    <div class="o_eod_heading">
+                        <h1>End-of-Day Report</h1>
+                        <span t-if="confirmed" class="o_eod_confirmed">Saved</span>
+                    </div>
+                    <div class="o_eod_actions" role="group" aria-label="Report actions">
+                        <button t-if="!confirmed" type="button" class="o_eod_button o_eod_primary" t-att-disabled="state.busy" t-on-click="save">
+                            <i class="fa fa-floppy-o" aria-hidden="true"/><span>Save report</span>
+                        </button>
+                        <button type="button" class="o_eod_button" t-att-disabled="!confirmed || state.busy" t-on-click="printThermal">
+                            <i class="fa fa-print" aria-hidden="true"/><span>Thermal print</span>
+                        </button>
+                        <button type="button" class="o_eod_button" t-att-disabled="!confirmed || state.busy" t-on-click="printA4">
+                            <i class="fa fa-print" aria-hidden="true"/><span>Print A4</span>
+                        </button>
+                        <button type="button" class="o_eod_button o_eod_share" t-att-disabled="!confirmed || state.busy" t-on-click="shareA4">
+                            <i class="fa fa-whatsapp" aria-hidden="true"/><span>Share A4 image</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="o_eod_sources">
+                    <div class="o_eod_source">
+                        <span class="o_eod_label">Active company</span>
+                        <span class="o_eod_control o_eod_readonly" t-esc="company.name"/>
+                    </div>
+                    <label class="o_eod_source">
+                        <span class="o_eod_label">Business date</span>
+                        <input class="o_eod_control" type="date" t-att-value="state.input.date" t-on-change="changeDate"
+                               t-att-readonly="confirmed || state.busy"/>
+                    </label>
+                    <div class="o_eod_source">
+                        <span class="o_eod_label">POS sessions</span>
+                        <span t-if="confirmed" class="o_eod_control o_eod_readonly" t-esc="sessionLabel"/>
+                        <details t-else="" class="o_eod_picker">
+                            <summary class="o_eod_control"><span t-esc="sessionLabel"/><i class="fa fa-angle-down" aria-hidden="true"/></summary>
+                            <div class="o_eod_options">
+                                <input type="search" class="o_eod_control" placeholder="Search sessions" aria-label="Search sessions"
+                                       t-att-value="state.sessionSearch" t-on-change="searchSessions"/>
+                                <label t-foreach="availableSessions" t-as="row" t-key="row.id">
+                                    <input type="checkbox" t-att-disabled="state.busy" t-att-checked="state.input.sessionIds.includes(row.id)"
+                                           t-on-change="(event) => this.toggleChoice('sessionIds', row.id, event.target.checked)"/>
+                                    <span t-esc="row.name"/>
+                                </label>
+                                <p t-if="!availableSessions.length" class="o_eod_empty">No sessions found for this date.</p>
+                            </div>
+                        </details>
+                    </div>
+                </div>
+
+                <div class="o_eod_grid">
+                    <section class="o_eod_panel">
+                        <header>
+                            <h2>Session Sales</h2>
+                            <button t-if="!confirmed" type="button" class="o_eod_button o_eod_subtle"
+                                    t-att-disabled="state.busy || !state.input.sessionIds.length" t-on-click="readSales">Read session sales</button>
+                            <span t-else="" class="o_eod_muted">From Point of Sale</span>
+                        </header>
+                        <dl class="o_eod_totals o_eod_sales">
+                            <div t-foreach="state.payments" t-as="row" t-key="row.id">
+                                <dt t-esc="row.payment_method_label"/><dd t-esc="money(row.amount)" dir="ltr"/>
+                            </div>
+                            <div t-if="!state.payments.length"><dt class="o_eod_muted">No session payments loaded.</dt></div>
+                            <div class="o_eod_total">
+                                <dt>Total sales</dt><dd t-esc="money(state.report.sales_total)" dir="ltr"/>
+                            </div>
+                            <div class="o_eod_editable_total">
+                                <dt><label for="o_eod_skewer">Refundable skewer deposit</label></dt>
+                                <dd t-if="confirmed" t-esc="money(state.report.skewer_deposit)" dir="ltr"/>
+                                <dd t-else=""><input id="o_eod_skewer" class="o_eod_money_input" type="number" inputmode="decimal"
+                                                      min="0" step="0.01" t-model="state.input.skewer" t-att-disabled="state.busy"/></dd>
+                            </div>
+                        </dl>
+                    </section>
+
+                    <section class="o_eod_panel">
+                        <header>
+                            <h2>Card Terminal Reconciliation</h2>
+                            <button t-if="!confirmed" type="button" class="o_eod_button o_eod_primary"
+                                    t-att-disabled="state.busy" t-on-click="() => this.openEntry('terminal')">
+                                <i class="fa fa-plus" aria-hidden="true"/><span>Add terminal</span>
+                            </button>
+                        </header>
+                        <div class="o_eod_method_picker">
+                            <span class="o_eod_label">Card payment methods</span>
+                            <span t-if="confirmed" class="o_eod_muted" t-esc="methodLabel"/>
+                            <details t-else="" class="o_eod_picker">
+                                <summary class="o_eod_control"><span t-esc="methodLabel"/><i class="fa fa-angle-down" aria-hidden="true"/></summary>
+                                <div class="o_eod_options">
+                                    <label t-foreach="state.methods" t-as="row" t-key="row.id">
+                                        <input type="checkbox" t-att-disabled="state.busy" t-att-checked="state.input.methodIds.includes(row.id)"
+                                               t-on-change="(event) => this.toggleChoice('methodIds', row.id, event.target.checked)"/>
+                                        <span t-esc="row.name"/>
+                                    </label>
+                                    <p t-if="!state.methods.length" class="o_eod_empty">No card methods available.</p>
+                                </div>
+                            </details>
+                        </div>
+                        <div class="o_eod_table">
+                            <table>
+                                <thead><tr><th scope="col">Terminal</th><th scope="col" class="o_eod_value">Settlement amount</th></tr></thead>
+                                <tbody>
+                                    <tr t-foreach="state.terminals" t-as="row" t-key="row.id">
+                                        <td><button t-if="!confirmed" class="o_eod_row_button" type="button" t-att-disabled="state.busy"
+                                                    t-on-click="() => this.openEntry('terminal', row)" t-esc="row.name"/><t t-else="" t-esc="row.name"/></td>
+                                        <td class="o_eod_value"><bdi t-esc="money(row.amount)"/></td>
+                                    </tr>
+                                    <tr t-if="!state.terminals.length"><td colspan="2" class="o_eod_empty">No terminal settlements.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <dl class="o_eod_totals">
+                            <div class="o_eod_total"><dt>Session card total</dt><dd t-esc="money(state.report.card_total)" dir="ltr"/></div>
+                            <div class="o_eod_total"><dt>Terminal settlements</dt><dd t-esc="money(state.report.terminal_total)" dir="ltr"/></div>
+                            <div class="o_eod_total" t-att-class="{ 'o_eod_difference': state.report.card_difference }">
+                                <dt>Card difference</dt><dd t-esc="money(state.report.card_difference)" dir="ltr"/>
+                            </div>
+                        </dl>
+                    </section>
+
+                    <section t-foreach="expensePanels" t-as="panel" t-key="panel.kind" class="o_eod_panel">
+                        <header>
+                            <h2 t-esc="panel.title"/>
+                            <button t-if="!confirmed" type="button" class="o_eod_button o_eod_primary" t-att-disabled="state.busy"
+                                    t-on-click="() => this.openEntry(panel.kind)">
+                                <i class="fa fa-plus" aria-hidden="true"/><span>Add item</span>
+                            </button>
+                        </header>
+                        <div t-if="panel.kind === 'custody'" class="o_eod_deposit o_eod_total">
+                            <label for="o_eod_deposit">Petty cash deposit</label>
+                            <bdi t-if="confirmed" t-esc="money(state.report.deposit_amount)"/>
+                            <input t-else="" id="o_eod_deposit" class="o_eod_money_input" type="number" inputmode="decimal"
+                                   min="0" step="0.01" t-model="state.input.deposit" t-att-disabled="state.busy"/>
+                        </div>
+                        <div class="o_eod_table">
+                            <table>
+                                <thead><tr><th scope="col">Item</th><th scope="col">Supplier / employee</th>
+                                    <th scope="col" class="o_eod_value">Amount</th><th t-if="confirmed" scope="col" class="o_eod_value">Print</th></tr></thead>
+                                <tbody>
+                                    <tr t-foreach="panel.rows" t-as="row" t-key="row.id">
+                                        <td><button t-if="!confirmed" type="button" class="o_eod_row_button" t-att-disabled="state.busy"
+                                                    t-on-click="() => this.openEntry(panel.kind, row)" t-esc="row.item_id[1]"/>
+                                            <t t-else="" t-esc="row.item_id[1]"/></td>
+                                        <td t-esc="(row.employee_id || row.supplier_id || [false, '—'])[1]"/>
+                                        <td class="o_eod_value"><bdi t-esc="money(row.amount)"/></td>
+                                        <td t-if="confirmed" class="o_eod_value">
+                                            <button class="o_eod_button o_eod_icon_button" type="button" aria-label="Print item" t-att-disabled="state.busy"
+                                                    t-on-click="() => this.sendAction('baseer.end.day.line', 'action_print_thermal', row.id)">
+                                                <i class="fa fa-print" aria-hidden="true"/>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                    <tr t-if="!panel.rows.length"><td t-att-colspan="confirmed ? 4 : 3" class="o_eod_empty">No items added.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <dl class="o_eod_totals">
+                            <div class="o_eod_total"><dt t-esc="panel.total"/><dd dir="ltr" t-esc="money(panel.amount)"/></div>
+                            <div t-if="panel.kind === 'custody'" class="o_eod_total">
+                                <dt>Month-to-date petty cash balance</dt><dd dir="ltr" t-esc="money(state.report.custody_remaining)"/>
+                            </div>
+                        </dl>
+                    </section>
+                </div>
+                <section class="o_eod_panel o_eod_ratios">
+                    <header><h2>Purchases as a Share of Sales</h2></header>
+                    <dl class="o_eod_totals">
+                        <div><dt>Purchases today</dt><dd dir="ltr" t-esc="money(state.report.purchases_total)"/></div>
+                        <div><dt>Daily purchases / sales</dt><dd dir="ltr" t-esc="state.report.has_purchases_ratio ? money(state.report.purchases_ratio) + '%' : '—'"/></div>
+                        <div><dt>Month-to-date purchases</dt><dd dir="ltr" t-esc="money(state.report.purchases_month_total)"/></div>
+                        <div><dt>Month-to-date sales</dt><dd dir="ltr" t-esc="money(state.report.sales_month_total)"/></div>
+                        <div><dt>Month-to-date purchases / sales</dt><dd dir="ltr" t-esc="state.report.has_purchases_month_ratio ? money(state.report.purchases_month_ratio) + '%' : '—'"/></div>
+                    </dl>
+                </section>
+                <div class="o_eod_sources o_eod_footer">
+                    <div class="o_eod_source">
+                        <span class="o_eod_label">Prepared by</span>
+                        <span class="o_eod_control o_eod_readonly" t-esc="state.report.prepared_by_id?.[1] || '—'"/>
+                    </div>
+                    <label class="o_eod_source">
+                        <span class="o_eod_label">Notes</span>
+                        <textarea class="o_eod_control" rows="1" t-model="state.input.note" placeholder="No notes"
+                                  t-att-readonly="confirmed || state.busy"/>
+                    </label>
+                </div>
+            </main>
+        </div>
+    </t>
+</templates>

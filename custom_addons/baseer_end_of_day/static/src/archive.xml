@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="baseer_end_of_day.EndDayArchive">
+        <div class="o_eod_archive">
+            <section class="o_eod_archive_panel o_eod_archive_reports" aria-labelledby="eod-archive-heading">
+                <div class="o_eod_archive_heading">
+                    <div>
+                        <h2 id="eod-archive-heading">Saved Reports</h2>
+                        <p t-if="props.companyName" t-esc="props.companyName"/>
+                    </div>
+                    <button class="o_eod_archive_button o_eod_archive_button_secondary" type="button"
+                            t-on-click="() => props.onNew()">
+                        <i class="fa fa-plus" aria-hidden="true"/> New report
+                    </button>
+                </div>
+
+                <fieldset class="o_eod_archive_dates">
+                    <legend>Report date</legend>
+                    <div class="o_eod_archive_date_inputs">
+                        <label>
+                            <span>From</span>
+                            <input type="date" lang="en-GB" t-att-value="state.from"
+                                   t-on-change="(event) => this.setDate('from', event)"/>
+                        </label>
+                        <label>
+                            <span>To</span>
+                            <input type="date" lang="en-GB" t-att-value="state.to"
+                                   t-on-change="(event) => this.setDate('to', event)"/>
+                        </label>
+                    </div>
+                    <p t-if="rangeError" class="o_eod_archive_error" role="alert">
+                        Start date must be before or equal to end date.
+                    </p>
+                </fieldset>
+
+                <div class="o_eod_archive_records" t-att-aria-busy="state.loading ? 'true' : 'false'">
+                    <p t-if="state.loading" class="o_eod_archive_status" role="status">Loading reports…</p>
+                    <div t-elif="state.listError" class="o_eod_archive_status" role="alert">
+                        <p t-esc="state.listError"/>
+                        <button type="button" class="o_eod_archive_button o_eod_archive_button_secondary"
+                                t-on-click="() => this.loadReports(state.page)">Retry</button>
+                    </div>
+                    <table t-elif="state.rows.length" class="o_eod_archive_table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Report date</th>
+                                <th scope="col">Sessions</th>
+                                <th scope="col">Sales total</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr t-foreach="state.rows" t-as="row" t-key="row.id"
+                                t-att-class="{'is-selected': row.id === state.selectedId}"
+                                t-on-click="() => this.selectReport(row.id)">
+                                <td>
+                                    <button class="o_eod_archive_row_date" type="button"
+                                            t-att-aria-current="row.id === state.selectedId ? 'true' : 'false'"
+                                            t-on-click.stop="() => this.selectReport(row.id)"
+                                            t-on-dblclick.stop="openSelected">
+                                        <bdi t-esc="this.dateLabel(row.business_date)"/>
+                                        <small t-if="row.state === 'draft'">Draft</small>
+                                    </button>
+                                </td>
+                                <td><bdi t-esc="row.session_labels || '—'"/></td>
+                                <td class="o_eod_archive_amount"><bdi t-esc="this.amount(row.sales_total)"/></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <p t-elif="!rangeError" class="o_eod_archive_status">No reports in this date range.</p>
+                    <nav t-if="!state.loading &amp;&amp; !state.listError &amp;&amp; !rangeError &amp;&amp; (state.page || state.hasNext)"
+                         class="o_eod_archive_pager" aria-label="Report pages">
+                        <button type="button" class="o_eod_archive_button o_eod_archive_button_secondary"
+                                t-att-disabled="state.page === 0"
+                                t-on-click="() => this.loadReports(state.page - 1)">Previous</button>
+                        <bdi t-esc="state.page + 1"/>
+                        <button type="button" class="o_eod_archive_button o_eod_archive_button_secondary"
+                                t-att-disabled="!state.hasNext"
+                                t-on-click="() => this.loadReports(state.page + 1)">Next</button>
+                    </nav>
+                </div>
+                <button type="button" class="o_eod_archive_button o_eod_archive_button_primary o_eod_archive_open"
+                        t-att-disabled="!selected || state.loading" t-on-click="openSelected">Open report</button>
+            </section>
+
+            <section class="o_eod_archive_panel o_eod_archive_preview" aria-labelledby="eod-preview-heading">
+                <div class="o_eod_archive_heading"><h2 id="eod-preview-heading">Print preview</h2></div>
+                <div class="o_eod_archive_formats" role="group" aria-label="Print format">
+                    <button type="button" dir="ltr" t-att-class="{'is-active': state.format === 'a4'}"
+                            t-att-aria-pressed="state.format === 'a4' ? 'true' : 'false'"
+                            t-on-click="() => this.selectFormat('a4')">A4</button>
+                    <button type="button" t-att-class="{'is-active': state.format === 'thermal'}"
+                            t-att-aria-pressed="state.format === 'thermal' ? 'true' : 'false'"
+                            t-on-click="() => this.selectFormat('thermal')">80 mm thermal</button>
+                </div>
+
+                <div class="o_eod_archive_preview_stage" t-att-aria-busy="state.previewLoading ? 'true' : 'false'">
+                    <p t-if="state.previewLoading" class="o_eod_archive_status" role="status">Preparing preview…</p>
+                    <div t-elif="state.previewError" class="o_eod_archive_status" role="alert">
+                        <p t-esc="state.previewError"/>
+                        <button class="o_eod_archive_button o_eod_archive_button_secondary" type="button"
+                                t-on-click="loadPreview">Retry</button>
+                    </div>
+                    <img t-elif="state.previewUrl" t-att-src="state.previewUrl" alt="End-of-day report print preview"
+                         t-att-class="{'is-thermal': state.format === 'thermal'}"/>
+                    <p t-elif="selected" class="o_eod_archive_status">Confirm this report to preview it.</p>
+                    <p t-else="" class="o_eod_archive_status">Select a saved report to preview it.</p>
+                </div>
+
+                <div class="o_eod_archive_print_actions">
+                    <button class="o_eod_archive_button o_eod_archive_button_primary" type="button" t-on-click="print"
+                            t-att-disabled="!canPrint">
+                        <i class="fa fa-print" aria-hidden="true"/> Print
+                    </button>
+                    <button t-if="state.nativeShare || !state.shareUrl || state.loading" type="button"
+                            class="o_eod_archive_button o_eod_archive_button_share"
+                            t-att-disabled="!state.shareUrl || state.loading" t-on-click="share">
+                        <i class="fa fa-whatsapp" aria-hidden="true"/> Share A4 image
+                    </button>
+                    <a t-else="" class="o_eod_archive_button o_eod_archive_button_share"
+                       t-att-href="state.shareUrl" t-att-download="state.shareFilename">
+                        <i class="fa fa-download" aria-hidden="true"/> Download A4 image
+                    </a>
+                </div>
+            </section>
+        </div>
+    </t>
+</templates>

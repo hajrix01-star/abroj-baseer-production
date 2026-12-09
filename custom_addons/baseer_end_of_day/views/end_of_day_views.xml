@@ -4,7 +4,7 @@
         <field name="name">baseer.end.day.report.list</field>
         <field name="model">baseer.end.day.report</field>
         <field name="arch" type="xml">
-            <list string="Saved End-of-Day Reports" default_order="business_date desc,id desc">
+            <list string="Saved End-of-Day Reports" default_order="business_date desc,id desc" js_class="baseer_end_day_archive">
                 <field name="business_date" string="Business date"/>
                 <field name="session_labels" string="Sessions" optional="hide"/>
                 <field name="currency_id" column_invisible="True"/>
@@ -82,7 +82,7 @@
         <field name="name">baseer.end.day.report.form</field>
         <field name="model">baseer.end.day.report</field>
         <field name="arch" type="xml">
-            <form string="End-of-Day Report">
+            <form string="End-of-Day Report" js_class="baseer_end_day_workspace">
                 <header>
                     <button name="action_refresh_sales" type="object" string="Read session sales"
                             invisible="state != 'draft' or not session_choice_ids"/>

@@ -267,9 +267,12 @@ class EndDayReport(models.Model):
                 raise AccessError(_('Select sessions belonging to the active company.'))
             if any(method.company_id != report.company_id for method in report.card_method_ids):
                 raise AccessError(_('Select payment methods belonging to the active company.'))
-            actual_methods = report.payment_line_ids.payment_method_id
-            configured_methods = report.session_ids.config_id.payment_method_ids
-            if report.session_ids and report.card_method_ids - (actual_methods | configured_methods):
+            actual_method_ids = set(report.payment_line_ids.payment_method_id.ids)
+            # On an authorized company session, only inspect the configured method IDs.
+            # The accounting role does not otherwise have access to POS configurations.
+            configs = report.session_ids.sudo().config_id.filtered(lambda config: config.company_id == report.company_id)
+            allowed_method_ids = actual_method_ids.union(configs.payment_method_ids.ids)
+            if report.session_ids and not set(report.card_method_ids.ids).issubset(allowed_method_ids):
                 raise ValidationError(_('Card payment methods must belong to the selected sessions.'))
 
     def _lock_for_edit(self):

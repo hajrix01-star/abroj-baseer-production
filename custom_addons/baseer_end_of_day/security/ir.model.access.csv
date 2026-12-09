@@ -14,3 +14,7 @@ access_end_day_terminal_admin,End of day terminal administrator,model_baseer_end
 access_end_day_payment_pos,End of day payment cashier,model_baseer_end_day_payment,point_of_sale.group_pos_user,1,0,0,0
 access_end_day_payment_account,End of day payment accountant,model_baseer_end_day_payment,account.group_account_invoice,1,0,0,0
 access_end_day_payment_admin,End of day payment administrator,model_baseer_end_day_payment,base.group_system,1,0,0,0
+access_end_day_source_session_account,End of day session selection accountant,point_of_sale.model_pos_session,account.group_account_invoice,1,0,0,0
+access_end_day_source_session_admin,End of day session selection administrator,point_of_sale.model_pos_session,base.group_system,1,0,0,0
+access_end_day_source_method_account,End of day payment method selection accountant,point_of_sale.model_pos_payment_method,account.group_account_invoice,1,0,0,0
+access_end_day_source_method_admin,End of day payment method selection administrator,point_of_sale.model_pos_payment_method,base.group_system,1,0,0,0

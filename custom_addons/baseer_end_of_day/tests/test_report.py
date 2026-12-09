@@ -199,3 +199,45 @@ class TestEndDayReport(TransactionCase):
         with self.assertRaises(ValidationError):
             self._expense(own, 1, kind='cash', item=self.advance)
         self.assertIn(self.item.id, dict(self.item.with_user(self.cashier).name_search('coal')))
+
+    def test_native_accountant_and_system_user_can_read_sources_without_pos_rights(self):
+        session = self._session()
+        method = session.config_id.payment_method_ids[:1]
+        self.assertTrue(method)
+        accountant = self.env['res.users'].create({
+            'name': 'End-of-day native accountant',
+            'login': 'end-of-day-accountant-test',
+            'company_id': self.company.id,
+            'company_ids': [Command.set((self.company | self.other).ids)],
+            'group_ids': [Command.set([self.env.ref('account.group_account_invoice').id])],
+        })
+        system_user = self.env['res.users'].create({
+            'name': 'End-of-day system administrator',
+            'login': 'end-of-day-system-admin-test',
+            'company_id': self.company.id,
+            'company_ids': [Command.set(self.company.ids)],
+            'group_ids': [Command.set([self.env.ref('base.group_system').id])],
+        })
+        for operator in accountant | system_user:
+            self.assertFalse(operator.has_group('point_of_sale.group_pos_user'))
+            self.assertTrue(session.with_user(operator).read(['display_name']))
+            self.assertTrue(method.with_user(operator).read(['display_name']))
+            with self.assertRaises(AccessError):
+                session.with_user(operator).check_access('write')
+            with self.assertRaises(AccessError):
+                method.with_user(operator).check_access('write')
+        with self.assertRaises(AccessError):
+            session.config_id.with_user(accountant).check_access('read')
+
+        reports = self.env['baseer.end.day.report'].with_user(accountant)
+        report = reports.create({
+            'business_date': date(2026, 2, 2),
+            'session_ids': [Command.set(session.ids)],
+            'card_method_ids': [Command.set(method.ids)],
+        })
+        report.action_refresh_sales()
+        self.assertEqual(report.read(['session_ids'])[0]['session_ids'], session.ids)
+        foreign_reports = reports.with_context(allowed_company_ids=[self.other.id, self.company.id])
+        self.assertFalse(foreign_reports.search([('id', '=', report.id)]))
+        with self.assertRaises(AccessError):
+            foreign_reports.create({'business_date': date(2026, 2, 2), 'session_ids': [Command.set(session.ids)]})

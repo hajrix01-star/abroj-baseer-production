@@ -120,60 +120,6 @@
                 </div>
 
                 <div class="o_baseer_sales_performance_cards">
-                    <article t-if="shiftRows.length" class="o_baseer_sales_performance_card">
-                        <h2 t-esc="labels.shifts"/>
-                        <p class="small text-muted" t-esc="labels.manualScope"/>
-                        <div class="nav nav-tabs o_baseer_sales_tabs" role="tablist" t-att-aria-label="labels.shifts">
-                            <button t-foreach="tabs" t-as="tab" t-key="tab.key" type="button" role="tab"
-                                    class="nav-link" t-att-class="{'active': state.shiftTab === tab.key}"
-                                    t-att-id="tabId('shift', tab.key)" t-att-data-view="tab.key"
-                                    t-att-aria-controls="panelId('shift')" t-att-aria-selected="state.shiftTab === tab.key ? 'true' : 'false'"
-                                    t-att-tabindex="state.shiftTab === tab.key ? 0 : -1"
-                                    t-on-click="() => this.selectTab('shift', tab.key)"
-                                    t-on-keydown="(event) => this.onTabKeydown(event, 'shift')"
-                                    t-att-title="tab.label" t-att-aria-label="tab.label">
-                                <i t-att-class="tab.key === 'chart' ? 'fa fa-area-chart' : 'oi oi-view-pivot'" aria-hidden="true"/>
-                            </button>
-                        </div>
-                        <div role="tabpanel" t-att-id="panelId('shift')" t-att-aria-labelledby="tabId('shift', state.shiftTab)" class="o_baseer_sales_tabpanel">
-                            <t t-if="state.shiftTab === 'chart'">
-                                <div class="o_baseer_sales_shift_chart o_baseer_sales_metric_selector">
-                                    <label class="form-label mb-0" t-att-for="shiftMetricId" t-esc="labels.metric"/>
-                                    <select class="form-select form-select-sm" t-att-id="shiftMetricId" t-on-change="onShiftMetricChange">
-                                        <option t-foreach="shiftMetrics" t-as="metric" t-key="metric.key" t-att-value="metric.key"
-                                                t-att-selected="state.shiftMetric === metric.key" t-esc="metric.label"/>
-                                    </select>
-                                </div>
-                                <div t-if="hasShiftMetric" class="o_baseer_sales_shift_canvas">
-                                    <canvas t-ref="shiftChart" role="img" t-att-aria-label="labels.shifts + ' — ' + selectedShiftMetric.label"/>
-                                </div>
-                                <div t-else="" class="o_baseer_sales_shift_empty text-muted" role="status"><span t-esc="hasShiftData ? labels.shiftUnavailable : labels.shiftEmpty"/></div>
-                            </t>
-                            <t t-else="">
-                        <table class="table table-sm o_baseer_sales_shift_table mb-0">
-                            <caption class="visually-hidden" t-esc="labels.shifts"/>
-                            <thead><tr>
-                                <th scope="col" t-esc="labels.shift"/>
-                                <th scope="col" t-esc="salesAxisLabel"/>
-                                <th scope="col" t-esc="labels.customers"/>
-                                <th scope="col" t-esc="labels.averageBill"/>
-                            </tr></thead>
-                            <tbody>
-                                <tr t-foreach="shiftRows" t-as="row" t-key="row.key">
-                                    <th scope="row">
-                                        <button t-if="row.has_data and row.source_action" type="button" class="btn btn-link p-0"
-                                                t-on-click="() => this.openShiftSources(row)" t-esc="row.label"/>
-                                        <span t-else="" t-esc="row.label"/>
-                                    </th>
-                                    <td><span class="o_baseer_sales_numeric" t-esc="row.cards.sales.display"/></td>
-                                    <td><span class="o_baseer_sales_numeric" t-esc="row.cards.customers.display"/></td>
-                                    <td><span class="o_baseer_sales_numeric" t-esc="row.cards.average_bill.display"/></td>
-                                </tr>
-                            </tbody>
-                        </table>
-                            </t>
-                        </div>
-                    </article>
                     <article t-if="paymentCoverage" class="o_baseer_sales_performance_card">
                         <h2 t-esc="labels.payments"/>
                         <p class="small text-muted" t-esc="labels.paymentScope"/>
@@ -197,10 +143,10 @@
                                 <div t-if="paymentRows.length" class="o_baseer_sales_payment_canvas">
                                     <canvas t-ref="paymentChart" role="img" t-att-aria-label="labels.payments + ' — ' + salesAxisLabel"/>
                                 </div>
-                                <div t-else="" class="o_baseer_sales_shift_empty text-muted" role="status"><span t-esc="labels.paymentEmpty"/></div>
+                                <div t-else="" class="o_baseer_sales_payment_empty text-muted" role="status"><span t-esc="labels.paymentEmpty"/></div>
                             </t>
                             <t t-else="">
-                            <table t-if="paymentRows.length" class="table table-sm o_baseer_sales_shift_table o_baseer_sales_payment_table mb-0">
+                            <table t-if="paymentRows.length" class="table table-sm o_baseer_sales_payment_table mb-0">
                                 <caption class="visually-hidden" t-esc="labels.payments"/>
                                 <thead><tr>
                                     <th scope="col" t-esc="labels.paymentMethod"/>
@@ -241,7 +187,6 @@
                         </div>
                     </article>
                 </div>
-
 
                 <details class="o_baseer_sales_details">
                     <summary><span t-esc="labels.details"/><span class="text-muted" t-esc="granularityLabel"/></summary>

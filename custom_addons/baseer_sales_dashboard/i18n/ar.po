@@ -221,22 +221,10 @@ msgid "Details"
 msgstr "التفاصيل"
 
 #. module: baseer_sales_dashboard
-#. odoo-python
-#: code:addons/baseer_sales_dashboard/models/dashboard.py:0
-msgid "Evening"
-msgstr "الشفت المسائي"
-
-#. module: baseer_sales_dashboard
 #. odoo-javascript
 #: code:addons/baseer_sales_dashboard/static/src/sales_dashboard.js:0
 msgid "From approved summaries"
 msgstr "من الملخصات المعتمدة"
-
-#. module: baseer_sales_dashboard
-#. odoo-python
-#: code:addons/baseer_sales_dashboard/models/dashboard.py:0
-msgid "Full day"
-msgstr "دوام كامل"
 
 #. module: baseer_sales_dashboard
 #. odoo-javascript
@@ -259,12 +247,6 @@ msgstr "جارٍ تحميل الفترة المختارة…"
 #. module: baseer_sales_dashboard
 #. odoo-javascript
 #: code:addons/baseer_sales_dashboard/static/src/sales_dashboard.js:0
-msgid "Metric"
-msgstr "المؤشر"
-
-#. module: baseer_sales_dashboard
-#. odoo-javascript
-#: code:addons/baseer_sales_dashboard/static/src/sales_dashboard.js:0
 msgid "Missing allocations"
 msgstr "توزيعات غير مسجلة"
 
@@ -273,12 +255,6 @@ msgstr "توزيعات غير مسجلة"
 #: code:addons/baseer_sales_dashboard/static/src/sales_dashboard.js:0
 msgid "Monthly"
 msgstr "شهري"
-
-#. module: baseer_sales_dashboard
-#. odoo-python
-#: code:addons/baseer_sales_dashboard/models/dashboard.py:0
-msgid "Morning"
-msgstr "الشفت الصباحي"
 
 #. module: baseer_sales_dashboard
 #. odoo-javascript
@@ -311,12 +287,6 @@ msgstr "لا توجد بيانات بعد — عرض توضيحي"
 #: code:addons/baseer_sales_dashboard/static/src/sales_dashboard.js:0
 msgid "No payment allocations recorded in this period"
 msgstr "لا توجد توزيعات دفع مسجلة في هذه الفترة"
-
-#. module: baseer_sales_dashboard
-#. odoo-javascript
-#: code:addons/baseer_sales_dashboard/static/src/sales_dashboard.js:0
-msgid "No recorded shifts in this period"
-msgstr "لا توجد شفتات مسجلة في هذه الفترة"
 
 #. module: baseer_sales_dashboard
 #. odoo-python
@@ -399,6 +369,7 @@ msgstr "العملاء المسجلون"
 #. module: baseer_sales_dashboard
 #. odoo-javascript
 #: code:addons/baseer_sales_dashboard/static/src/sales_dashboard.js:0
+#: model:spreadsheet.dashboard,name:baseer_sales_dashboard.dashboard_sales_summary
 msgid "Sales"
 msgstr "المبيعات"
 
@@ -433,13 +404,6 @@ msgid "Sales excluded from payment breakdown"
 msgstr "مبيعات غير مشمولة بتفصيل طرق الدفع"
 
 #. module: baseer_sales_dashboard
-#. odoo-javascript
-#: model:spreadsheet.dashboard,name:baseer_sales_dashboard.dashboard_sales_summary
-#: code:addons/baseer_sales_dashboard/static/src/sales_dashboard.js:0
-msgid "Sales summaries"
-msgstr "ملخصات المبيعات"
-
-#. module: baseer_sales_dashboard
 #: model:spreadsheet.dashboard.group,name:baseer_sales_dashboard.dashboard_group_sales_operations
 msgid "Sales operations"
 msgstr "التشغيل"
@@ -464,12 +428,6 @@ msgstr "أداء نقاط بيع المطاعم"
 #: code:addons/baseer_sales_dashboard/static/src/sales_dashboard.js:0
 msgid "Share of total sales (%)"
 msgstr "النسبة من إجمالي المبيعات (%)"
-
-#. module: baseer_sales_dashboard
-#. odoo-javascript
-#: code:addons/baseer_sales_dashboard/static/src/sales_dashboard.js:0
-msgid "Shift"
-msgstr "الشفت"
 
 #. module: baseer_sales_dashboard
 #. odoo-javascript
@@ -506,12 +464,6 @@ msgstr "تعذر تحميل اللوحة. يرجى إعادة المحاولة."
 #: code:addons/baseer_sales_dashboard/models/dashboard.py:0
 msgid "This dashboard is not available for the active company."
 msgstr "هذه اللوحة غير متاحة للشركة النشطة."
-
-#. module: baseer_sales_dashboard
-#. odoo-javascript
-#: code:addons/baseer_sales_dashboard/static/src/sales_dashboard.js:0
-msgid "This metric is unavailable for the recorded shifts"
-msgstr "هذا المؤشر غير متاح للشفتات المسجلة"
 
 #. module: baseer_sales_dashboard
 #. odoo-python
@@ -591,12 +543,6 @@ msgstr "الملخصات: يوم العمل · نقاط البيع: يوم فت�
 #: code:addons/baseer_sales_dashboard/static/src/sales_dashboard.js:0
 msgid "Approved summaries only"
 msgstr "الملخصات المعتمدة فقط"
-
-#. module: baseer_sales_dashboard
-#. odoo-javascript
-#: code:addons/baseer_sales_dashboard/static/src/sales_dashboard.js:0
-msgid "Summary shift performance"
-msgstr "أداء فترات الملخصات"
 
 #. module: baseer_sales_dashboard
 #. odoo-javascript

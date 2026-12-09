@@ -6,7 +6,7 @@
     </record>
     <data noupdate="1">
         <record id="dashboard_sales_summary" model="spreadsheet.dashboard">
-            <field name="name">Sales summaries</field>
+            <field name="name">Sales</field>
             <field name="dashboard_group_id" ref="spreadsheet_dashboard.spreadsheet_dashboard_group_sales"/>
             <field name="sequence">5</field>
             <field name="baseer_dashboard_kind">sales_summary</field>

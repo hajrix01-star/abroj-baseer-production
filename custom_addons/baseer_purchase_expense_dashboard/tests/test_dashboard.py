@@ -123,6 +123,90 @@ class PurchaseExpenseDashboardCase(TransactionCase):
                 'type': 'range', 'from': '2025-01-01', 'to': '2026-01-02',
             }})
 
+    def test_monthly_movement_has_its_own_default_and_exact_sales_ratios(self):
+        self._native_fixture()
+        self._native_bill(100)
+        self._native_bill(20, move_type='in_refund')
+        dashboard = self._as_user(self._user('Monthly movement owner', 'owner'))
+        with (
+            patch('odoo.fields.Date.context_today', return_value=date(2099, 10, 14)),
+            patch.object(PurchaseExpenseDashboard, '_baseer_movement_sales_by_month', return_value=(
+                {'2099-08': Decimal('0.00'), '2099-09': Decimal('200.00')}, 'available',
+            )) as sales_query,
+        ):
+            movement = dashboard.get_baseer_supplier_bill_movement()
+        self.assertEqual(movement['filters'], {'date_from': '2098-10-01', 'date_to': '2099-09-30'})
+        self.assertEqual(len(movement['timeline']), 12)
+        sales_query.assert_called_once()
+        self.assertEqual(sales_query.call_args.args[0].id, self.company_a.id)
+        self.assertEqual(sales_query.call_args.args[1:3], (date(2098, 10, 1), date(2099, 9, 30)))
+        empty, recorded_zero, september = movement['timeline'][-3:]
+        self.assertIsNone(empty['sales']['value'])
+        self.assertEqual(recorded_zero['sales']['value'], '0.00')
+        self.assertFalse(recorded_zero['sales_ratio']['available'])
+        self.assertEqual(september['total']['value'], '92.00')
+        self.assertEqual(september['sales_ratio']['value'], '46.00')
+        self.assertTrue(movement['has_data'])
+        with patch.object(PurchaseExpenseDashboard, '_baseer_monthly_movement') as unrelated_series:
+            cards = dashboard.get_baseer_supplier_bill_metrics(
+                {'native': {'type': 'month', 'year': 2099, 'month': 8}}, include_timeline=False,
+            )
+            unrelated_series.assert_not_called()
+        self.assertEqual(cards['cards']['count']['value'], 0)
+        self.assertIn(('invoice_date', '>=', date(2099, 8, 1)), cards['source_action']['domain'])
+
+    def test_monthly_movement_respects_sales_access_and_active_company(self):
+        self._native_fixture()
+        self._native_bill(100)
+        reader = self._user(
+            'Monthly movement invoice-only accountant', None,
+            self.company_a | self.company_b, groups=(self.account_group,),
+        )
+        filters = {'native': {'type': 'month', 'year': 2099, 'month': 9}}
+        result = self._as_user(reader).get_baseer_supplier_bill_movement(filters)
+        self.assertEqual(result['sales_status'], 'access')
+        self.assertTrue(result['has_data'])
+        self.assertEqual(result['timeline'][0]['total']['value'], '115.00')
+        self.assertIsNone(result['timeline'][0]['sales']['value'])
+        self.assertIsNone(result['timeline'][0]['sales_ratio']['value'])
+        with self.assertRaises(AccessError):
+            self._as_user(reader, self.company_b).get_baseer_supplier_bill_movement(filters)
+        with self.assertRaises(ValidationError):
+            self._as_user(reader).get_baseer_supplier_bill_movement({'native': None, 'company_id': self.company_b.id})
+
+    def test_monthly_movement_aggregates_the_unified_sales_days_once(self):
+        self.company_a.currency_id = self.env.ref('base.SAR')
+        user = self._user('Monthly movement unified reader', 'accountant', self.company_a | self.company_b)
+        dashboard = self._as_user(user)
+        first, last = date(2099, 8, 15), date(2099, 9, 10)
+        dates = {first: Decimal('80.25'), date(2099, 8, 31): Decimal('-0.25'), last: Decimal('140.00')}
+        source = type(self.env['spreadsheet.dashboard'])
+        with (
+            patch.object(source, '_baseer_check_capacity', autospec=True) as check_capacity,
+            patch.object(source, '_baseer_unified_period', autospec=True, return_value={'by_day': dates}) as period,
+        ):
+            values, status = dashboard._baseer_movement_sales_by_month(
+                dashboard.env.company, first, last, self.company_a.currency_id,
+            )
+        self.assertEqual(status, 'available')
+        self.assertEqual(values, {'2099-08': Decimal('80.00'), '2099-09': Decimal('140.00')})
+        check_capacity.assert_called_once()
+        period.assert_called_once()
+        sales_reader, company, start, end = period.call_args.args
+        self.assertEqual(sales_reader.env.uid, user.id)
+        self.assertFalse(sales_reader.env.su)
+        self.assertEqual(sales_reader.env.context['allowed_company_ids'], [self.company_a.id])
+        self.assertEqual((company.id, start, end), (self.company_a.id, first, last))
+
+    def test_monthly_movement_keeps_purchase_rows_when_sales_currency_is_unsupported(self):
+        self.company_a.currency_id = self.env.ref('base.EUR')
+        owner = self._user('Monthly movement non SAR owner', 'owner')
+        result = self._as_user(owner).get_baseer_supplier_bill_movement()
+        self.assertEqual(result['company']['currency'], 'EUR')
+        self.assertEqual(result['sales_status'], 'unavailable')
+        self.assertEqual(len(result['timeline']), 12)
+        self.assertTrue(all(row['sales_ratio']['value'] is None for row in result['timeline']))
+
     def _native_fixture(self):
         self.company_a.currency_id = self.env.ref('base.SAR')
         self.spend_plan = self.env.ref('baseer_native_spend.spend_plan')

@@ -1,11 +1,13 @@
 """Read-only, company-scoped supplier-bill analytics for Baseer dashboards."""
 import calendar
+from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_DOWN, ROUND_HALF_UP
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 from odoo.tools import SQL
+from odoo.addons.baseer_pos_summary.models.common import clean_context
 
 
 ZERO = Decimal('0')
@@ -117,6 +119,8 @@ class PurchaseExpenseDashboard(models.Model):
                     first, last = today.replace(day=1), today
                 elif period == 'last_month':
                     first, last = _month_start(today, -1), today.replace(day=1) - timedelta(days=1)
+                elif period == 'last_12_months':
+                    first, last = _month_start(today, -12), today.replace(day=1) - timedelta(days=1)
                 elif period == 'year_to_date':
                     first, last = today.replace(month=1, day=1), today
                 else:
@@ -182,29 +186,95 @@ class PurchaseExpenseDashboard(models.Model):
         self.env.cr.execute(SQL("""
             SELECT date_trunc('month', invoice_date)::date,
                    COALESCE(SUM(-amount_total_signed), 0),
-                   COALESCE(SUM(-amount_residual_signed), 0)
+                   COALESCE(SUM(-amount_residual_signed), 0),
+                   COUNT(*)
               FROM account_move
              WHERE id IN (%s)
              GROUP BY date_trunc('month', invoice_date)::date
              ORDER BY date_trunc('month', invoice_date)::date
         """, query.select()))
         grouped = {
-            month: (_amount(total, currency), _amount(residual, currency))
-            for month, total, residual in self.env.cr.fetchall()
+            month: (_amount(total, currency), _amount(residual, currency), count)
+            for month, total, residual, count in self.env.cr.fetchall()
         }
         rows = []
         cursor = first.replace(day=1)
         while cursor <= last:
-            total, residual = grouped.get(cursor, (ZERO, ZERO))
+            total, residual, count = grouped.get(cursor, (ZERO, ZERO, 0))
             paid = _amount(total - residual, currency)
             rows.append({
                 'key': cursor.strftime('%Y-%m'),
                 'label': cursor.strftime('%m/%Y'),
                 'total': _card(total),
                 'paid': _card(paid),
+                'has_purchases': bool(count),
             })
+            if cursor == _month_start(last):
+                break
             cursor = _month_start(cursor, 1)
         return rows
+
+    def _baseer_movement_sales_by_month(self, company, first, last, currency):
+        """Reuse the Unified Sales reader, with the same audience and capacity guards."""
+        dashboard = self.env.ref('baseer_sales_dashboard.dashboard_sales_summary', raise_if_not_found=False)
+        if not dashboard:
+            return {}, 'unavailable'
+        try:
+            sales = clean_context(dashboard, company).with_context(baseer_include_noorix=False)
+            sales.check_access('read')
+            if (sales.baseer_dashboard_kind != 'sales_summary' or not sales.is_published
+                    or (sales.company_ids and company not in sales.company_ids)
+                    or (sales.group_ids and not sales.group_ids & sales.env.user.all_group_ids)
+                    or not sales.env.user.has_group('point_of_sale.group_pos_user')):
+                return {}, 'access'
+            sales._baseer_check_capacity(company, [(first, last)])
+            days = sales._baseer_unified_period(company, first, last)['by_day']
+        except AccessError:
+            return {}, 'access'
+        except ValidationError:
+            return {}, 'unavailable'
+        months = defaultdict(lambda: ZERO)
+        for day, amount in days.items():
+            months[day.strftime('%Y-%m')] += amount
+        return {month: _amount(value, currency) for month, value in months.items()}, 'available'
+
+    def _baseer_purchase_date_filter(self, filters):
+        if filters is not None and (not isinstance(filters, dict) or set(filters) != {'native'}):
+            raise ValidationError(self.env._('Choose valid dashboard filters.'))
+        return (filters or {}).get('native')
+
+    @api.readonly
+    def get_baseer_supplier_bill_movement(self, filters=None):
+        """Return one independently filtered series for the active company's graph."""
+        self._baseer_purchase_assert_access()
+        native = self._baseer_purchase_date_filter(filters)
+        first, last = self._baseer_purchase_period(
+            native if native not in (None, False) else {'type': 'relative', 'period': 'last_12_months'},
+        )
+        company, currency = self.env.company, self.env.company.currency_id
+        rows = self._baseer_monthly_movement(company, currency, first, last)
+        foreign_count = self._baseer_purchase_foreign_count(company, currency, first, last)
+        sales_by_month, sales_status = self._baseer_movement_sales_by_month(company, first, last, currency)
+        has_data = False
+        for row in rows:
+            sales = sales_by_month.get(row['key'])
+            row['sales'] = _card(sales) if sales is not None else {'value': None, 'display': '—'}
+            row['sales_ratio'] = _ratio(Decimal(row['total']['value']), sales or ZERO)
+            has_data = has_data or row['has_purchases'] or sales is not None
+        return {
+            'company': {'id': company.id, 'name': company.name, 'currency': currency.name},
+            'filters': {'date_from': first.isoformat(), 'date_to': last.isoformat()},
+            'timeline': rows,
+            'has_data': has_data,
+            'sales_status': sales_status,
+            'foreign_currency_count': foreign_count,
+        }
+
+    def _baseer_purchase_foreign_count(self, company, currency, first, last):
+        return self.env['account.move'].search_count(
+            self._baseer_purchase_domain(company, first, last, same_currency=False)
+            + [('currency_id', '!=', currency.id)],
+        )
 
     def _baseer_approved_pos_gross_sales(self, company, first, last, currency):
         """Read one approved POS gross-sales aggregate after dashboard authorisation only."""
@@ -344,19 +414,16 @@ class PurchaseExpenseDashboard(models.Model):
         return rows
 
     @api.readonly
-    def get_baseer_supplier_bill_metrics(self, filters=None):
+    def get_baseer_supplier_bill_metrics(self, filters=None, *, include_timeline=True):
         """Return bounded aggregates; no supplier-bill or POS source records are exposed."""
         self._baseer_purchase_assert_access()
-        if filters is not None and (not isinstance(filters, dict) or set(filters) != {'native'}):
+        if type(include_timeline) is not bool:
             raise ValidationError(self.env._('Choose valid dashboard filters.'))
-        first, last = self._baseer_purchase_period((filters or {}).get('native'))
+        first, last = self._baseer_purchase_period(self._baseer_purchase_date_filter(filters))
         company, currency = self.env.company, self.env.company.currency_id
         domain = self._baseer_purchase_domain(company, first, last)
-        Move = self.env['account.move']
         total, residual, paid, count = self._baseer_purchase_totals(domain, currency)
-        foreign_count = Move.search_count(self._baseer_purchase_domain(company, first, last, same_currency=False) + [
-            ('currency_id', '!=', currency.id),
-        ])
+        foreign_count = self._baseer_purchase_foreign_count(company, currency, first, last)
         gross_sales = self._baseer_approved_pos_gross_sales(company, first, last, currency)
 
         action = {
@@ -375,7 +442,7 @@ class PurchaseExpenseDashboard(models.Model):
                 'count': {'value': count, 'display': f'{count:,}'},
                 'total': _card(total), 'residual': _card(residual), 'paid': _card(paid),
             },
-            'timeline': self._baseer_monthly_movement(company, currency, first, last),
+            'timeline': self._baseer_monthly_movement(company, currency, first, last) if include_timeline else [],
             'vendors': self._baseer_supplier_rows(domain, currency, gross_sales),
             'categories': self._baseer_category_rows(company, currency, first, last, gross_sales),
             'ratios': {'available': gross_sales > ZERO},

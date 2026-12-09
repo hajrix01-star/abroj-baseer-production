@@ -1081,8 +1081,9 @@ class BaseerProfitLossReport(models.AbstractModel):
         unpaid_moves = self.env['account.move'].browse([
             move_id for move_id, amount in owed_by_move.items() if amount
         ])
-        if unpaid_moves:
-            unpaid_moves.mapped('partner_id').check_access('read')
+        # Contact names are optional detail on already authorized documents.
+        readable_partners = unpaid_moves.mapped('partner_id')._filtered_access('read')
+        partner_names = {partner.id: partner.display_name for partner in readable_partners}
 
         docs = []
         total = Decimal('0')
@@ -1095,7 +1096,7 @@ class BaseerProfitLossReport(models.AbstractModel):
                 'move_id': move.id,
                 'date': doc_date,
                 'move_name': move.name or '',
-                'partner_name': move.partner_id.display_name if move.partner_id else '',
+                'partner_name': partner_names.get(move.partner_id.id, ''),
                 'amount': amount,
             })
             total += amount

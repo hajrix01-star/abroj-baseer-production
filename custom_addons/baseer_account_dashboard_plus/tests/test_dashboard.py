@@ -1,4 +1,6 @@
+from odoo import Command
 from odoo.tests import tagged, TransactionCase
+from odoo.tests.common import new_test_user
 from ..models.journal import classify_journal
 
 
@@ -119,7 +121,7 @@ class TestDashboardPlus(TransactionCase):
 
     def test_report_links(self):
         journal = self.env['account.journal']
-        for key in ('ledger', 'receivable', 'payable'):
+        for key in ('ledger', 'partner_ledger', 'receivable', 'payable'):
             action = journal.baseer_report_action(key)
             self.assertEqual(action['type'], 'ir.actions.client')
             self.assertTrue(action['tag'])
@@ -129,8 +131,38 @@ class TestDashboardPlus(TransactionCase):
         self.assertFalse(journal.baseer_report_action('missing'))
         from unittest.mock import patch
         from ..models.journal import REPORTS
-        with patch.dict(REPORTS, {'optional_missing': ('baseer_missing.action_report', 'Missing')}):
+        with patch.dict(REPORTS, {'optional_missing': 'baseer_missing.menu_report'}):
             self.assertFalse(journal.baseer_report_action('optional_missing'))
+
+    def test_report_shortcuts_follow_menu_access_and_action(self):
+        reader = new_test_user(self.env, login='dashboard_shortcut_reader', groups='account.group_account_readonly')
+        manager = new_test_user(self.env, login='dashboard_shortcut_manager', groups='account.group_account_manager')
+        journals = self.env['account.journal']
+        menu = self.env.ref('baseer_report_engine.menu_profit_and_loss')
+        action = self.env.ref('baseer_report_engine.action_profit_and_loss')
+
+        for user in reader | manager:
+            with self.subTest(user=user.login):
+                user_journals = journals.with_user(user)
+                keys = {report['key'] for report in user_journals.baseer_dashboard_summary()['reports']}
+                self.assertTrue(
+                    {'profit', 'balance', 'trial', 'ledger', 'partner_ledger', 'receivable', 'payable', 'cash_flow'} <= keys
+                )
+                self.assertEqual(user_journals.baseer_report_action('profit')['id'], action.id)
+
+        menu.group_ids = [Command.set(self.env.ref('account.group_account_manager').ids)]
+        self.assertNotIn('profit', journals.with_user(reader)._baseer_report_shortcuts())
+        self.assertFalse(journals.with_user(reader).baseer_report_action('profit'))
+        self.assertEqual(journals.with_user(manager).baseer_report_action('profit')['id'], action.id)
+
+        other = self.env.ref('baseer_report_engine.action_trial_balance')
+        menu.action = f'{other._name},{other.id}'
+        self.assertFalse(journals.with_user(manager).baseer_report_action('profit'))
+        self.assertEqual(journals.with_user(manager).baseer_report_action('trial')['id'], other.id)
+
+        parent = self.env.ref('account.menu_finance_reports')
+        parent.group_ids = [Command.set(self.env.ref('account.group_account_manager').ids)]
+        self.assertFalse(journals.with_user(reader).baseer_report_action('trial'))
 
     def test_view_and_summary(self):
         view = self.env.ref('account.account_journal_dashboard_kanban_view')

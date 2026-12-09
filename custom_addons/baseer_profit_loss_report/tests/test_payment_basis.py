@@ -112,7 +112,7 @@ class TestPaymentBasisProfitLoss(TransactionCase):
             **extra,
         }
 
-    def _bill(self, price, day, move_type='in_invoice', account=None, analytic=None, taxed=True):
+    def _bill(self, price, day, move_type='in_invoice', account=None, analytic=None, taxed=True, partner=None):
         line_vals = {
             'name': 'Vendor bill line',
             'quantity': 1,
@@ -124,7 +124,7 @@ class TestPaymentBasisProfitLoss(TransactionCase):
             line_vals['analytic_distribution'] = analytic
         move = self.env['account.move'].with_company(self.company).create({
             'move_type': move_type,
-            'partner_id': self.partner.id,
+            'partner_id': (partner or self.partner).id,
             'journal_id': self.purchase_journal.id,
             'invoice_date': day,
             'date': day,
@@ -394,6 +394,55 @@ class TestPaymentBasisProfitLoss(TransactionCase):
         self.assertEqual(
             self._row_map(oct_again)[UNPAID_CUSTOMER_KEY]['amounts']['current']['amount'], '115.00',
         )
+
+    def test_unpaid_bill_ignores_unreadable_partner_name(self):
+        visible_bill = self._bill(200, '1998-10-08')
+        foreign_partner = self.env['res.partner'].with_company(self.company).create({
+            'name': 'Restricted unpaid bill contact',
+            'property_account_payable_id': self.payable.id,
+        })
+        restricted_bill = self._bill(100, '1998-10-12', partner=foreign_partner)
+        # Existing bills can reference contacts that later become company-private.
+        foreign_partner.company_id = self.env['res.company'].create({'name': 'Foreign bill contacts'})
+        reader = self.env['res.users'].create({
+            'name': 'Unpaid bill reader',
+            'login': 'pl_unpaid_bill_reader',
+            'group_ids': [Command.set([
+                self.env.ref('base.group_user').id,
+                self.env.ref('account.group_account_readonly').id,
+            ])],
+            'company_id': self.company.id,
+            'company_ids': [Command.set(self.company.ids)],
+        })
+        context = {'allowed_company_ids': self.company.ids, 'lang': 'en_US'}
+        report = self.report.with_user(reader).with_context(**context)
+        drill = self.drill.with_user(reader).with_context(**context)
+        self.assertFalse(foreign_partner.with_env(report.env).has_access('read'))
+        self.assertTrue(restricted_bill.with_env(report.env).has_access('read'))
+
+        filters = self._filters('1998-10-01', '1998-10-31', recognition_basis='payment')
+        payload = report.get_report(filters)
+        self.assertTrue(payload['reconciliation']['ok'])
+        rows = self._row_map(payload)
+        self.assertEqual(rows[UNPAID_VENDOR_KEY]['amounts']['current']['amount'], '345.00')
+        self.assertEqual(rows['net_income']['amounts']['current']['amount'], '0.00')
+
+        detail = drill.get_drilldown(
+            'profit_loss', filters, {'kind': UNPAID_VENDOR_KEY, 'period_key': 'current'},
+        )
+        details = {row['key']: row for row in detail['rows']}
+        self.assertEqual(detail['value'], '345.00')
+        self.assertEqual(set(details), {visible_bill.id, restricted_bill.id})
+        self.assertEqual(details[visible_bill.id]['cells']['partner'], self.partner.display_name)
+        restricted = details[restricted_bill.id]
+        self.assertEqual(restricted['cells']['partner'], '')
+        self.assertEqual(restricted['cells']['amount'], '115.00')
+        action = drill.open_source('profit_loss', filters, restricted['source'])
+        self.assertEqual((action['res_model'], action['res_id']), ('account.move', restricted_bill.id))
+
+        export = report._get_export_document(filters)
+        entry = next(row for row in export['rows'] if row['cells']['label'] == rows[UNPAID_VENDOR_KEY]['label'])
+        self.assertEqual(entry['cells']['current'], Decimal('345.00'))
 
     def test_cash_je_and_depreciation_count_on_accounting_date_without_payment(self):
         # Type A: direct cash expense JE (offset by asset_cash, no payable)

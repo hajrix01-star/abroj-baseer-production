@@ -637,6 +637,57 @@ class TestOwnerCash(TransactionCase):
         self.assertEqual(result['events'][0]['amount'], Decimal('100.00'))
         self.assertEqual(result['events'][0]['line_id'], bill.invoice_line_ids.id)
 
+    def test_fully_paid_vendor_bill_with_credit_keeps_signed_detail_and_cash(self):
+        bill = self.env['account.move'].with_company(self.company).create({
+            'move_type': 'in_invoice',
+            'partner_id': self.partner.id,
+            'journal_id': self.purchase.id,
+            'invoice_date': '2026-06-18',
+            'invoice_line_ids': [
+                Command.create({
+                    'name': name, 'price_unit': price, 'account_id': self.expense.id,
+                    'tax_ids': [Command.clear()],
+                })
+                for name, price in [('Expense', 492.17), ('Invoice credit', -0.17)]
+            ],
+        })
+        bill.action_post()
+        self.method.payment_account_id = self.bank.default_account_id
+        payment = self.env['account.payment.register'].with_context(
+            active_model=bill._name, active_ids=bill.ids,
+        ).create({
+            'journal_id': self.bank.id,
+            'payment_method_line_id': self.method.id,
+            'payment_date': '2026-06-20',
+        })._create_payments()
+        liquidity = payment.move_id.line_ids.filtered(
+            lambda line: line.account_id == self.bank.default_account_id,
+        )
+        filters = {'company_id': self.company.id, 'date_from': '2026-06-01',
+                   'date_to': '2026-06-30', 'journal_ids': []}
+        cash = self.report._owner_cash(self.company, filters['date_from'], filters['date_to'], [])
+        self.assertTrue(cash['coverage_complete'])
+        self.assertEqual(cash['liquidity_totals'], {liquidity.id: Decimal('492.00')})
+        self.assertEqual({event['line_id']: event['amount'] for event in cash['events']}, {
+            bill.invoice_line_ids.filtered(lambda line: line.price_unit > 0).id: Decimal('492.17'),
+            bill.invoice_line_ids.filtered(lambda line: line.price_unit < 0).id: Decimal('-0.17'),
+        })
+        self.assertEqual({event['classification'] for event in cash['events']},
+                         {'unconfirmed_bill_classification'})
+
+        period = self.report.get_owner_snapshot(filters)['periods'][0]
+        row_key = 'outflow:unconfirmed_bill_classification'
+        detail = self.report.get_owner_details(filters, row_key, period['key'], period['revision'])
+        self.assertFalse(detail['changed'])
+        self.assertEqual(detail['total_count'], 2)
+        formatter = self.env['baseer.profit.loss.report']._format_money
+        self.assertEqual(detail['amount'], formatter(Decimal('492.00'), self.company.currency_id))
+        credit = next(row for row in detail['events'] if row['negative'])
+        self.assertEqual(credit['amount'], formatter(Decimal('-0.17'), self.company.currency_id))
+        source = self.report.action_owner_source(filters, row_key, period['key'], period['revision'],
+                                                 credit['event_key'])
+        self.assertEqual((source['res_model'], source['res_id']), (payment._name, payment.id))
+
     def test_native_read_facts_keep_events_and_coverage_identical_to_default(self):
         line = self._posted_bill_line()
         bill = line.move_id

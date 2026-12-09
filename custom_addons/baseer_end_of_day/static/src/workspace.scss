@@ -1,15 +1,18 @@
 .o_baseer_end_day {
-    --eod-primary: #72355f;
-    --eod-primary-dark: #522044;
-    --eod-tint: #efe3ed;
-    --eod-text: #202025;
-    --eod-muted: #60626b;
-    --eod-border: #e1e0e6;
+    --eod-primary: #714b67;
+    --eod-primary-dark: #583a50;
+    --eod-text: #202124;
+    --eod-muted: #5f6368;
+    --eod-border: #dadce0;
     --eod-surface: #fff;
-    --eod-background: #f5f5f8;
+    --eod-background: #f5f6f7;
 
-    min-height: 100%;
+    // Odoo's action manager clips overflow, so this view owns its vertical scroll.
+    block-size: 100%;
+    min-block-size: 0;
+    min-inline-size: 0;
     max-width: 100%;
+    overflow-y: auto;
     color: var(--eod-text);
     background: var(--eod-background);
     font-size: 1rem;
@@ -20,15 +23,15 @@
         align-items: center;
         gap: 1rem;
         padding-inline: clamp(.75rem, 2.5vw, 2rem);
-        color: #fff;
-        background: #633d59;
+        background: var(--eod-surface);
+        border-block-end: 1px solid var(--eod-border);
     }
 
     .o_eod_brand {
         font-size: 1.5rem;
         font-weight: 800;
         padding-inline-end: 1rem;
-        border-inline-end: 1px solid #ffffff70;
+        border-inline-end: 1px solid var(--eod-border);
         line-height: 1.2;
     }
 
@@ -83,8 +86,8 @@
 
     .o_eod_confirmed {
         font-size: .8rem;
-        color: #286447;
-        background: #eaf6ef;
+        color: var(--eod-muted);
+        background: var(--eod-background);
         padding: .2rem .5rem;
         border-radius: .35rem;
     }
@@ -97,14 +100,14 @@
         gap: .45rem;
         color: var(--eod-text);
         background: var(--eod-surface);
-        border: 1px solid #cfcdd7;
+        border: 1px solid var(--eod-border);
         border-radius: .45rem;
         padding: .4rem .8rem;
         font-size: .94rem;
         font-weight: 650;
         white-space: nowrap;
 
-        &:hover:not(:disabled) { background: #f2edf3; }
+        &:hover:not(:disabled) { background: var(--eod-background); }
         &:disabled { opacity: .53; cursor: default; }
     }
 
@@ -116,9 +119,6 @@
         &:hover:not(:disabled) { background: var(--eod-primary-dark); }
     }
 
-    .o_eod_subtle { color: var(--eod-primary-dark); }
-    .o_eod_share .fa { color: #187e42; }
-
     .o_eod_sources,
     .o_eod_panel {
         border: 1px solid var(--eod-border);
@@ -127,7 +127,7 @@
     }
 
     .o_eod_sources {
-        background: #f9f9fb;
+        background: var(--eod-surface);
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: .65rem 1.5rem;
@@ -151,17 +151,17 @@
         min-height: 2.5rem;
         width: 100%;
         min-width: 0;
-        border: 1px solid #cfced6;
+        border: 1px solid var(--eod-border);
         border-radius: .4rem;
         color: var(--eod-text);
-        background: #fff;
+        background: var(--eod-surface);
         padding: .35rem .65rem;
     }
 
     .o_eod_readonly {
         display: flex;
         align-items: center;
-        background: #f9f9fb;
+        background: var(--eod-background);
         overflow-wrap: anywhere;
     }
 
@@ -194,8 +194,8 @@
         border: 1px solid var(--eod-border);
         border-radius: .5rem;
         padding: .3rem;
-        background: #fff;
-        box-shadow: 0 8px 24px #2923341c;
+        background: var(--eod-surface);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, .12);
 
         label {
             display: flex;
@@ -206,7 +206,7 @@
             cursor: pointer;
             overflow-wrap: anywhere;
 
-            &:hover { background: var(--eod-tint); }
+            &:hover { background: var(--eod-background); }
         }
     }
 
@@ -226,6 +226,8 @@
 
         > header { min-height: 2.75rem; }
     }
+
+    .o_eod_expenses { grid-column: 1 / -1; }
 
     .o_eod_muted,
     .o_eod_empty { color: var(--eod-muted); }
@@ -252,7 +254,7 @@
             overflow-wrap: anywhere;
         }
 
-        thead { background: #edecf0; }
+        thead { background: var(--eod-background); }
 
         :is(td, th) {
             padding: .42rem .48rem;
@@ -261,7 +263,6 @@
         }
 
         tbody tr:last-child td { border-bottom: 0; }
-        tbody tr:nth-child(even) { background: #faf9fb; }
 
         .o_eod_value {
             text-align: center;
@@ -272,7 +273,7 @@
     .o_eod_row_button {
         border: 0;
         background: none;
-        color: var(--eod-primary-dark);
+        color: var(--eod-text);
         padding: .3rem 0;
         min-height: 2rem;
         text-align: start;
@@ -284,7 +285,7 @@
         min-width: 2.25rem;
         min-height: 2.25rem;
         padding: .25rem;
-        color: var(--eod-primary-dark);
+        color: var(--eod-text);
         border-color: transparent;
     }
 
@@ -319,9 +320,8 @@
     }
 
     .o_eod_total {
-        background: var(--eod-tint);
+        background: var(--eod-background);
         border-radius: .35rem;
-        color: var(--eod-primary-dark);
         font-weight: 750;
 
         dt { font-weight: inherit; }
@@ -340,10 +340,10 @@
         width: 100%;
         max-width: 8rem;
         min-height: 2.25rem;
-        border: 1px solid #cfced6;
+        border: 1px solid var(--eod-border);
         border-radius: .35rem;
         color: var(--eod-text);
-        background: #fff;
+        background: var(--eod-surface);
         text-align: center;
         direction: ltr;
     }

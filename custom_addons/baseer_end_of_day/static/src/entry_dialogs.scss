@@ -1,8 +1,9 @@
 .o_end_day_entry_dialog {
-    --end-day-entry-accent: #73466b;
-    --end-day-entry-soft: #ede2ec;
-    --end-day-entry-border: #d8d9e0;
-    --end-day-entry-ink: #252631;
+    --end-day-entry-accent: #714b67;
+    --end-day-entry-soft: #f5f6f7;
+    --end-day-entry-border: #dadce0;
+    --end-day-entry-ink: #202124;
+    --end-day-entry-muted: #5f6368;
 
     inline-size: unquote("min(100%, 58rem)");
     margin-inline: auto;
@@ -48,7 +49,7 @@
     .o_end_day_entry_heading span {
         display: block;
         margin-block-start: .25rem;
-        color: var(--end-day-entry-accent);
+        color: var(--end-day-entry-muted);
         font-weight: 650;
     }
 
@@ -70,7 +71,7 @@
 
     .o_end_day_entry_field > span > small {
         margin-inline-start: .35rem;
-        color: #636572;
+        color: var(--end-day-entry-muted);
     }
 
     .o_end_day_entry_field .form-control,
@@ -102,7 +103,7 @@
         z-index: 2;
         inset-inline-end: .9rem;
         inset-block-start: 50%;
-        color: #636572;
+        color: var(--end-day-entry-muted);
         line-height: 1;
         pointer-events: none;
         translate: 0 -50%;
@@ -140,7 +141,7 @@
     }
 
     .o_end_day_entry_choice small {
-        color: #636572;
+        color: var(--end-day-entry-muted);
     }
 
     .o_end_day_create_option > a {
@@ -206,8 +207,8 @@
         background-color: var(--end-day-entry-accent);
 
         &:hover:not(:disabled) {
-            border-color: #603759;
-            background-color: #603759;
+            border-color: #583a50;
+            background-color: #583a50;
         }
     }
 

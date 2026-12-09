@@ -1,9 +1,8 @@
 .o_eod_archive {
-    --archive-primary: var(--eod-plum, #714b67);
-    --archive-soft: #e9dce8;
-    --archive-border: #d7d9dd;
-    --archive-ink: #25262b;
-    --archive-muted: #575e66;
+    --archive-primary: var(--eod-primary);
+    --archive-border: var(--eod-border);
+    --archive-ink: var(--eod-text);
+    --archive-muted: var(--eod-muted);
     --archive-radius: 12px;
 
     display: grid;
@@ -126,7 +125,7 @@
         }
 
         th {
-            background: #eeedf0;
+            background: var(--eod-background);
             font-weight: 700;
         }
 
@@ -138,12 +137,12 @@
             }
 
             &:hover td, &:focus-within td {
-                background: #f5f0f5;
+                background: var(--eod-background);
             }
 
             &.is-selected td {
-                background: var(--archive-soft);
-                border-block-end-color: transparent;
+                background: var(--eod-background);
+                box-shadow: inset 0 -2px var(--archive-primary);
             }
         }
     }
@@ -182,7 +181,7 @@
         inline-size: unquote("min(100%, 19rem)");
         border: 1px solid var(--archive-border);
         border-radius: 8px;
-        background: #f4f4f6;
+        background: var(--eod-background);
 
         button {
             flex: 1 1 0;
@@ -212,7 +211,7 @@
         overflow: auto;
         padding: clamp(12px, 2.3vw, 24px);
         border-radius: 10px;
-        background: #d9d9dc;
+        background: var(--eod-background);
 
         img {
             display: block;
@@ -260,14 +259,10 @@
         background: var(--archive-primary);
     }
 
-    .o_eod_archive_button_secondary {
-        border-color: var(--archive-border);
-        color: var(--archive-primary);
-    }
-
+    .o_eod_archive_button_secondary,
     .o_eod_archive_button_share {
-        border-color: #138333;
-        color: #08712b;
+        border-color: var(--archive-border);
+        color: var(--archive-ink);
     }
 
     .o_eod_archive_open { margin-block-start: auto; }

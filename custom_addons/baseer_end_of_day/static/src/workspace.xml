@@ -25,7 +25,7 @@
                         <button type="button" class="o_eod_button" t-att-disabled="!confirmed || state.busy" t-on-click="printA4">
                             <i class="fa fa-print" aria-hidden="true"/><span>Print A4</span>
                         </button>
-                        <button type="button" class="o_eod_button o_eod_share" t-att-disabled="!confirmed || state.busy" t-on-click="shareA4">
+                        <button type="button" class="o_eod_button" t-att-disabled="!confirmed || state.busy" t-on-click="shareA4">
                             <i class="fa fa-whatsapp" aria-hidden="true"/><span>Share A4 image</span>
                         </button>
                     </div>
@@ -63,7 +63,7 @@
                     <section class="o_eod_panel">
                         <header>
                             <h2>Session Sales</h2>
-                            <button t-if="!confirmed" type="button" class="o_eod_button o_eod_subtle"
+                            <button t-if="!confirmed" type="button" class="o_eod_button"
                                     t-att-disabled="state.busy || !state.input.sessionIds.length" t-on-click="readSales">Read session sales</button>
                             <span t-else="" class="o_eod_muted">From Point of Sale</span>
                         </header>
@@ -87,7 +87,7 @@
                     <section class="o_eod_panel">
                         <header>
                             <h2>Card Terminal Reconciliation</h2>
-                            <button t-if="!confirmed" type="button" class="o_eod_button o_eod_primary"
+                            <button t-if="!confirmed" type="button" class="o_eod_button"
                                     t-att-disabled="state.busy" t-on-click="() => this.openEntry('terminal')">
                                 <i class="fa fa-plus" aria-hidden="true"/><span>Add terminal</span>
                             </button>
@@ -129,10 +129,10 @@
                         </dl>
                     </section>
 
-                    <section t-foreach="expensePanels" t-as="panel" t-key="panel.kind" class="o_eod_panel">
+                    <section t-foreach="expensePanels" t-as="panel" t-key="panel.kind" class="o_eod_panel o_eod_expenses">
                         <header>
                             <h2 t-esc="panel.title"/>
-                            <button t-if="!confirmed" type="button" class="o_eod_button o_eod_primary" t-att-disabled="state.busy"
+                            <button t-if="!confirmed" type="button" class="o_eod_button" t-att-disabled="state.busy"
                                     t-on-click="() => this.openEntry(panel.kind)">
                                 <i class="fa fa-plus" aria-hidden="true"/><span>Add item</span>
                             </button>

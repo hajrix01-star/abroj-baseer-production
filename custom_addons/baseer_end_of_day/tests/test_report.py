@@ -90,19 +90,27 @@ class TestEndDayReport(TransactionCase):
             with tools.file_open(f'baseer_end_of_day/static/src/{name}.scss', 'r') as style:
                 self.assertTrue(sass.compile(string=style.read()))
 
-    def test_a4_share_preserves_the_bottom_of_a_tall_report(self):
+    def test_a4_share_renders_a_confirmed_report(self):
         report = self._day(3, 1)
+        self._expense(report, 180, kind='cash')
         self._confirm_day(report)
-        with Image.new('RGB', (1050, 1700), 'white') as source, io.BytesIO() as jpeg:
-            ImageDraw.Draw(source).rectangle((480, 1600, 570, 1650), fill='black')
-            source.save(jpeg, 'JPEG')
-            rendered = (jpeg.getvalue(), source.width, source.height, 'digest')
-        with patch.object(type(report), '_end_day_image', return_value=rendered):
-            result = report.get_a4_share_image()
+        result = report.get_a4_share_image()
         self.assertEqual(result['filename'], 'end-of-day-2026-03-01.jpg')
         with Image.open(io.BytesIO(base64.b64decode(result['image']))) as shared:
             self.assertEqual(shared.size, (1050, 1485))
             self.assertEqual(shared.info['dpi'], (127, 127))
+
+    def test_a4_share_preserves_the_bottom_of_a_tall_report(self):
+        report = self._day(3, 1)
+        self._confirm_day(report)
+        with Image.new('RGB', (945, 1700), 'white') as source, io.BytesIO() as jpeg:
+            ImageDraw.Draw(source).rectangle((430, 1600, 515, 1650), fill='black')
+            source.save(jpeg, 'JPEG')
+            rendered = (jpeg.getvalue(), source.width, source.height, 'digest')
+        with patch.object(type(report), '_end_day_image', return_value=rendered):
+            result = report.get_a4_share_image()
+        with Image.open(io.BytesIO(base64.b64decode(result['image']))) as shared:
+            self.assertEqual(shared.size, (1050, 1485))
             self.assertLess(max(shared.getpixel((525, 1410))), 20)
 
     def test_session_lookup_uses_the_report_date_and_only_safe_fields(self):

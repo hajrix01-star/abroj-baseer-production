@@ -15,6 +15,8 @@ from odoo.addons.baseer_pos_print_bridge.models.kitchen_document import _normali
 
 
 A4_SHARE_SIZE = (1050, 1485)
+# Keep the intermediate raster within the shared printer renderer's 1000px limit.
+A4_SHARE_RENDER_WIDTH = 945
 
 
 def _amount_text(value):
@@ -156,7 +158,7 @@ class EndDayPrint(models.Model):
             'document': values, 'single_line': single_line,
         }))
         try:
-            return self.env['baseer.print.job']._render_thermal_jpeg(html, A4_SHARE_SIZE[0] if a4_image else 576)
+            return self.env['baseer.print.job']._render_thermal_jpeg(html, A4_SHARE_RENDER_WIDTH if a4_image else 576)
         except (OSError, SubprocessError, ValidationError) as error:
             raise UserError(_('The report image could not be prepared. Check the report length and try again.')) from error
 

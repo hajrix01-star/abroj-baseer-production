@@ -198,8 +198,8 @@
                 <meta charset="utf-8"/>
                 <t t-call="baseer_end_of_day.end_of_day_print_styles"/>
                 <style>
-                    html, body { width: 1050px; margin: 0; background: #fff; }
-                    .end-day-share { box-sizing: border-box; min-height: 1485px; padding: 62px 58px;
+                    html, body { width: 945px; margin: 0; background: #fff; }
+                    .end-day-share { box-sizing: border-box; min-height: 1336px; padding: 52px 49px;
                         color: #202124; font-size: 19px; line-height: 1.5; }
                     .end-day-share header { padding: 26px 0 24px; margin: 0 0 14px; text-align: right;
                         border-top: 5px solid #714b67; border-bottom: 1px solid #dadce0; }

@@ -227,6 +227,8 @@
         > header { min-height: 2.75rem; }
     }
 
+    .o_eod_expenses { grid-column: 1 / -1; }
+
     .o_eod_muted,
     .o_eod_empty { color: var(--eod-muted); }
     .o_eod_empty { margin: 0; padding: .5rem .35rem; }

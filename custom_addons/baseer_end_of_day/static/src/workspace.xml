@@ -129,7 +129,7 @@
                         </dl>
                     </section>
 
-                    <section t-foreach="expensePanels" t-as="panel" t-key="panel.kind" class="o_eod_panel">
+                    <section t-foreach="expensePanels" t-as="panel" t-key="panel.kind" class="o_eod_panel o_eod_expenses">
                         <header>
                             <h2 t-esc="panel.title"/>
                             <button t-if="!confirmed" type="button" class="o_eod_button" t-att-disabled="state.busy"

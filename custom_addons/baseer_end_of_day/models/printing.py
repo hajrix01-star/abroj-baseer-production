@@ -28,11 +28,11 @@ class EndDayPrint(models.Model):
 
     def _end_day_printer(self):
         self.ensure_one()
-        sessions = self.session_ids
-        sessions.check_access('read')
+        self._assert_print_access()
+        sessions = self.sudo().session_ids
         if not sessions or any(session.company_id != self.env.company for session in sessions):
             raise UserError(_('Choose sessions from the active company before printing.'))
-        configs = sessions.config_id.sudo()
+        configs = sessions.config_id.filtered(lambda config: config.company_id == self.company_id)
         printers = configs.baseer_receipt_printer_id.filtered(
             lambda printer: printer.active and printer.paper_width == '80'
             and printer._allows_company(self.company_id)
@@ -55,7 +55,7 @@ class EndDayPrint(models.Model):
             'title_en': 'End-of-Day Report',
             'company': self.company_id.name,
             'date': str(self.business_date),
-            'sessions': ', '.join(self.session_ids.mapped('name')),
+            'sessions': self.session_labels,
             'currency': self.currency_id.name,
             'prepared_by': self.prepared_by_id.name,
             'note': self.note,
@@ -72,7 +72,7 @@ class EndDayPrint(models.Model):
             })
             return data
         data.update({
-            'payments': [(line.payment_method_id.name, _amount_text(line.amount))
+            'payments': [(line.payment_method_label, _amount_text(line.amount))
                          for line in self.payment_line_ids],
             'terminals': [(line.name, _amount_text(line.amount)) for line in self.terminal_ids],
             'cash_lines': [self._end_day_print_line(line) for line in self.cash_line_ids],

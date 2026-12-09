@@ -3,13 +3,21 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from psycopg2.errors import UniqueViolation
 
-from odoo import Command, api, fields, models, _
+from odoo import Command, api, fields, models, tools, _
 from odoo.exceptions import AccessError, UserError, ValidationError
 
 
 ZERO = Decimal(0)
 CENT = Decimal('0.01')
 SESSION_INDEX = 'baseer_end_day_report_session_once'
+SOURCE_CHOICES = {
+    'pos.session': 'baseer.end.day.session.choice',
+    'pos.payment.method': 'baseer.end.day.method.choice',
+}
+CHOICE_INPUTS = {
+    'session_choice_ids': 'session_ids',
+    'card_method_choice_ids': 'card_method_ids',
+}
 MONTH_FIELDS = [
     'custody_month_deposits', 'custody_month_expenses', 'custody_remaining',
     'purchases_month_total', 'sales_month_total', 'purchases_month_ratio',
@@ -46,6 +54,17 @@ def _currency_amount(currency, amount):
     return (_decimal(amount) / step).quantize(Decimal(1), rounding=ROUND_HALF_UP) * step
 
 
+def _session_business_date(session):
+    company = session.company_id
+    # An authorized source can carry an exact date from the optional summary add-on.
+    summary = session.baseer_summary_id if 'baseer_summary_id' in session._fields else False
+    if summary and summary.company_id == company and summary.session_id.id == session.id:
+        return summary.business_date
+    timezone = company.partner_id.tz or ('Asia/Riyadh' if company.country_id.code == 'SA' else 'UTC')
+    timestamp = session.start_at or session.create_date
+    return fields.Datetime.context_timestamp(session.with_context(tz=timezone), timestamp).date()
+
+
 class EndDayReport(models.Model):
     _name = 'baseer.end.day.report'
     _description = 'End-of-Day Report'
@@ -62,6 +81,11 @@ class EndDayReport(models.Model):
     card_method_ids = fields.Many2many('pos.payment.method', 'baseer_end_day_report_card_rel',
                                       'report_id', 'method_id', string='Card Payment Methods',
                                       check_company=True)
+    session_choice_ids = fields.Many2many('baseer.end.day.session.choice', string='POS Sessions',
+                                         compute='_compute_session_choices', inverse='_inverse_session_choices')
+    card_method_choice_ids = fields.Many2many('baseer.end.day.method.choice', string='Card Payment Methods',
+                                             compute='_compute_card_choices', inverse='_inverse_card_choices')
+    session_labels = fields.Char(compute='_compute_session_choices')
     state = fields.Selection([('draft', 'Draft'), ('confirmed', 'Confirmed')],
                              default='draft', required=True, readonly=True, copy=False)
     prepared_by_id = fields.Many2one('res.users', required=True, readonly=True,
@@ -109,6 +133,27 @@ class EndDayReport(models.Model):
     def _compute_name(self):
         for report in self:
             report.name = fields.Date.to_string(report.business_date) if report.business_date else False
+
+    @api.depends('session_ids')
+    def _compute_session_choices(self):
+        choices = self.env['baseer.end.day.session.choice']
+        for report in self:
+            report.session_choice_ids = choices.browse(report.session_ids.ids)
+            report.session_labels = ', '.join(report.session_choice_ids.mapped('name'))
+
+    def _inverse_session_choices(self):
+        for report in self:
+            report.session_ids = [Command.set(report.session_choice_ids.ids)]
+
+    @api.depends('card_method_ids')
+    def _compute_card_choices(self):
+        choices = self.env['baseer.end.day.method.choice']
+        for report in self:
+            report.card_method_choice_ids = choices.browse(report.card_method_ids.ids)
+
+    def _inverse_card_choices(self):
+        for report in self:
+            report.card_method_ids = [Command.set(report.card_method_choice_ids.ids)]
 
     @api.depends('card_method_ids', 'payment_line_ids.amount', 'payment_line_ids.payment_method_id',
                  'terminal_ids.amount')
@@ -188,6 +233,15 @@ class EndDayReport(models.Model):
             if field in values:
                 _validate_money(values[field], self.env._)
 
+    def _normalize_choice_inputs(self, values):
+        result = dict(values)
+        for choice, native in CHOICE_INPUTS.items():
+            if choice in result:
+                if native in result:
+                    raise ValidationError(_('Provide a single source selection.'))
+                result[native] = result.pop(choice)
+        return result
+
     @api.model
     def _source_selection(self, commands, current_ids=()):
         if commands and not isinstance(commands, (list, tuple)):
@@ -217,13 +271,17 @@ class EndDayReport(models.Model):
 
     @api.model
     def _check_source_selection(self, model, selected):
-        records = self.env[model].browse(sorted(selected)).exists()
-        if set(records.ids) != selected:
-            raise ValidationError(_('A selected session or payment method no longer exists.'))
-        records.check_access('read')
-        if any(record.company_id != self.env.company for record in records):
+        if not selected:
+            return self.env[model].browse()
+        company = self.env.company
+        choices = self.env[SOURCE_CHOICES[model]].search([
+            ('id', 'in', sorted(selected)), ('company_id', '=', company.id),
+        ])
+        if set(choices.ids) != selected:
             raise AccessError(_('Select sources belonging to the active company.'))
-        return records
+        # Native session models contain fields unrelated to reporting. Read only
+        # the validated IDs internally without granting callers native access.
+        return self.env[model].sudo().with_context(allowed_company_ids=[company.id]).browse(choices.ids)
 
     @api.model
     def _check_session_selection(self, selected, business_date, current_report=None):
@@ -238,17 +296,7 @@ class EndDayReport(models.Model):
     @api.model
     def _check_session_business_date(self, sessions, business_date):
         for session in sessions:
-            company = session.company_id
-            # The optional POS summaries add-on gives imported sessions their
-            # authoritative date. Only read that date for the linked source.
-            summary = session.sudo().baseer_summary_id if 'baseer_summary_id' in session._fields else False
-            if summary and summary.company_id == company and summary.session_id.id == session.id:
-                session_date = summary.business_date
-            else:
-                timezone = company.partner_id.tz or ('Asia/Riyadh' if company.country_id.code == 'SA' else 'UTC')
-                timestamp = session.start_at or session.create_date
-                session_date = fields.Datetime.context_timestamp(session.with_context(tz=timezone), timestamp).date()
-            if session_date != business_date:
+            if _session_business_date(session) != business_date:
                 raise ValidationError(_('Select sessions whose business date matches %s.', business_date))
 
     def _assert_session_selection(self, expected):
@@ -261,18 +309,13 @@ class EndDayReport(models.Model):
 
     def _check_sources(self):
         for report in self:
-            report.session_ids.check_access('read')
-            report.card_method_ids.check_access('read')
-            if any(session.company_id != report.company_id for session in report.session_ids):
-                raise AccessError(_('Select sessions belonging to the active company.'))
-            if any(method.company_id != report.company_id for method in report.card_method_ids):
-                raise AccessError(_('Select payment methods belonging to the active company.'))
+            report._check_active_company()
+            sessions = self._check_source_selection('pos.session', set(report.session_ids.ids))
+            methods = self._check_source_selection('pos.payment.method', set(report.card_method_ids.ids))
             actual_method_ids = set(report.payment_line_ids.payment_method_id.ids)
-            # On an authorized company session, only inspect the configured method IDs.
-            # The accounting role does not otherwise have access to POS configurations.
-            configs = report.session_ids.sudo().config_id.filtered(lambda config: config.company_id == report.company_id)
+            configs = sessions.config_id.filtered(lambda config: config.company_id == report.company_id)
             allowed_method_ids = actual_method_ids.union(configs.payment_method_ids.ids)
-            if report.session_ids and not set(report.card_method_ids.ids).issubset(allowed_method_ids):
+            if sessions and not set(methods.ids).issubset(allowed_method_ids):
                 raise ValidationError(_('Card payment methods must belong to the selected sessions.'))
 
     def _lock_for_edit(self):
@@ -292,6 +335,7 @@ class EndDayReport(models.Model):
         company = self.env.company
         payloads, expected_sessions = [], []
         for vals in vals_list:
+            vals = self._normalize_choice_inputs(vals)
             self._check_input(vals)
             default_fields = ('business_date', 'deposit_amount', 'skewer_deposit', 'session_ids', 'card_method_ids')
             defaults = self.default_get([field for field in default_fields if field not in vals])
@@ -320,6 +364,7 @@ class EndDayReport(models.Model):
         return reports
 
     def write(self, vals):
+        vals = self._normalize_choice_inputs(vals)
         self._check_input(vals)
         if 'company_id' in vals and any(report.company_id.id != vals['company_id'] for report in self):
             raise AccessError(_('The company of a report cannot be changed.'))
@@ -365,10 +410,8 @@ class EndDayReport(models.Model):
     def _refresh_sales_snapshot(self):
         self.ensure_one()
         self._check_active_company()
-        self.session_ids.check_access('read')
-        if any(session.company_id != self.company_id for session in self.session_ids):
-            raise AccessError(_('Select sessions belonging to the active company.'))
-        self._check_session_business_date(self.session_ids, self.business_date)
+        sessions = self._check_source_selection('pos.session', set(self.session_ids.ids))
+        self._check_session_business_date(sessions, self.business_date)
 
         sales, payments = ZERO, []
         if self.session_ids:
@@ -579,7 +622,70 @@ class EndDayPayment(models.Model):
     currency_id = fields.Many2one(related='report_id.currency_id')
     payment_method_id = fields.Many2one('pos.payment.method', required=True, check_company=True,
                                         ondelete='restrict')
+    payment_method_label = fields.Char(compute='_compute_payment_method_label')
     amount = fields.Monetary(required=True)
 
     _payment_unique = models.Constraint('UNIQUE(report_id, payment_method_id)',
                                         'The payment method already appears in this report snapshot.')
+
+    @api.depends('payment_method_id')
+    @api.depends_context('lang')
+    def _compute_payment_method_label(self):
+        choices = self.env['baseer.end.day.method.choice'].browse(self.payment_method_id.ids)
+        names = {choice.id: choice.name for choice in choices}
+        for line in self:
+            line.payment_method_label = names.get(line.payment_method_id.id)
+
+
+class EndDaySessionChoice(models.Model):
+    _name = 'baseer.end.day.session.choice'
+    _description = 'End-of-Day Session Lookup'
+    _auto = False
+    _log_access = False
+    _order = 'id desc'
+
+    name = fields.Char(readonly=True)
+    company_id = fields.Many2one('res.company', readonly=True)
+    business_date = fields.Date(compute='_compute_business_date')
+
+    def init(self):
+        tools.drop_view_if_exists(self.env.cr, self._table)
+        self.env.cr.execute('''
+            CREATE VIEW baseer_end_day_session_choice AS
+            SELECT session.id, session.name, config.company_id
+              FROM pos_session session JOIN pos_config config ON config.id = session.config_id
+        ''')
+
+    @api.depends_context('company', 'uid')
+    def _compute_business_date(self):
+        self.check_access('read')
+        company = self.env.company
+        if any(choice.company_id != company for choice in self):
+            raise AccessError(_('Select sources belonging to the active company.'))
+        sessions = self.env['pos.session'].sudo().with_context(allowed_company_ids=[company.id]).browse(self.ids)
+        dates = {session.id: _session_business_date(session) for session in sessions}
+        for choice in self:
+            choice.business_date = dates.get(choice.id)
+
+    @api.depends('name', 'business_date')
+    def _compute_display_name(self):
+        for choice in self:
+            choice.display_name = f'{choice.name} · {choice.business_date}' if choice.business_date else choice.name
+
+
+class EndDayMethodChoice(models.Model):
+    _name = 'baseer.end.day.method.choice'
+    _description = 'End-of-Day Payment Method Lookup'
+    _auto = False
+    _log_access = False
+    _order = 'name, id'
+
+    name = fields.Char(readonly=True, translate=True)
+    company_id = fields.Many2one('res.company', readonly=True)
+
+    def init(self):
+        tools.drop_view_if_exists(self.env.cr, self._table)
+        self.env.cr.execute('''
+            CREATE VIEW baseer_end_day_method_choice AS
+            SELECT id, name, company_id FROM pos_payment_method
+        ''')

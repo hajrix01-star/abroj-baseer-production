@@ -6,7 +6,7 @@
         <field name="arch" type="xml">
             <list string="Saved End-of-Day Reports" default_order="business_date desc,id desc">
                 <field name="business_date" string="Business date"/>
-                <field name="session_ids" string="Sessions" widget="many2many_tags" optional="hide"/>
+                <field name="session_labels" string="Sessions" optional="hide"/>
                 <field name="currency_id" column_invisible="True"/>
                 <field name="sales_total" string="Session sales" widget="monetary"/>
                 <field name="card_difference" string="Card difference" widget="monetary"
@@ -85,7 +85,7 @@
             <form string="End-of-Day Report">
                 <header>
                     <button name="action_refresh_sales" type="object" string="Read session sales"
-                            invisible="state != 'draft' or not session_ids"/>
+                            invisible="state != 'draft' or not session_choice_ids"/>
                     <button name="action_confirm" type="object" string="Save report" class="btn-primary"
                             invisible="state != 'draft'"/>
                     <button name="action_print_thermal" type="object" string="Thermal print"
@@ -107,10 +107,10 @@
                             <field name="business_date" string="Business date" readonly="state != 'draft'"/>
                         </group>
                         <group>
-                            <field name="session_ids" string="POS sessions" widget="many2many_tags"
+                            <field name="session_choice_ids" string="POS sessions" widget="many2many_tags"
                                    domain="[('company_id', '=', company_id)]" readonly="state != 'draft'"
                                    options="{'no_create': True, 'no_open': True}"/>
-                            <field name="card_method_ids" string="Card payment methods" widget="many2many_tags"
+                            <field name="card_method_choice_ids" string="Card payment methods" widget="many2many_tags"
                                    domain="[('company_id', '=', company_id)]" readonly="state != 'draft'"
                                    options="{'no_create': True, 'no_open': True}"/>
                         </group>
@@ -124,7 +124,7 @@
                             </group>
                             <field name="payment_line_ids" readonly="1" class="w-100">
                                 <list create="0" edit="0" delete="0">
-                                    <field name="payment_method_id" string="Payment method"/>
+                                    <field name="payment_method_label" string="Payment method"/>
                                     <field name="currency_id" column_invisible="True"/>
                                     <field name="amount" string="Amount" widget="monetary"/>
                                 </list>

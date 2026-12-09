@@ -20,7 +20,9 @@ class TestEndDayReport(TransactionCase):
             'company_ids': [Command.set((cls.company | cls.other).ids)],
             'group_ids': [Command.set([cls.env.ref('point_of_sale.group_pos_user').id])],
         })
-        cls.item = cls.env['baseer.end.day.item'].create({'name': 'فحم', 'english_name': 'Charcoal'})
+        cls.item = cls.env['baseer.end.day.item'].create({
+            'name': 'فحم (اختبار تقرير نهاية اليوم)', 'english_name': 'Charcoal test fixture',
+        })
         cls.advance = cls.env['baseer.end.day.item'].create({'name': 'Advance', 'is_advance': True})
         cls.employee = cls.env['hr.employee'].create({'name': 'Test employee', 'company_id': cls.company.id})
 
@@ -185,7 +187,7 @@ class TestEndDayReport(TransactionCase):
         own = self._day(2, 1)
         foreign = self._day(2, 2, company=self.other)
         active = own.with_user(self.cashier).with_context(allowed_company_ids=[self.company.id, self.other.id])
-        self.assertEqual(active.search([]), active)
+        self.assertEqual(active.search([('id', 'in', (own | foreign).ids)]), active)
         with self.assertRaises(AccessError):
             active.browse(foreign.id).read(['deposit_amount'])
         with self.assertRaises(AccessError):
@@ -200,10 +202,15 @@ class TestEndDayReport(TransactionCase):
             self._expense(own, 1, kind='cash', item=self.advance)
         self.assertIn(self.item.id, dict(self.item.with_user(self.cashier).name_search('coal')))
 
-    def test_native_accountant_and_system_user_can_read_sources_without_pos_rights(self):
+    def test_native_accountant_and_system_user_use_label_only_sources(self):
         session = self._session()
         method = session.config_id.payment_method_ids[:1]
         self.assertTrue(method)
+        order = self._order(session, 2, 'draft')
+        self.env['pos.payment'].create({
+            'pos_order_id': order.id, 'payment_method_id': method.id, 'amount': 20,
+        })
+        order.write({'state': 'done', 'amount_paid': 20})
         accountant = self.env['res.users'].create({
             'name': 'End-of-day native accountant',
             'login': 'end-of-day-accountant-test',
@@ -220,8 +227,16 @@ class TestEndDayReport(TransactionCase):
         })
         for operator in accountant | system_user:
             self.assertFalse(operator.has_group('point_of_sale.group_pos_user'))
-            self.assertTrue(session.with_user(operator).read(['display_name']))
-            self.assertTrue(method.with_user(operator).read(['display_name']))
+            session_choices = self.env['baseer.end.day.session.choice'].with_user(operator)
+            method_choices = self.env['baseer.end.day.method.choice'].with_user(operator)
+            self.assertEqual(session_choices.browse(session.id).read(['name', 'business_date'])[0]['business_date'],
+                             date(2026, 2, 2))
+            self.assertTrue(method_choices.browse(method.id).read(['display_name']))
+            self.assertNotIn('access_token', session_choices.fields_get())
+            with self.assertRaises(AccessError):
+                session.with_user(operator).read(['access_token'])
+            with self.assertRaises(AccessError):
+                method.with_user(operator).read(['name'])
             with self.assertRaises(AccessError):
                 session.with_user(operator).check_access('write')
             with self.assertRaises(AccessError):
@@ -232,12 +247,21 @@ class TestEndDayReport(TransactionCase):
         reports = self.env['baseer.end.day.report'].with_user(accountant)
         report = reports.create({
             'business_date': date(2026, 2, 2),
-            'session_ids': [Command.set(session.ids)],
-            'card_method_ids': [Command.set(method.ids)],
+            'session_choice_ids': [Command.set(session.ids)],
+            'card_method_choice_ids': [Command.set(method.ids)],
         })
         report.action_refresh_sales()
-        self.assertEqual(report.read(['session_ids'])[0]['session_ids'], session.ids)
+        self.assertEqual(report.read(['session_choice_ids'])[0]['session_choice_ids'], session.ids)
+        self.assertEqual(report.session_labels, session.name)
+        self.assertEqual(report.card_total, 20)
+        self.assertEqual(report.payment_line_ids.payment_method_label, method.name)
+        report.card_method_choice_ids = [Command.clear()]
+        self.assertEqual(report.card_total, 0)
+        report.card_method_choice_ids = [Command.set(method.ids)]
+        self.assertEqual(report.card_total, 20)
         foreign_reports = reports.with_context(allowed_company_ids=[self.other.id, self.company.id])
         self.assertFalse(foreign_reports.search([('id', '=', report.id)]))
+        foreign_lookup = self.env['baseer.end.day.session.choice'].with_env(foreign_reports.env)
+        self.assertFalse(foreign_lookup.search([('id', '=', session.id)]))
         with self.assertRaises(AccessError):
-            foreign_reports.create({'business_date': date(2026, 2, 2), 'session_ids': [Command.set(session.ids)]})
+            foreign_reports.create({'business_date': date(2026, 2, 2), 'session_choice_ids': [Command.set(session.ids)]})

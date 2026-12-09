@@ -1,0 +1,425 @@
+from datetime import timedelta
+from io import BytesIO
+from zipfile import ZipFile
+from xml.etree import ElementTree
+
+from odoo import fields
+from odoo.exceptions import AccessError
+from odoo.tests import HttpCase, TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestPriceMonitor(TransactionCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.company = cls.env.company
+        cls.vendor_a = cls.env['res.partner'].create({'name': 'Vendor A'})
+        cls.vendor_b = cls.env['res.partner'].create({'name': 'Vendor B'})
+        cls.product = cls.env['product.product'].create(
+            {'name': 'Monitor product', 'type': 'consu'}
+        )
+        cls.today = fields.Date.today()
+        cls.owner = cls.env['res.users'].create(
+            {'name': 'Monitor owner', 'login': 'monitor_owner', 'baseer_access_role': 'owner'}
+        )
+        cls.service = (
+            cls.env['baseer.purchase.price.monitor']
+            .with_user(cls.owner)
+            .with_context(allowed_company_ids=[cls.company.id])
+        )
+        cls.params = {
+            'company_ids': [cls.company.id],
+            'date_from': (cls.today - timedelta(days=29)).isoformat(),
+            'date_to': cls.today.isoformat(),
+        }
+
+    def bill(self, vendor, price, days, qty=1, uom=None, taxes=None):
+        move = self.env['account.move'].create(
+            {
+                'move_type': 'in_invoice',
+                'partner_id': vendor.id,
+                'invoice_date': self.today - timedelta(days=days),
+                'invoice_line_ids': [
+                    (
+                        0,
+                        0,
+                        {
+                            'product_id': self.product.id,
+                            'quantity': qty,
+                            'product_uom_id': (uom or self.product.uom_id).id,
+                            'price_unit': price,
+                            'tax_ids': [(6, 0, (taxes or self.env['account.tax']).ids)],
+                        },
+                    )
+                ],
+            }
+        )
+        move.action_post()
+        return move
+
+    def test_previous_weighted_average_and_extra_cost(self):
+        self.bill(self.vendor_a, 10, 3, qty=2)
+        self.bill(self.vendor_a, 12, 2, qty=3)
+        self.bill(self.vendor_a, 9, 1, qty=4)
+        data = self.service.dashboard(self.params)
+        row = data['rows'][0]
+        self.assertEqual(row['previous'], 12)
+        self.assertAlmostEqual(row['avg'], 92 / 9)
+        self.assertEqual(data['kpis']['extra'], 6)
+        self.assertEqual(data['kpis']['saving'], 12)
+        self.assertEqual(row['status'], 'انخفاض')
+
+    def test_thresholds_and_status_tags(self):
+        self.bill(self.vendor_a, 100, 5)
+        self.bill(self.vendor_a, 106, 4)
+        self.assertEqual(self.service.dashboard(self.params)['rows'][0]['status'], 'ارتفاع بسيط')
+        self.bill(self.vendor_a, 117, 3)
+        self.assertEqual(self.service.dashboard(self.params)['rows'][0]['status'], 'ارتفاع')
+        self.bill(self.vendor_a, 150, 2)
+        data = self.service.dashboard(self.params)
+        self.assertEqual(data['rows'][0]['status'], 'ارتفاع حاد')
+        self.assertEqual(data['kpis']['sharp'], 1)
+        self.assertEqual(
+            self.service.dashboard(dict(self.params, threshold_pct=15))['rows'][0]['status'],
+            'ارتفاع بسيط',
+        )
+        self.bill(self.vendor_a, 130, 1)
+        self.assertEqual(
+            self.service.dashboard(dict(self.params, threshold_pct=15))['rows'][0]['status'],
+            'مستقر',
+        )
+
+    def test_best_supplier_latest_and_savings(self):
+        self.bill(self.vendor_b, 8, 10)
+        self.bill(self.vendor_b, 11, 8)
+        self.bill(self.vendor_a, 16, 2)
+        row = self.service.dashboard(self.params)['rows'][0]
+        self.assertEqual(row['best'], self.vendor_b.name)
+        self.assertEqual(row['best_price'], 11)
+        self.assertTrue(row['opportunity'])
+        self.assertAlmostEqual(row['monthly_saving'], 5)
+        self.bill(self.vendor_b, 9, 0)
+        self.assertFalse(self.service.dashboard(self.params)['rows'][0]['opportunity'])
+
+    def test_repeated_increase(self):
+        for days, price in [(5, 10), (4, 11), (3, 12), (2, 13)]:
+            self.bill(self.vendor_a, price, days)
+        data = self.service.dashboard(self.params)
+        self.assertTrue(data['rows'][0]['repeated'])
+        alert = next(alert for alert in data['alerts'] if alert['type'] == 'repeated')
+        self.assertIn('10.00 → 13.00', alert['text'])
+
+    def test_analysis_uses_history_and_current_supplier(self):
+        self.bill(self.vendor_b, 8, 100)
+        self.bill(self.vendor_a, 10, 60)
+        jump = self.bill(self.vendor_a, 20, 40)
+        self.bill(self.vendor_b, 25, 1)
+        row = self.service.dashboard(self.params)['rows'][0]
+        self.assertIn('8.00 و25.00', row['analysis'])
+        self.assertIn(jump.invoice_date.strftime('%Y-%m'), row['analysis'])
+        self.assertIn('100.0٪', row['analysis'])
+        self.assertIn(self.vendor_a.name, row['analysis'])
+        self.assertIn('الأرخص حالياً هو %s' % self.vendor_a.name, row['analysis'])
+        self.assertIn(self.vendor_b.name, row['analysis'])
+
+    def test_item_export_summary_kpis(self):
+        self.bill(self.vendor_b, 8, 10)
+        self.bill(self.vendor_a, 12, 1)
+        row = self.service.detail(self.company.id, self.product.id, self.params)
+        content = self.service.export_xlsx(self.params, self.company.id, self.product.id)
+        ns = {'x': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+        with ZipFile(BytesIO(content)) as archive:
+            strings = ElementTree.fromstring(archive.read('xl/sharedStrings.xml'))
+            shared = [''.join(node.itertext()) for node in strings.findall('x:si', ns)]
+            sheet = ElementTree.fromstring(archive.read('xl/worksheets/sheet1.xml'))
+            cells = {}
+            for cell in sheet.findall('.//x:c', ns):
+                value = cell.find('x:v', ns)
+                if value is not None:
+                    cells[cell.get('r')] = shared[int(value.text)] if cell.get('t') == 's' else float(value.text)
+        for index, key in enumerate(('last', 'previous', 'avg', 'lowest', 'best_price'), 4):
+            self.assertAlmostEqual(cells['B%s' % index], row[key])
+        self.assertEqual(cells['C4'], self.vendor_a.name)
+        self.assertEqual(cells['C8'], self.vendor_b.name)
+        self.assertEqual(cells['B11'], row['analysis'])
+        self.assertEqual(cells['B12'], row['banner'])
+
+    def test_dashboard_and_item_exports(self):
+        self.bill(self.vendor_a, 10, 0)
+        for content, expected in [
+            (self.service.export_xlsx(self.params), 1),
+            (self.service.export_xlsx(self.params, self.company.id, self.product.id), 3),
+        ]:
+            with ZipFile(BytesIO(content)) as archive:
+                self.assertIsNone(archive.testzip())
+                self.assertEqual(
+                    len(
+                        [
+                            n
+                            for n in archive.namelist()
+                            if n.startswith('xl/worksheets/sheet') and n.endswith('.xml')
+                        ]
+                    ),
+                    expected,
+                )
+
+    def test_access_and_companies(self):
+        other = self.env['res.company'].create({'name': 'Other company'})
+        with self.assertRaises(AccessError):
+            self.service.dashboard(dict(self.params, company_ids=[other.id]))
+        user = self.env['res.users'].create(
+            {
+                'name': 'No role',
+                'login': 'monitor_no_role',
+                'group_ids': [(6, 0, [self.env.ref('base.group_user').id])],
+            }
+        )
+        with self.assertRaises(AccessError):
+            self.service.with_user(user).dashboard(self.params)
+
+    def test_company_isolation(self):
+        self.bill(self.vendor_a, 10, 2)
+        other = self.env['res.company'].create(
+            {'name': 'Isolated company', 'currency_id': self.company.currency_id.id}
+        )
+        expense = self.env['account.account'].create(
+            {
+                'name': 'Expenses B',
+                'code': '600001',
+                'account_type': 'expense',
+                'company_ids': [(6, 0, [other.id])],
+            }
+        )
+        payable = self.env['account.account'].create(
+            {
+                'name': 'Payable B',
+                'code': '200001',
+                'account_type': 'liability_payable',
+                'reconcile': True,
+                'company_ids': [(6, 0, [other.id])],
+            }
+        )
+        journal = self.env['account.journal'].create(
+            {'name': 'Purchases B', 'code': 'PB', 'type': 'purchase', 'company_id': other.id}
+        )
+        vendor = self.vendor_b.with_company(other)
+        vendor.property_account_payable_id = payable
+        move = (
+            self.env['account.move']
+            .with_company(other)
+            .create(
+                {
+                    'move_type': 'in_invoice',
+                    'company_id': other.id,
+                    'journal_id': journal.id,
+                    'partner_id': vendor.id,
+                    'invoice_date': self.today,
+                    'invoice_line_ids': [
+                        (
+                            0,
+                            0,
+                            {
+                                'product_id': self.product.id,
+                                'account_id': expense.id,
+                                'quantity': 1,
+                                'price_unit': 99,
+                                'tax_ids': [(5, 0, 0)],
+                            },
+                        )
+                    ],
+                }
+            )
+        )
+        move.action_post()
+        row = self.service.dashboard(self.params)['rows'][0]
+        self.assertEqual(row['last'], 10)
+        self.assertIsNone(row['previous'])
+        self.assertEqual(row['avg'], 10)
+        with self.assertRaises(AccessError):
+            self.service.dashboard(dict(self.params, company_ids=[other.id]))
+
+    def test_uom_normalization(self):
+        dozen = self.env['uom.uom'].create(
+            {
+                'name': 'Monitor dozen',
+                'relative_uom_id': self.product.uom_id.id,
+                'relative_factor': 12,
+            }
+        )
+        self.bill(self.vendor_a, 120, 2, uom=dozen)
+        self.bill(self.vendor_b, 10, 0)
+        row = self.service.dashboard(self.params)['rows'][0]
+        self.assertAlmostEqual(row['last'], 10, places=2)
+        self.assertAlmostEqual(row['previous'], 10, places=2)
+        self.assertAlmostEqual(row['avg'], 10, places=2)
+
+    def test_tax_included(self):
+        included = self.env['account.tax'].create(
+            {
+                'name': 'Included 15%',
+                'type_tax_use': 'purchase',
+                'amount_type': 'percent',
+                'amount': 15,
+                'price_include_override': 'tax_included',
+            }
+        )
+        excluded = self.env['account.tax'].create(
+            {
+                'name': 'Excluded 15%',
+                'type_tax_use': 'purchase',
+                'amount_type': 'percent',
+                'amount': 15,
+                'price_include_override': 'tax_excluded',
+            }
+        )
+        self.bill(self.vendor_a, 10, 2, taxes=excluded)
+        self.bill(self.vendor_b, 11.5, 0, taxes=included)
+        row = self.service.dashboard(self.params)['rows'][0]
+        self.assertAlmostEqual(row['last'], 10, places=2)
+        self.assertAlmostEqual(row['previous'], 10, places=2)
+
+    def test_notify_deduplicates_without_email(self):
+        self.bill(self.vendor_a, 10, 0)
+        before = self.env['mail.mail'].search_count([])
+        self.product.product_tmpl_id.message_subscribe(partner_ids=[self.vendor_b.id])
+        notifications_before = self.env['mail.notification'].search_count(
+            [('notification_type', '=', 'email')]
+        )
+        note_domain = [
+            ('model', '=', 'product.template'),
+            ('res_id', '=', self.product.product_tmpl_id.id),
+            ('subtype_id', '=', self.env.ref('mail.mt_note').id),
+        ]
+        notes_before = self.env['mail.message'].search_count(note_domain)
+        self.assertEqual(
+            self.service.notify_manager(self.company.id, self.product.id, self.params), 'created'
+        )
+        self.assertEqual(
+            self.service.notify_manager(self.company.id, self.product.id, self.params), 'already'
+        )
+        self.assertEqual(before, self.env['mail.mail'].search_count([]))
+        self.assertEqual(
+            notifications_before,
+            self.env['mail.notification'].search_count([('notification_type', '=', 'email')]),
+        )
+        self.assertTrue(
+            self.env['mail.activity'].search_count(
+                [
+                    ('res_model', '=', 'product.template'),
+                    ('res_id', '=', self.product.product_tmpl_id.id),
+                ]
+            )
+        )
+        self.assertEqual(self.env['mail.message'].search_count(note_domain), notes_before + 1)
+        note = self.env['mail.message'].search(note_domain, order='id desc', limit=1)
+        self.assertFalse(note.partner_ids)
+        activities = self.env['mail.activity'].search(
+            [
+                ('res_model', '=', 'product.template'),
+                ('res_id', '=', self.product.product_tmpl_id.id),
+            ]
+        )
+        self.assertIn(self.owner, activities.user_id)
+
+    def test_accountant_can_notify(self):
+        self.bill(self.vendor_a, 10, 0)
+        accountant = self.env['res.users'].create(
+            {
+                'name': 'Monitor accountant',
+                'login': 'monitor_accountant',
+                'baseer_access_role': 'accountant',
+            }
+        )
+        self.assertEqual(
+            self.service.with_user(accountant).notify_manager(
+                self.company.id, self.product.id, self.params
+            ),
+            'created',
+        )
+
+    def test_cashier_denied(self):
+        user = self.env['res.users'].create(
+            {
+                'name': 'Branch manager',
+                'login': 'monitor_cashier',
+                'baseer_access_role': 'cashier',
+            }
+        )
+        with self.assertRaises(AccessError):
+            self.service.with_user(user).dashboard(self.params)
+
+    def test_alerts_and_analysis(self):
+        self.bill(self.vendor_b, 8, 6)
+        for days, price in [(5, 10), (4, 11), (3, 12), (2, 20)]:
+            self.bill(self.vendor_a, price, days)
+        data = self.service.dashboard(self.params)
+        self.assertTrue(
+            {'sharp', 'savings', 'repeated', 'total'} <= {a['type'] for a in data['alerts']}
+        )
+        self.assertTrue(all(a['title'] and a['text'] and 'meta' in a for a in data['alerts']))
+        self.assertIn(self.vendor_b.name, data['rows'][0]['analysis'])
+
+    def test_assets_compile(self):
+        bundle = self.env['ir.qweb']._get_asset_bundle('web.assets_backend')
+        self.assertTrue(bundle.js())
+        self.assertTrue(bundle.css())
+        self.assertIn('baseer_purchase_price_monitor.Monitor', bundle.generate_xml_bundle())
+
+
+@tagged('post_install', '-at_install')
+class TestPriceMonitorHttp(HttpCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.owner = cls.env['res.users'].create(
+            {
+                'name': 'HTTP owner',
+                'login': 'monitor_http_owner',
+                'password': 'monitor_http_test',
+                'baseer_access_role': 'owner',
+            }
+        )
+        cls.product = cls.env['product.product'].create({'name': 'HTTP product', 'type': 'consu'})
+        vendor = cls.env['res.partner'].create({'name': 'HTTP vendor'})
+        move = cls.env['account.move'].create(
+            {
+                'move_type': 'in_invoice',
+                'partner_id': vendor.id,
+                'invoice_date': fields.Date.today(),
+                'invoice_line_ids': [
+                    (
+                        0,
+                        0,
+                        {
+                            'product_id': cls.product.id,
+                            'quantity': 1,
+                            'price_unit': 10,
+                            'tax_ids': [(5, 0, 0)],
+                        },
+                    )
+                ],
+            }
+        )
+        move.action_post()
+        cls.other = cls.env['res.company'].create({'name': 'HTTP forbidden company'})
+        cls.owner.write({'company_ids': [(6, 0, [cls.env.company.id])]})
+
+    def test_export_routes(self):
+        import json
+        from urllib.parse import urlencode
+
+        self.authenticate('monitor_http_owner', 'monitor_http_test')
+        path = '/baseer_purchase_price_monitor/export?'
+        params = {'company_ids': [self.env.company.id]}
+        for extra in ({}, {'company_id': self.env.company.id, 'product_id': self.product.id}):
+            response = self.url_open(path + urlencode(dict(extra, params=json.dumps(params))))
+            self.assertEqual(response.status_code, 200)
+            self.assertIn(
+                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                response.headers['Content-Type'],
+            )
+        response = self.url_open(
+            path + urlencode({'params': json.dumps({'company_ids': [self.other.id]})})
+        )
+        self.assertNotEqual(response.status_code, 200)

@@ -20,10 +20,14 @@ export class BaseerReportEngine extends Component {
     setup() {
         this.orm = useService("orm");
         this.actionService = useService("action");
-        this.reportCode = this.props.action?.context?.report_code
-            || this.props.action?.params?.report_code;
+        const context = this.props.action?.context;
+        this.reportCode = context?.report_code || this.props.action?.params?.report_code;
         this.legacyReceivable = this.reportCode === "aged_receivable"
-            && this.props.action?.context?.baseer_legacy_receivable === true;
+            && context?.baseer_legacy_receivable === true;
+        this.legacyGeneralLedger = this.reportCode === "general_ledger"
+            && context?.baseer_legacy_general_ledger === true;
+        this.singleCompanyReport = this.legacyReceivable || this.legacyGeneralLedger;
+        this.legacyLedgerFilterCompanyId = this.legacyGeneralLedger ? this.activeCompanyId : undefined;
         this.companyScopeGeneration = 0;
         this.state = useState({
             loading: true,
@@ -50,7 +54,7 @@ export class BaseerReportEngine extends Component {
             options: this.plainOptions(), folded: { ...this.state.folded },
             accounts: JSON.parse(JSON.stringify(this.state.accounts)), search: this.state.search,
             agedSort: this.state.agedSort,
-            ...(this.legacyReceivable ? { companyId: this.activeCompanyId } : {}),
+            ...(this.singleCompanyReport ? { companyId: this.activeCompanyId } : {}),
         } }) });
         this.requestToken = 0;
         useBus(userBus, "ACTIVE_COMPANIES_CHANGED", () => this.reload());
@@ -64,12 +68,12 @@ export class BaseerReportEngine extends Component {
     get unreconciledLabel() { return _t("Unreconciled Entries"); }
     get activeCompanyId() { return Number(user.activeCompany?.id) || 0; }
     get reportContext() {
-        return this.legacyReceivable ? { allowed_company_ids: [this.activeCompanyId] } : {};
+        return this.singleCompanyReport ? { allowed_company_ids: [this.activeCompanyId] } : {};
     }
 
     callReport(method, args) {
         return this.orm.call("baseer.report.engine", method, args,
-            this.legacyReceivable ? { context: this.reportContext } : undefined);
+            this.singleCompanyReport ? { context: this.reportContext } : undefined);
     }
 
     async openReportAction(method, args) {
@@ -77,7 +81,7 @@ export class BaseerReportEngine extends Component {
         const context = this.reportContext;
         const action = await this.callReport(method, args);
         if (generation !== this.companyScopeGeneration) return;
-        if (this.legacyReceivable) {
+        if (this.singleCompanyReport) {
             action.context = { ...action.context, ...context };
         }
         await this.actionService.doAction(action);
@@ -165,7 +169,7 @@ export class BaseerReportEngine extends Component {
             this.state.error = "Missing report.";
             return;
         }
-        if (this.legacyReceivable) {
+        if (this.singleCompanyReport) {
             this.companyScopeGeneration++;
             this.requestToken++;
             this.state.payload = null;
@@ -194,9 +198,19 @@ export class BaseerReportEngine extends Component {
             this.state.dateMode = bootstrap.report.date_mode;
             const context = this.props.action?.context;
             const cutoff = this.legacyReceivable && context?.baseer_legacy_receivable_cutoff;
+            const ledgerFilters = this.legacyGeneralLedger && context?.baseer_legacy_general_ledger_options;
+            const ledgerJournalIds = this.legacyLedgerFilterCompanyId === this.activeCompanyId
+                && ledgerFilters?.journal_ids;
+            const activeJournalIds = new Set(bootstrap.journals.map((journal) => journal.id));
             this.state.options = this.restoredState?.options || {
                 ...bootstrap.defaults, ...context?.baseer_options,
                 ...(cutoff ? { preset: "custom", as_of: cutoff } : {}),
+                ...(ledgerFilters?.date_from && ledgerFilters.date_to ? {
+                    preset: "custom", date_from: ledgerFilters.date_from, date_to: ledgerFilters.date_to,
+                } : {}),
+                ...(Array.isArray(ledgerJournalIds) ? {
+                    journal_ids: ledgerJournalIds.filter((id) => activeJournalIds.has(id)),
+                } : {}),
             };
             this.state.search = this.restoredState?.search || "";
             this.state.agedSort = this.restoredState?.agedSort || null;

@@ -87,11 +87,10 @@ class DrillFixture(TransactionCase):
 
 @tagged('post_install', '-at_install', 'reports_unified_drill')
 class TestLedgerDrill(DrillFixture):
-    def test_fixed_dispatch_roundtrip(self):
-        engine = self.env['baseer.report.drill'].with_user(self.reader).sudo(False).with_context(allowed_company_ids=self.company.ids)
-        result = engine.get_drilldown('general_ledger', self.filters, {'kind': 'account', 'account_id': self.cash.id, 'measure': 'closing'}, 1)
+    def test_legacy_collector_roundtrip(self):
+        result = self.secured._get_drilldown(self.filters, {'kind': 'account', 'account_id': self.cash.id, 'measure': 'closing'}, 1)
         source = result['rows'][0]['source']
-        action = engine.open_source('general_ledger', self.filters, source)
+        action = self.secured._open_drill_source(self.filters, source)
         self.assertEqual((action['res_model'], action['res_id']), ('account.move', self.prior.id))
 
     def test_all_measures_and_totals_match_authoritative_collector(self):

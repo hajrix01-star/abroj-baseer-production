@@ -39,7 +39,6 @@ class TestReportToolbarBrowser(HttpCase):
                 'كشف رسوم التبغ من نقاط البيع', 'POS Tobacco Fee Register',
                 'حركة حساب', 'Account Activity', 'الربح والخسارة', 'Profit and Loss',
                 'ملخص المبيعات والمدفوعات', 'Sales and Payments Summary',
-                'دفتر الأستاذ العام', 'General Ledger',
             ]);
             const switcher = () => [...document.querySelectorAll('.o_baseer_reports_hub_body .o_baseer_report_switcher')]
                 .find(el => visible(el) && !el.disabled);
@@ -47,12 +46,12 @@ class TestReportToolbarBrowser(HttpCase):
             const menu = await waitFor(() => {
                 // Desktop navbar entries also use dropdown-item; count report choices only.
                 const choices = [...document.querySelectorAll('.dropdown-item')].filter(visible);
-                if (choices.some(el => ['أعمار الذمم المدينة', 'Aged Receivables'].includes(el.textContent.trim()))) {
-                    throw new Error('The retired receivables widget is still selectable');
+                if (choices.some(el => ['أعمار الذمم المدينة', 'Aged Receivables', 'دفتر الأستاذ العام', 'General Ledger'].includes(el.textContent.trim()))) {
+                    throw new Error('A retired accounting widget is still selectable');
                 }
                 const items = choices.filter(el => reportTitles.has(el.textContent.trim()));
-                return items.length === 6 && items;
-            }, 'the six remaining hub reports');
+                return items.length === 5 && items;
+            }, 'the five remaining hub reports');
             const titles = menu.map(el => el.textContent.trim());
             for (let index = 0; index < titles.length; index++) {
                 if (index) { switcher().click(); }

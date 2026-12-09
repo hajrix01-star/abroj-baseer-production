@@ -943,6 +943,7 @@ msgstr "بحث..."
 #: code:addons/baseer_report_engine/models/engine.py:0
 #: model:baseer.report.definition,name:baseer_report_engine.report_general_ledger
 #: model:ir.actions.client,name:baseer_report_engine.action_general_ledger
+#: model:ir.actions.client,name:baseer_report_engine.action_legacy_general_ledger
 #: model:ir.ui.menu,name:baseer_report_engine.menu_general_ledger
 msgid "General Ledger"
 msgstr "دفتر الأستاذ العام"

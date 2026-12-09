@@ -35,6 +35,11 @@
     <menuitem id="menu_general_ledger" name="General Ledger" parent="account.menu_finance_reports"
         action="action_general_ledger" sequence="40"
         groups="account.group_account_readonly,account.group_account_user,account.group_account_manager"/>
+    <record id="action_legacy_general_ledger" model="ir.actions.client">
+        <field name="name">General Ledger</field>
+        <field name="tag">baseer_report_engine</field>
+        <field name="context">{'report_code': 'general_ledger', 'baseer_legacy_general_ledger': True, 'baseer_options': {'posted_only': True}}</field>
+    </record>
     <record id="action_partner_ledger" model="ir.actions.client">
         <field name="name">Partner Ledger</field>
         <field name="tag">baseer_report_engine</field>

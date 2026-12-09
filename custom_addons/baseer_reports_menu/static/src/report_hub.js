@@ -25,12 +25,13 @@ const copy = {
 };
 
 const accountingMenus = {
-    general_ledger: "baseer_report_engine.menu_general_ledger",
     vat: "baseer_report_engine_vat.menu_vat",
 };
 
 const LEGACY_RECEIVABLE = "aged_receivable";
 const RECEIVABLE_MENU = "baseer_report_engine.menu_aged_receivable";
+const LEGACY_LEDGER = "general_ledger";
+const LEDGER_GROUPS = ["account.group_account_readonly", "account.group_account_user", "account.group_account_manager"];
 
 export function legacyReceivableActionOptions(menus, context = {}) {
     if (!menus.some((menu) => menu.xmlid === RECEIVABLE_MENU && menu.actionID)) {
@@ -42,6 +43,22 @@ export function legacyReceivableActionOptions(menus, context = {}) {
         options.additionalContext = { baseer_legacy_receivable_cutoff: cutoff };
     }
     return options;
+}
+
+export function legacyLedgerActionOptions(context) {
+    const { date_from, date_to, journal_ids } = context?.baseer_options || context || {};
+    const input = {};
+    if ([date_from, date_to].every((value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value))
+        && date_from <= date_to) {
+        Object.assign(input, { date_from, date_to });
+    }
+    if (Array.isArray(journal_ids) && journal_ids.every((id) => Number.isSafeInteger(id) && id > 0)) {
+        input.journal_ids = [...new Set(journal_ids)];
+    }
+    return {
+        stackPosition: "replaceCurrentAction",
+        additionalContext: { baseer_legacy_general_ledger_options: input },
+    };
 }
 
 export async function allowedReports(definitions, hasGroup) {
@@ -68,7 +85,7 @@ export function reportsWithoutAccountingDuplicates(reports, menus, activeCompany
     const visibleActions = new Set(menus.filter((menu) => menu.actionID && menu.xmlid).map((menu) => menu.xmlid));
     return reports
         .filter((report) => {
-            if (report.key === LEGACY_RECEIVABLE) { return false; }
+            if (report.key === LEGACY_RECEIVABLE || report.key === LEGACY_LEDGER) { return false; }
             // The accounting VAT report requires one active company.
             if (report.key === "vat" && activeCompanyCount !== 1) { return true; }
             return !visibleActions.has(accountingMenus[report.key]);
@@ -95,7 +112,10 @@ export class BaseerReportsHub extends Component {
         this.menu = useService("menu");
         this.action = useService("action");
         const restoreKey = this.props.state?.baseerReportsHubKey;
-        const forwardReceivables = (this.requestedReportKey || restoreKey) === LEGACY_RECEIVABLE;
+        const requestedKey = this.requestedReportKey || restoreKey;
+        const forwardReceivables = requestedKey === LEGACY_RECEIVABLE;
+        const forwardLedger = requestedKey === LEGACY_LEDGER;
+        const forwardLegacyReport = forwardReceivables || forwardLedger;
         this.permittedReports = [];
         this.state = useState({ ready: false, options: [], selectedKey: "", error: "" });
         useSetupAction({ getLocalState: () => ({ baseerReportsHubKey: this.state.selectedKey }) });
@@ -107,22 +127,29 @@ export class BaseerReportsHub extends Component {
         useBus(this.env.bus, "MENUS:APP-CHANGED", refreshOptions);
         useBus(userBus, "ACTIVE_COMPANIES_CHANGED", refreshOptions);
         onMounted(async () => {
-            if (!forwardReceivables) { return; }
+            if (!forwardLegacyReport) { return; }
             try {
-                const options = legacyReceivableActionOptions(this.menu.getAll(), this.props.action?.context);
+                const context = this.props.action?.context;
+                const hasLedgerAccess = forwardLedger && (await Promise.all(LEDGER_GROUPS.map((group) => user.hasGroup(group)))).some(Boolean);
+                const options = forwardLedger
+                    ? (hasLedgerAccess ? legacyLedgerActionOptions(context) : null)
+                    : legacyReceivableActionOptions(this.menu.getAll(), context);
                 if (!options) {
                     this.state.error = this.labels.error;
                     this.state.ready = true;
                     return;
                 }
-                await this.action.doAction("baseer_report_engine.action_legacy_aged_receivable", options);
+                const action = forwardLedger
+                    ? "baseer_report_engine.action_legacy_general_ledger"
+                    : "baseer_report_engine.action_legacy_aged_receivable";
+                await this.action.doAction(action, options);
             } catch {
                 this.state.error = this.labels.error;
                 this.state.ready = true;
             }
         });
         onWillStart(async () => {
-            if (forwardReceivables) { return; }
+            if (forwardLegacyReport) { return; }
             try {
                 const reports = registry.category("baseer_reports");
                 const definitions = this.requestedReportKey

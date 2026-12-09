@@ -195,6 +195,11 @@ export class BaseerSalesDashboard extends Component {
         }
     }
 
+    get hasApprovedSummaryCoverage() {
+        const coverage = this.state.payload?.coverage;
+        return Boolean(coverage && (coverage.operating_days || coverage.incomplete_days || coverage.closed_days));
+    }
+
     get paymentRows() { return this.state.payload?.payment_performance?.categories || []; }
     get paymentCoverage() { return this.state.payload?.payment_performance?.coverage; }
     get paymentPerformance() { return this.state.payload?.payment_performance; }

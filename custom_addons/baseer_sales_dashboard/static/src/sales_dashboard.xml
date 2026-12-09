@@ -86,13 +86,15 @@
                     </ul>
                 </article>
 
-                <p class="small text-muted mb-1" t-esc="labels.manualScope"/>
-                <div class="o_baseer_sales_coverage" t-att-title="labels.manualScope">
-                    <div><span class="o_baseer_sales_numeric fw-semibold" t-esc="state.payload.coverage.operating_days"/><span t-esc="labels.completedDays"/></div>
-                    <div><span class="o_baseer_sales_numeric fw-semibold" t-esc="state.payload.coverage.incomplete_days"/><span t-esc="labels.partialDays"/></div>
-                    <div><span class="o_baseer_sales_numeric fw-semibold" t-esc="state.payload.coverage.closed_days"/><span t-esc="labels.closedDays"/></div>
-                    <div><span class="o_baseer_sales_numeric fw-semibold" t-esc="state.payload.coverage.missing_days"/><span t-esc="labels.missingDays"/></div>
-                </div>
+                <t t-if="hasApprovedSummaryCoverage">
+                    <p class="small text-muted mb-1" t-esc="labels.manualScope"/>
+                    <div class="o_baseer_sales_coverage" t-att-title="labels.manualScope">
+                        <div><span class="o_baseer_sales_numeric fw-semibold" t-esc="state.payload.coverage.operating_days"/><span t-esc="labels.completedDays"/></div>
+                        <div><span class="o_baseer_sales_numeric fw-semibold" t-esc="state.payload.coverage.incomplete_days"/><span t-esc="labels.partialDays"/></div>
+                        <div><span class="o_baseer_sales_numeric fw-semibold" t-esc="state.payload.coverage.closed_days"/><span t-esc="labels.closedDays"/></div>
+                        <div><span class="o_baseer_sales_numeric fw-semibold" t-esc="state.payload.coverage.missing_days"/><span t-esc="labels.missingDays"/></div>
+                    </div>
+                </t>
                 <div t-if="state.payload.issues.missing_customers or state.payload.issues.missing_complete_customers"
                      class="alert alert-warning o_baseer_sales_notice" role="status">
                     <i class="fa fa-info-circle me-1" aria-hidden="true"/>

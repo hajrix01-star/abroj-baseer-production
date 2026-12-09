@@ -587,6 +587,60 @@ class TestUnifiedSales(AccountTestInvoicingCommon):
         for row in payment['categories']:
             self.assertEqual([item['key'] for item in row['source_actions']], ['pos'])
 
+    def test_unmapped_native_cash_and_direct_bank_use_existing_categories(self):
+        Category = self.env['baseer.pos.payment.category']
+        cash_category, bank_category = Category.create([
+            {'name': 'Cash reporting', 'company_id': self.company.id, 'kind': 'cash'},
+            {'name': 'Bank reporting', 'company_id': self.company.id, 'kind': 'bank'},
+        ])
+        cash_journal = self.env['account.journal'].create({
+            'name': 'Unmapped cash', 'code': 'UCASH', 'type': 'cash', 'company_id': self.company.id,
+        })
+        cash = self.method.copy({'name': 'Till', 'journal_id': cash_journal.id, 'outstanding_account_id': False})
+        bank = self.method.copy({
+            'name': 'Native card', 'outstanding_account_id': self.method.journal_id.default_account_id.id,
+        })
+        config = self.config.copy({
+            'name': 'Unmapped native till', 'payment_method_ids': [Command.set((cash | bank | self.method).ids)],
+        })
+        config.open_ui()
+        session = config.current_session_id
+        session.set_opening_control(0, 'Unmapped native tender fixture')
+        session.start_at = datetime(2026, 10, 1, 15)
+        self._pos(price=100, session=session, guests=1, payments=[(cash, 35), (bank, 65)])
+
+        payment = self._assert_sales(100)['payment_performance']
+        totals = {row['category_id']: row['sales']['value'] for row in payment['categories']}
+        self.assertEqual(totals, {cash_category.id: '35.00', bank_category.id: '65.00'})
+        self.assertTrue(payment['coverage']['complete'])
+        self.assertEqual(payment['coverage']['unclassified_sales']['value'], '0.00')
+        self.assertFalse((cash | bank).baseer_category_id)
+
+        # Another bank-journal method uses a clearing account, not the journal liquidity account.
+        self._pos(price=20, session=session, guests=1, payments=[(self.method, 20)])
+        payment = self._assert_sales(120)['payment_performance']
+        self.assertEqual(payment['coverage']['unclassified_sales']['value'], '20.00')
+        self.assertFalse(payment['coverage']['complete'])
+
+        another_bank = Category.create({'name': 'Another bank category', 'company_id': self.company.id, 'kind': 'bank'})
+        payment = self._assert_sales(120)['payment_performance']
+        self.assertEqual(payment['coverage']['unclassified_sales']['value'], '85.00')
+
+        reader = new_test_user(
+            self.env, login='unified_ambiguous_bank_reader',
+            groups='base.group_user,point_of_sale.group_pos_user,sales_team.group_sale_salesman_all_leads,account.group_account_readonly',
+            company_id=self.company.id, company_ids=[Command.set(self.company.ids)],
+        )
+        self.env['ir.rule'].with_user(self.env.ref('base.user_admin')).create({
+            'name': 'Hide second bank category from unified report reader',
+            'model_id': self.env['ir.model']._get_id(Category._name),
+            'domain_force': repr([('id', '!=', another_bank.id)]),
+            'perm_read': True, 'perm_write': False, 'perm_create': False, 'perm_unlink': False,
+        })
+        payment = self._assert_sales(120, dashboard=self.dashboard.with_user(reader))['payment_performance']
+        self.assertEqual(payment['coverage']['unclassified_sales']['value'], '85.00')
+        self.assertFalse(payment['coverage']['complete'])
+
     def test_unclassified_native_payment_and_invoice_unknown_are_separate(self):
         session, _categories, methods = self._category_session(kinds=('bank',), unclassified=True)
         self._pos(price=30, session=session, guests=1, payments=[(methods[-1], 30)])

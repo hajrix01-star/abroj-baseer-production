@@ -205,7 +205,6 @@ load_policy() {
     local seen_heritage_retirement=0 seen_dashboard2_retirement=0
     heritage_retirement=0
     dashboard2_retirement=0
-    local seen_bwork_retirement=0 bwork_retirement=0
     local seen_spreadsheet_plus_retirement=0 spreadsheet_plus_retirement=0
     local seen_legacy_reports_retirement=0 legacy_reports_retirement=0
     local seen_aged_receivable_retirement=0 aged_receivable_retirement=0
@@ -219,7 +218,6 @@ load_policy() {
             THIRD_PARTY_MODULES) [ "$seen_third_party" -eq 0 ] || die 'duplicate THIRD_PARTY_MODULES'; policy_third_party_modules=$value; seen_third_party=1 ;;
             HERITAGE_RETIREMENT) [ "$seen_heritage_retirement" -eq 0 ] || die 'duplicate Heritage retirement policy'; heritage_retirement=$value; seen_heritage_retirement=1 ;;
             DASHBOARD2_RETIREMENT) [ "$seen_dashboard2_retirement" -eq 0 ] || die 'duplicate Dashboard 2 retirement policy'; dashboard2_retirement=$value; seen_dashboard2_retirement=1 ;;
-            BWORK_RETIREMENT) [ "$seen_bwork_retirement" -eq 0 ] || die 'duplicate BWork retirement policy'; bwork_retirement=$value; seen_bwork_retirement=1 ;;
             SPREADSHEET_PLUS_RETIREMENT) [ "$seen_spreadsheet_plus_retirement" -eq 0 ] || die 'duplicate Spreadsheet Plus retirement policy'; spreadsheet_plus_retirement=$value; seen_spreadsheet_plus_retirement=1 ;;
             LEGACY_REPORTS_RETIREMENT) [ "$seen_legacy_reports_retirement" -eq 0 ] || die 'duplicate legacy report retirement policy'; legacy_reports_retirement=$value; seen_legacy_reports_retirement=1 ;;
             AGED_RECEIVABLE_RETIREMENT) [ "$seen_aged_receivable_retirement" -eq 0 ] || die 'duplicate aged receivable retirement policy'; aged_receivable_retirement=$value; seen_aged_receivable_retirement=1 ;;
@@ -244,6 +242,7 @@ load_policy() {
     APPROVED_MODULE_SET=()
     for module in "${APPROVED_MODULES[@]}"; do
         [[ "$module" =~ ^(baseer|abroj)_[a-z0-9_]+$ ]] || die 'invalid module name'
+        case "$module" in baseer_bwork*|baseer_bchat*) die 'BWork is retired' ;; esac
         [ -z "${APPROVED_MODULE_SET[$module]+x}" ] || die 'duplicate module name'
         APPROVED_MODULE_SET[$module]=1
     done
@@ -262,18 +261,11 @@ load_policy() {
             || die 'invalid Dashboard 2 retirement policy'
         addon_retirement=dashboard2
     fi
-    if [ "$release_id" = baseer-bwork-retirement-qa ] || [ "$seen_bwork_retirement" -eq 1 ]; then
-        [ "$release_id" = baseer-bwork-retirement-qa ] && [ "$bwork_retirement" = 1 ] \
-            && [ "$policy_modules" = baseer_procurement_requests,baseer_access_roles ] \
-            && [ "$seen_third_party" -eq 0 ] && [ "$seen_heritage_retirement" -eq 0 ] \
-            && [ "$seen_dashboard2_retirement" -eq 0 ] || die 'invalid BWork retirement policy'
-        addon_retirement=bwork
-    fi
     if [ "$release_id" = baseer-spreadsheet-plus-retirement-qa ] || [ "$seen_spreadsheet_plus_retirement" -eq 1 ]; then
         [ "$release_id" = baseer-spreadsheet-plus-retirement-qa ] && [ "$spreadsheet_plus_retirement" = 1 ] \
             && [ "$policy_modules" = baseer_financial_dashboard ] \
             && [ "$seen_third_party" -eq 0 ] && [ "$seen_heritage_retirement" -eq 0 ] \
-            && [ "$seen_dashboard2_retirement" -eq 0 ] && [ "$seen_bwork_retirement" -eq 0 ] \
+            && [ "$seen_dashboard2_retirement" -eq 0 ] \
             || die 'invalid Spreadsheet Plus retirement policy'
         addon_retirement=spreadsheet_plus
     fi
@@ -281,7 +273,7 @@ load_policy() {
         [ "$release_id" = baseer-legacy-reports-retirement-qa ] && [ "$legacy_reports_retirement" = 1 ] \
             && [ "$policy_modules" = baseer_report_engine ] \
             && [ "$seen_third_party" -eq 0 ] && [ "$seen_heritage_retirement" -eq 0 ] \
-            && [ "$seen_dashboard2_retirement" -eq 0 ] && [ "$seen_bwork_retirement" -eq 0 ] \
+            && [ "$seen_dashboard2_retirement" -eq 0 ] \
             && [ "$seen_spreadsheet_plus_retirement" -eq 0 ] \
             || die 'invalid legacy report retirement policy'
         addon_retirement=legacy_reports
@@ -290,7 +282,7 @@ load_policy() {
         [ "$release_id" = baseer-aged-receivable-retirement-qa ] && [ "$aged_receivable_retirement" = 1 ] \
             && [ "$policy_modules" = baseer_report_engine,baseer_reports_menu ] \
             && [ "$seen_third_party" -eq 0 ] && [ "$seen_heritage_retirement" -eq 0 ] \
-            && [ "$seen_dashboard2_retirement" -eq 0 ] && [ "$seen_bwork_retirement" -eq 0 ] \
+            && [ "$seen_dashboard2_retirement" -eq 0 ] \
             && [ "$seen_spreadsheet_plus_retirement" -eq 0 ] && [ "$seen_legacy_reports_retirement" -eq 0 ] \
             || die 'invalid aged receivable retirement policy'
         addon_retirement=aged_receivable
@@ -299,7 +291,7 @@ load_policy() {
         [ "$release_id" = baseer-general-ledger-retirement-qa ] && [ "$general_ledger_retirement" = 1 ] \
             && [ "$policy_modules" = baseer_report_engine,baseer_reports_menu ] \
             && [ "$seen_third_party" -eq 0 ] && [ "$seen_heritage_retirement" -eq 0 ] \
-            && [ "$seen_dashboard2_retirement" -eq 0 ] && [ "$seen_bwork_retirement" -eq 0 ] \
+            && [ "$seen_dashboard2_retirement" -eq 0 ] \
             && [ "$seen_spreadsheet_plus_retirement" -eq 0 ] && [ "$seen_legacy_reports_retirement" -eq 0 ] \
             && [ "$seen_aged_receivable_retirement" -eq 0 ] \
             || die 'invalid general ledger retirement policy'
@@ -587,79 +579,6 @@ rollback() {
     exit "$status"
 }
 
-# Fixed source-only BWork transition boundary. The installed root-owned wrapper
-# must itself be reviewed/rolled out separately; archived guard success is not
-# proof that an installed host wrapper was changed.
-declare -A BWORK_MODULE_MODE=()
-bwork_native_upgrade=0
-bwork_guard_root=''
-bwork_requested=''
-bwork_source_guard() {
-    local candidate=$1 repository=$2 module core='' legacy=0 canonical=0
-    for module in "${APPROVED_MODULES[@]}"; do
-        case "$module" in baseer_bchat) legacy=1 ;; baseer_bwork) canonical=1 ;; esac
-    done
-    [ "$legacy" -eq 0 ] || [ "$canonical" -eq 0 ] || die 'mixed BChat/BWork core policy'
-    if [ "$canonical" -eq 1 ]; then core=baseer_bwork
-    elif [ "$legacy" -eq 1 ]; then core=baseer_bchat
-    else return 0
-    fi
-    bwork_guard_root="$stage.guard"
-    [ ! -e "$bwork_guard_root" ] && [ ! -L "$bwork_guard_root" ] || die 'guard staging path already exists'
-    mkdir -m 0700 "$bwork_guard_root"
-    # Exact approved commit; never main/working tree. Retain every default
-    # backend/Android/guard-integrity check without leaking unrelated source
-    # into the module-scoped host release.
-    git -C "$repository" archive --format=tar "$commit" .github android "custom_addons/$core" ops |
-        tar -x -C "$bwork_guard_root" --no-same-owner --no-same-permissions
-    PYTHONDONTWRITEBYTECODE=1 python3 "$bwork_guard_root/custom_addons/$core/tools/release_guard.py" ||
-        die 'frozen cumulative BWork source guard rejected candidate'
-    if [ "$canonical" -eq 1 ]; then
-        # Canonical fixed entry: custom_addons/baseer_bwork/tools/release_guard.py
-        python3 "$bwork_guard_root/ops/lib/bwork_release_source.py" prepare \
-            --candidate-root "$candidate" --guard-root "$bwork_guard_root" --modules "$policy_modules" >/dev/null ||
-            die 'actual staged BWork core differs from frozen guard source'
-        bwork_requested="$(python3 "$bwork_guard_root/ops/lib/bwork_release_source.py" requested \
-            --candidate-root "$candidate" --modules "$policy_modules")" || die 'invalid BWork requested closure'
-    fi
-}
-
-bwork_classify() {
-    local candidate=$1 result=$2 lines operation module
-    shift 2
-    [ -n "$bwork_requested" ] || return 0
-    "$@" run --rm --no-deps -T -v "$candidate:/mnt/bwork-candidate:ro" --entrypoint python3 "$bwork_service" \
-        /mnt/bwork-candidate/custom_addons/baseer_bwork/tools/canonical_pre_upgrade.py \
-        --classify --modules "$bwork_requested" --database "$bwork_database" > "$result" ||
-        die 'BWork read-only database classification failed'
-    lines="$(python3 "$bwork_guard_root/ops/lib/bwork_release_source.py" plan \
-        --candidate-root "$candidate" --modules "$policy_modules" --plan "$result")" ||
-        die 'BWork installed closure is not fully approved'
-    BWORK_MODULE_MODE=()
-    while read -r operation module; do
-        case "$operation" in
-            NATIVE) case "$module" in yes) bwork_native_upgrade=1 ;; no) bwork_native_upgrade=0 ;; *) die 'invalid native mode' ;; esac ;;
-            UPGRADE|INSTALL) BWORK_MODULE_MODE[$module]=$operation ;;
-            *) die 'invalid classification operation' ;;
-        esac
-    done <<< "$lines"
-}
-
-bwork_verify() {
-    local candidate=$1 result=$2 mode=--verify verification=verified
-    shift 2
-    [ -n "$bwork_requested" ] || return 0
-    if [ "$bwork_native_upgrade" -eq 1 ]; then mode=--verify-transition; verification=verified-transition; fi
-    "$@" run --rm --no-deps -T -v "$candidate:/mnt/bwork-candidate:ro" --entrypoint python3 "$bwork_service" \
-        /mnt/bwork-candidate/custom_addons/baseer_bwork/tools/canonical_pre_upgrade.py \
-        "$mode" --modules "$bwork_requested" --database "$bwork_database" > "$result" ||
-        die 'BWork canonical postconditions failed'
-    python3 "$bwork_guard_root/ops/lib/bwork_release_source.py" "$verification" \
-        --candidate-root "$candidate" --modules "$policy_modules" --plan "$result" >/dev/null ||
-        die 'BWork post-upgrade closure failed'
-}
-
-
 # The refresh artifact has an exact detached runtime tree. Only its first
 # reviewed scoped transition back to main may use this explicit lineage.
 verify_refresh_source_advance() {
@@ -807,7 +726,6 @@ if [ -n "$addon_retirement" ]; then
     require_addon_retirement_helper "$stage.git" "$commit"
     git -C "$stage.git" show "$commit:ops/shared/$addon_retirement-retirement.py" > "$stage.$addon_retirement-retirement.py"
 fi
-bwork_source_guard "$stage" "$stage.git"
 if [ -f "$old_release/SPREADSHEET_PLUS_RETIRED" ]; then
     case ",$policy_modules," in
         *,baseer_spreadsheet_dashboards_plus,*) die 'Spreadsheet Plus is retired from this environment' ;;
@@ -829,14 +747,8 @@ if [ -f "$old_release/GENERAL_LEDGER_RETIRED" ]; then
         *,baseer_general_ledger_report,*) die 'The legacy general ledger addon is retired from this environment' ;;
     esac
 fi
-if [ -f "$old_release/BWORK_RETIRED" ]; then
-    [ -z "$bwork_requested" ] || die 'BWork is retired from this environment'
-fi
 rm -rf -- "$stage.git"
 chmod -R a+rX -- "$stage"
-bwork_database=$QA_DATABASE
-bwork_service=$ODOO_SERVICE
-bwork_classify "$stage" "$stage/bwork-classification.json" compose_cmd
 mv "$stage" "$release"
 printf '%s\n' "$commit" > "$release/RELEASE_COMMIT"
 chmod -R a+rX -- "$release"
@@ -853,10 +765,6 @@ for module in "${APPROVED_MODULES[@]}" ${policy_third_party_modules:+"$policy_th
         [ "$state" = installed ] || die "Required addon must already be installed: $module"
         continue
     fi
-    case "${BWORK_MODULE_MODE[$module]:-}" in
-        UPGRADE) upgrade_modules+=("$module"); continue ;;
-        INSTALL) install_modules+=("$module"); continue ;;
-    esac
     case "$state" in
         installed) upgrade_modules+=("$module") ;;
         ''|uninstalled) install_modules+=("$module") ;;
@@ -878,12 +786,6 @@ service_quiesced=1
 compose_cmd stop "$ODOO_SERVICE"
 capture_recovery_pair
 
-# Recheck after quiescence; classification is read-only, no writes before the
-# checked DB+filestore recovery pair. A changed closure is a stop, not expansion.
-if [ -n "$bwork_requested" ]; then
-    bwork_classify "$release" "$backup/bwork-classification.json" compose_cmd
-    cmp "$release/bwork-classification.json" "$backup/bwork-classification.json" || die 'BWork classification changed during quiescence'
-fi
 
 ln -sfn "$release" "$CURRENT"
 release_switched=1
@@ -896,10 +798,6 @@ if [ "${#install_modules[@]}" -gt 0 ]; then
     odoo_command+=" -i $(IFS=,; printf '%s' "${install_modules[*]}")"
 fi
 odoo_command+=' --stop-after-init --workers=0 --max-cron-threads=0'
-if [ "$bwork_native_upgrade" -eq 1 ]; then
-    [ "${#upgrade_modules[@]}" -gt 0 ] || die 'native migration requires canonical upgrade list'
-    odoo_command+=' --pre-upgrade-scripts=/mnt/baseer-addons/baseer_bwork/tools/canonical_pre_upgrade.py'
-fi
 if [ "$heritage_retirement" -eq 1 ]; then
     sha256sum -c "$backup/recovery.sha256" > "$backup/heritage-recovery-check.log"
     runner_name="baseer-heritage-retirement-qa-$run_id"
@@ -925,21 +823,7 @@ elif [ -n "$addon_retirement" ]; then
         -e "BASEER_${addon_retirement^^}_RETIREMENT_DB=$QA_DATABASE" --entrypoint sh "$ODOO_SERVICE" -lc "$heritage_shell_command" \
         < "$backup/$addon_retirement-retirement.py" > "$backup/$addon_retirement-retirement.log" 2>&1
     grep -Fxq "${addon_retirement^^}_RETIREMENT=GO" "$backup/$addon_retirement-retirement.log" || die 'Addon retirement checks did not pass'
-    if [ "$addon_retirement" = bwork ]; then
-        [ -d "$release/custom_addons" ] && [ ! -L "$release/custom_addons" ] \
-            || die 'BWork runtime addon directory is unsafe'
-        install -d -o root -g root -m 0700 "$backup/retired-addons"
-        for retired in baseer_bwork baseer_bwork_admin baseer_bwork_dashboard baseer_bwork_procurement \
-            baseer_bwork_permission_guards baseer_bwork_document_permission_guards; do
-            retired_path="$release/custom_addons/$retired"
-            [ ! -L "$retired_path" ] || die 'retired BWork addon is a symbolic link'
-            if [ -e "$retired_path" ]; then
-                [ -d "$retired_path" ] || die 'retired BWork addon path is not a directory'
-                mv -- "$retired_path" "$backup/retired-addons/"
-            fi
-        done
-        printf '%s\n' "$commit" > "$release/BWORK_RETIRED"
-    elif [ "$addon_retirement" = spreadsheet_plus ]; then
+    if [ "$addon_retirement" = spreadsheet_plus ]; then
         retired_path="$release/custom_addons/baseer_spreadsheet_dashboards_plus"
         [ ! -L "$release/custom_addons" ] && [ -d "$retired_path" ] && [ ! -L "$retired_path" ] \
             || die 'Spreadsheet Plus runtime addon directory is unsafe'
@@ -966,7 +850,6 @@ elif [ -n "$addon_retirement" ]; then
 else
     compose_cmd run --rm --no-deps --entrypoint sh "$ODOO_SERVICE" -lc "$odoo_command" > "$backup/module-upgrade.log" 2>&1
 fi
-bwork_verify "$release" "$backup/bwork-verified.json" compose_cmd
 smoke_since="$(date -u +%Y-%m-%dT%H:%M:%SZ)" || die 'cannot timestamp QA smoke attempt'
 if [ "$heritage_retirement" -eq 1 ]; then heritage_admitted_traffic=1; fi
 if [ -n "$addon_retirement" ]; then addon_retirement_admitted_traffic=1; fi
@@ -987,7 +870,6 @@ fi
 if [ -n "$addon_retirement" ]; then
     case "$addon_retirement" in
         dashboard2) removed_modules=baseer_dashboard2 ;;
-        bwork) removed_modules=baseer_bwork,baseer_bwork_admin,baseer_bwork_dashboard,baseer_bwork_procurement ;;
         spreadsheet_plus) removed_modules=baseer_spreadsheet_dashboards_plus ;;
         legacy_reports) removed_modules=baseer_trial_balance_report,baseer_balance_sheet_report,baseer_aged_payable_report ;;
         aged_receivable) removed_modules=baseer_aged_receivable_report ;;

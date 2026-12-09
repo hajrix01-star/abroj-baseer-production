@@ -10,7 +10,6 @@ import json
 
 from odoo.addons.baseer_procurement_requests.models.legacy_custody_freeze import legacy_fixture_context
 
-from ..models.procurement import BWORK_RECEIPT_INTERNAL
 
 
 class ProcurementFlowCase(TransactionCase):
@@ -869,8 +868,6 @@ class ProcurementFlowCase(TransactionCase):
                     getattr(foreign, method)(request.id)
                 else:
                     getattr(foreign, method)(request.id, rows, 'cash', False, loaded['snapshot'])
-        with self.assertRaises(UserError):
-            request.sudo().with_context(**{BWORK_RECEIPT_INTERNAL: True}).load_catalog_editor(request.id)
         for fake in (True, 'approved', {'proof': True}, object()):
             forged = request.with_context(_baseer_catalog_editor_proof=fake)
             with self.assertRaises(UserError):
@@ -1104,15 +1101,12 @@ class ProcurementFlowCase(TransactionCase):
         self.assertEqual(len(request.line_ids), 1)
         self.assertEqual(request.state, 'sent')
 
-    def test_receipt_added_rejects_handover_bwork_and_wrong_role(self):
+    def test_receipt_added_rejects_handover_and_wrong_role(self):
         request, option, rows = self._receipt_added_fixture()
         requester = self._route_requester()
         for method in ('quote_actual_cart', 'confirm_actual_from_catalog'):
             with self.assertRaises(AccessError):
                 getattr(requester, method)(request.id, rows)
-        internal = request.sudo().with_context(**{BWORK_RECEIPT_INTERNAL: True})
-        with self.assertRaises(AccessError):
-            internal.confirm_actual_from_catalog(request.id, rows)
         request.line_ids.manager_received_qty = 4
         request.action_confirm_manager_receipt()
         rows[0]['actual_qty'] = '4.00'
@@ -1172,43 +1166,6 @@ class ProcurementFlowCase(TransactionCase):
         self.assertEqual(request.state, 'purchased')
         self.assertEqual(request.picking_id.state, 'done')
         self.assertEqual(request.line_ids.actual_price, 7.25)
-
-    def test_bwork_receipt_internal_requires_sudo_and_keeps_real_actor(self):
-        """An RPC-forged context cannot reuse the BWork server receipt hook."""
-        user = self.env['res.users'].with_context(no_reset_password=True).create({
-            'name': 'PRC BWork receipt actor',
-            'login': 'prc.bwork.receipt.actor',
-            'company_id': self.company.id,
-            'company_ids': [Command.set([self.company.id])],
-            'group_ids': [Command.set([self.env.ref('base.group_user').id])],
-        })
-        self.assertFalse(user.has_group('baseer_procurement_requests.group_procurement_cashier'))
-        request = self._request(purchase_route='cash')
-        request.action_mark_sent()
-        lines = [{
-            'line_id': request.line_ids.id,
-            'actual_qty': '5.00',
-            'actual_price': '7.25',
-        }]
-        forged = request.with_user(user).with_context(**{BWORK_RECEIPT_INTERNAL: True})
-        with self.assertRaises(AccessError):
-            forged.confirm_actual_from_catalog(request.id, lines)
-        with self.assertRaises(AccessError):
-            forged.action_confirm_actual_purchase()
-        with self.assertRaises(AccessError):
-            request.line_ids.with_user(user).with_context(**{BWORK_RECEIPT_INTERNAL: True}).write({
-                'actual_qty': 5,
-                'actual_price': 7.25,
-            })
-        with self.assertRaises(AccessError):
-            request.with_user(user).sudo().confirm_actual_from_catalog(request.id, lines)
-
-        request.with_user(user).sudo().with_context(**{BWORK_RECEIPT_INTERNAL: True}).confirm_actual_from_catalog(
-            request.id, lines,
-        )
-        self.assertEqual(request.state, 'purchased')
-        self.assertEqual(request.picking_id.state, 'done')
-        self.assertEqual(request.actual_confirmed_by_id, user)
 
     def test_cashier_confirmation_rejects_request_outside_active_company(self):
         """Allowed companies must not widen the cashier RPC's active company."""

@@ -1012,8 +1012,8 @@ msgstr "تحديد كمادة غير مستلمة"
 #. module: baseer_procurement_requests
 #. odoo-javascript
 #: code:addons/baseer_procurement_requests/static/src/procurement_catalog.js:0
-msgid "New materials cannot be added after handover or to a BWork request."
-msgstr "لا يمكن إضافة مواد بعد اعتماد تسليم المندوب أو إلى طلب من BWork."
+msgid "New materials cannot be added after handover."
+msgstr "لا يمكن إضافة مواد بعد اعتماد تسليم المندوب."
 
 #. module: baseer_procurement_requests
 #. odoo-javascript

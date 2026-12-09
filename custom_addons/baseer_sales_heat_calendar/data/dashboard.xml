@@ -10,4 +10,9 @@
             <field name="group_ids" eval="[(6, 0, [ref('point_of_sale.group_pos_user')])]"/>
         </record>
     </data>
+    <record id="action_heat_calendar_home" model="ir.actions.client">
+        <field name="name">Heat calendar home</field>
+        <field name="tag">action_spreadsheet_dashboard</field>
+        <field name="params" eval="{'dashboard_id': ref('dashboard_sales_heat_calendar')}"/>
+    </record>
 </odoo>

@@ -280,7 +280,6 @@ class RefreshContracts(unittest.TestCase):
         tables = {
             'res_users': {'password': True, 'oauth_access_token': True},
             'res_users_apikeys': {'key': False, 'expiration_date': True},
-            'baseer_bwork_push_device': {'active': False, 'fcm_token': False},
             'baseer_print_agent': {'active': False, 'token_fingerprint': True},
             'baseer_bank_sms_pairing': {'state': False, 'expires_at': False},
             'account_move': {'name': True, 'state': False},
@@ -292,7 +291,6 @@ class RefreshContracts(unittest.TestCase):
         self.assertNotIn('UPDATE "account_move"', sql)
         self.assertNotIn('DELETE', sql)
         self.assertIn('"expiration_date"=\'2000-01-01\'::timestamp', sql)
-        self.assertIn('"fcm_token"=\'qa-revoked-\' || id::text', sql)
         self.assertIn('"state"=\'expired\'', sql)
         self.assertIn('database.uuid', sql)
         self.assertIn('database.secret', sql)
@@ -304,7 +302,7 @@ class RefreshContracts(unittest.TestCase):
     def test_company_membership_password_and_financial_rows_are_protected(self):
         tables = {name: {} for name in ('account_move', 'res_users', 'res_users_settings',
                   'res_company_users_rel', 'res_groups_users_rel', 'ir_module_module',
-                  'abroj_employee_history', 'baseer_bwork_membership', 'baseer_loan_installment', 'ir_cron')}
+                  'abroj_employee_history', 'baseer_loan_installment', 'ir_cron')}
         queries = []
         def query(container, database, statement):
             queries.append(statement)

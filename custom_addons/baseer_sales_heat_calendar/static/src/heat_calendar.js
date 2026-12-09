@@ -428,7 +428,6 @@ export class BaseerHeatCalendar extends Component {
         });
         this.labels = {
             title: _t("Heat calendar"),
-            subtitle: _t("POS sales, including historical summaries and VAT. Operating day: 07:00–05:00 Riyadh."),
             previous: _t("Previous month"),
             next: _t("Next month"),
             refresh: _t("Refresh"),
@@ -453,12 +452,6 @@ export class BaseerHeatCalendar extends Component {
     }
 
     get noorixSelectionScope() { return noorixScope(user.userId, user.activeCompany.id); }
-
-    get subtitle() {
-        return this.state.includeNoorix
-            ? _t("Unified sales including Noorix and VAT. Noorix sales use their recorded business date.")
-            : this.labels.subtitle;
-    }
 
     toggleNoorix(event) {
         const included = Boolean(event.target.checked);

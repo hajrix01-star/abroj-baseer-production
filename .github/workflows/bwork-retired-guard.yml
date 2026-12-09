@@ -1,0 +1,27 @@
+name: BWork retired guard
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  retired-guard:
+    # Compatibility context still required by main branch protection; once the owner removes that required check, this job may be renamed.
+    name: BChat cumulative contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check retired paths and release policies
+        shell: bash
+        run: |
+          paths=$(git ls-files -- 'custom_addons/baseer_bwork*' 'custom_addons/baseer_bchat*' 'mobile/bwork' 'android/bwork-legacy' 'ops/lib/bwork_*' 'ops/shared/bwork-retirement.py')
+          policies=$(git grep --cached -l -E '^[[:space:]]*MODULES[[:space:]]*=.*baseer_b(work|chat)' -- ':(glob)ops/*/release-policies/*.env' ':(exclude)ops/qa/release-policies/baseer-2026-11-22-orders-list-only.env' || true)
+          if [[ -n "$paths$policies" ]]; then
+            printf 'Retired BWork paths or release policies found:\n%s\n%s\n' "$paths" "$policies"
+            exit 1
+          fi

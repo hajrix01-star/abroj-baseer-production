@@ -252,3 +252,10 @@ test("summary coverage ignores unentered days when no summaries or closures exis
         assert.equal(component.hasApprovedSummaryCoverage, true);
     }
 });
+
+test("payment display retains the recorded methods instead of the category buckets", () => {
+    const component = report(Sales);
+    const rows = [{ method_id: 5, name: "Cash" }, { method_id: 7, name: "Transfer" }];
+    component.state.payload = { payment_performance: { rows, categories: [{ category_id: -1, name: "Unclassified" }] } };
+    assert.deepEqual(component.paymentRows, rows);
+});

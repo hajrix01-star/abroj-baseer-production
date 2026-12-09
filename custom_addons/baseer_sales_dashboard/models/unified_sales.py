@@ -594,9 +594,10 @@ class UnifiedSalesDashboard(models.Model):
 
         invoice_unknown = period['totals']['sales']
         unclassified_sales = by_category.get(-1, {}).get('sales', ZERO)
-        complete = not (mismatched_count or unclassified_count or period['invoices']
-                        or period.get('noorix_rows'))
+        method_complete = not (mismatched_count or period['invoices'] or period.get('noorix_rows'))
+        complete = method_complete and not unclassified_count
         shares_available = complete and sales_total > ZERO
+        method_shares_available = method_complete and sales_total > ZERO
         category_result = self._baseer_category_performance(by_category, sales_total, shares_available)
 
         def actions(source_ids):
@@ -616,7 +617,7 @@ class UnifiedSalesDashboard(models.Model):
                 'method_id': method_id, 'name': bucket['name'], 'category': category,
                 'sales': _card(bucket['sales']),
                 'share': _card(bucket['sales'] * Decimal(100) / sales_total
-                               if shares_available else None, shares_available),
+                               if method_shares_available else None, method_shares_available),
                 'source_actions': actions(bucket['source_ids']),
             })
         for row in category_result['rows']:
@@ -628,7 +629,7 @@ class UnifiedSalesDashboard(models.Model):
         difference_card = _card(settlement_difference)
         unclassified_card = _card(unclassified_sales)
         coverage = {
-            'complete': complete, 'summary_count': len(period['summaries']),
+            'complete': complete, 'method_complete': method_complete, 'summary_count': len(period['summaries']),
             'pos_order_count': len(period['orders']), 'invoice_count': len(period['invoices']),
             'covered_summary_count': covered_summary_count,
             'missing_summary_count': missing_summary_count,

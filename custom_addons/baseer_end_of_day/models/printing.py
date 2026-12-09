@@ -29,8 +29,8 @@ class EndDayPrint(models.Model):
     def _end_day_printer(self):
         self.ensure_one()
         self._assert_print_access()
-        sessions = self.sudo().session_ids
-        if not sessions or any(session.company_id != self.env.company for session in sessions):
+        sessions = self._check_source_selection('pos.session', set(self.session_ids.ids))
+        if not sessions:
             raise UserError(_('Choose sessions from the active company before printing.'))
         configs = sessions.config_id.filtered(lambda config: config.company_id == self.company_id)
         printers = configs.baseer_receipt_printer_id.filtered(

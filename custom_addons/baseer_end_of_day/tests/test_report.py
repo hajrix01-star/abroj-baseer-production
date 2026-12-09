@@ -255,6 +255,8 @@ class TestEndDayReport(TransactionCase):
         self.assertEqual(report.session_labels, session.name)
         self.assertEqual(report.card_total, 20)
         self.assertEqual(report.payment_line_ids.payment_method_label, method.name)
+        with self.assertRaises((AccessError, ValueError)):
+            reports.search([('session_ids.access_token', '!=', False)])
         report.card_method_choice_ids = [Command.clear()]
         self.assertEqual(report.card_total, 0)
         report.card_method_choice_ids = [Command.set(method.ids)]

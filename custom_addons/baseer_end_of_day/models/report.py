@@ -76,9 +76,9 @@ class EndDayReport(models.Model):
                                  default=lambda self: self.env.company, ondelete='restrict')
     currency_id = fields.Many2one(related='company_id.currency_id')
     business_date = fields.Date(required=True, index=True, default=fields.Date.context_today)
-    session_ids = fields.Many2many('pos.session', 'baseer_end_day_report_session_rel',
+    session_ids = fields.Many2many('baseer.end.day.session.choice', 'baseer_end_day_report_session_rel',
                                   'report_id', 'session_id', check_company=True)
-    card_method_ids = fields.Many2many('pos.payment.method', 'baseer_end_day_report_card_rel',
+    card_method_ids = fields.Many2many('baseer.end.day.method.choice', 'baseer_end_day_report_card_rel',
                                       'report_id', 'method_id', string='Card Payment Methods',
                                       check_company=True)
     session_choice_ids = fields.Many2many('baseer.end.day.session.choice', string='POS Sessions',
@@ -136,10 +136,9 @@ class EndDayReport(models.Model):
 
     @api.depends('session_ids')
     def _compute_session_choices(self):
-        choices = self.env['baseer.end.day.session.choice']
         for report in self:
-            report.session_choice_ids = choices.browse(report.session_ids.ids)
-            report.session_labels = ', '.join(report.session_choice_ids.mapped('name'))
+            report.session_choice_ids = report.session_ids
+            report.session_labels = ', '.join(report.session_ids.mapped('name'))
 
     def _inverse_session_choices(self):
         for report in self:
@@ -147,9 +146,8 @@ class EndDayReport(models.Model):
 
     @api.depends('card_method_ids')
     def _compute_card_choices(self):
-        choices = self.env['baseer.end.day.method.choice']
         for report in self:
-            report.card_method_choice_ids = choices.browse(report.card_method_ids.ids)
+            report.card_method_choice_ids = report.card_method_ids
 
     def _inverse_card_choices(self):
         for report in self:
@@ -620,7 +618,7 @@ class EndDayPayment(models.Model):
                                  ondelete='cascade')
     company_id = fields.Many2one(related='report_id.company_id', store=True, index=True)
     currency_id = fields.Many2one(related='report_id.currency_id')
-    payment_method_id = fields.Many2one('pos.payment.method', required=True, check_company=True,
+    payment_method_id = fields.Many2one('baseer.end.day.method.choice', required=True, check_company=True,
                                         ondelete='restrict')
     payment_method_label = fields.Char(compute='_compute_payment_method_label')
     amount = fields.Monetary(required=True)
@@ -631,10 +629,8 @@ class EndDayPayment(models.Model):
     @api.depends('payment_method_id')
     @api.depends_context('lang')
     def _compute_payment_method_label(self):
-        choices = self.env['baseer.end.day.method.choice'].browse(self.payment_method_id.ids)
-        names = {choice.id: choice.name for choice in choices}
         for line in self:
-            line.payment_method_label = names.get(line.payment_method_id.id)
+            line.payment_method_label = line.payment_method_id.name
 
 
 class EndDaySessionChoice(models.Model):

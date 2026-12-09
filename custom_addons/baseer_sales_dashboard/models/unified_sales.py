@@ -1,7 +1,7 @@
 """Union of approved summaries, native POS, and posted Sales invoices.
 
-Amounts and dates are resolved on the server. The pre-existing daily/shift
-panels remain scoped to approved summaries; sale tender categories are unified.
+Amounts and dates are resolved on the server. Daily summary coverage and
+unified sale tender are reported separately.
 """
 
 from collections import defaultdict
@@ -438,6 +438,26 @@ class UnifiedSalesDashboard(models.Model):
             'context': {'create': False, 'allowed_company_ids': [company.id]},
         }
 
+    def _baseer_native_liquidity_kind(self, company, method):
+        """Classify ordinary POS tender only when its own liquidity setup proves the kind."""
+        if method.split_transactions or method.payment_method_type != 'none':
+            return None
+        journal = method.journal_id
+        if not journal:
+            return None
+        journal.check_access('read')
+        if journal.company_id != company or journal.type not in ('cash', 'bank'):
+            return None
+        liquidity = journal.default_account_id
+        if not liquidity:
+            return None
+        liquidity.check_access('read')
+        if liquidity.account_type != 'asset_cash' or company not in liquidity.company_ids:
+            return None
+        if journal.type == 'bank' and method.outstanding_account_id != liquidity:
+            return None
+        return journal.type
+
     def _baseer_unified_payment_performance(self, company, period, sales_total):
         """Recorded sale tender, never a claim of bank/platform collection."""
         translate = self.env._
@@ -470,6 +490,17 @@ class UnifiedSalesDashboard(models.Model):
         missing_summary_count = 0
         mismatched_summary_count = 0
         covered_sales = ZERO
+        summary_method_ids = set()
+        native_categories = {}
+        liquidity_categories = {}
+        if period['orders']:
+            Category = self.env['baseer.pos.payment.category']
+            domain = [('company_id', '=', company.id), ('active', '=', True), ('kind', 'in', ('cash', 'bank'))]
+            # Count category identities in this company even when one is hidden by a record rule.
+            # Only normally readable categories may be returned or used.
+            counts = dict(Category.sudo()._read_group(domain, ['kind'], ['__count']))
+            liquidity_categories = {category.kind: category for category in Category.search(domain)
+                                    if counts[category.kind] == 1}
 
         def add_tender(method, amount, source, source_id):
             nonlocal unclassified_count
@@ -479,6 +510,14 @@ class UnifiedSalesDashboard(models.Model):
             # Archived categories remain historically classified by their
             # stored ID/name. Active status governs new configuration only.
             category = method.with_context(active_test=False).baseer_category_id
+            if not category and source == 'pos' and method.id not in summary_method_ids:
+                if method.id not in native_categories:
+                    try:
+                        kind = self._baseer_native_liquidity_kind(company, method)
+                    except AccessError:
+                        kind = None
+                    native_categories[method.id] = liquidity_categories.get(kind)
+                category = native_categories[method.id]
             if category:
                 category.check_access('read')
                 if category.company_id != company:
@@ -537,6 +576,7 @@ class UnifiedSalesDashboard(models.Model):
             if not lines and gross > ZERO:
                 reconcile(gross, ZERO)
 
+        summary_method_ids.update(by_method)
         for order in period['orders']:
             payments = order.payment_ids
             payments.check_access('read')

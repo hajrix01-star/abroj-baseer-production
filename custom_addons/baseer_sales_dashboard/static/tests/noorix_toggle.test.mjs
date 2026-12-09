@@ -240,3 +240,15 @@ test("sales source rows follow the selected payload and omit only zero amounts",
     component.state.payload = { source_breakdown: [makeRow("pos", "1.00")] };
     assert.equal(component.sourceRows[0].key, "pos");
 });
+
+test("summary coverage ignores unentered days when no summaries or closures exist", () => {
+    const component = report(Sales);
+    assert.equal(component.hasApprovedSummaryCoverage, false);
+    const empty = { operating_days: 0, incomplete_days: 0, closed_days: 0, missing_days: 9 };
+    component.state.payload = { coverage: empty };
+    assert.equal(component.hasApprovedSummaryCoverage, false);
+    for (const field of ["operating_days", "incomplete_days", "closed_days"]) {
+        component.state.payload = { coverage: { ...empty, [field]: 1 } };
+        assert.equal(component.hasApprovedSummaryCoverage, true);
+    }
+});

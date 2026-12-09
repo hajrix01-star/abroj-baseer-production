@@ -4,7 +4,7 @@ from zipfile import ZipFile
 from xml.etree import ElementTree
 
 from odoo import fields
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, ValidationError
 from odoo.tests import HttpCase, TransactionCase, tagged
 
 
@@ -236,6 +236,12 @@ class TestPriceMonitor(TransactionCase):
         earlier = move.copy({'invoice_date': self.today - timedelta(days=1)})
         earlier.invoice_line_ids.price_unit = 40
         earlier.action_post()
+        isolated_category = self.env['product.category'].create({'name': 'Other company only'})
+        other_product = self.env['product.product'].create({'name': 'Other only', 'categ_id': isolated_category.id})
+        other_bill = move.copy({'invoice_date': self.today})
+        other_bill.invoice_line_ids.product_id = other_product
+        other_bill.action_post()
+        self.assertNotIn(isolated_category.id, {c['id'] for c in self.service.dashboard(self.params)['categories']})
         row = self.service.dashboard(self.params)['rows'][0]
         self.assertEqual(row['last'], 10)
         self.assertIsNone(row['previous'])
@@ -250,8 +256,9 @@ class TestPriceMonitor(TransactionCase):
         self.assertFalse(data['vendors'])
         switched = service.with_context(allowed_company_ids=[other.id, self.company.id])
         data = switched.dashboard(dict(self.params, company_ids=[self.company.id]))
-        self.assertEqual([r['company_id'] for r in data['rows']], [other.id])
-        self.assertEqual(data['rows'][0]['last'], 99)
+        self.assertTrue(all(r['company_id'] == other.id for r in data['rows']))
+        self.assertIn(isolated_category.id, {c['id'] for c in data['categories']})
+        self.assertEqual(next(r for r in data['rows'] if r['product_id'] == self.product.id)['last'], 99)
         self.assertEqual(data['kpis']['increased'], 1)
         self.assertTrue(data['alerts'])
         self.assertEqual([v['name'] for v in data['vendors']], [self.vendor_b.name])
@@ -378,6 +385,78 @@ class TestPriceMonitor(TransactionCase):
         )
         self.assertTrue(all(a['title'] and a['text'] and 'meta' in a for a in data['alerts']))
         self.assertIn(self.vendor_b.name, data['rows'][0]['analysis'])
+
+    def test_filters_and_categories(self):
+        parent = self.env['product.category'].create({'name': 'Filter parent'})
+        child = self.env['product.category'].create({'name': 'Filter child', 'parent_id': parent.id})
+        self.product.write({'categ_id': child.id, 'default_code': 'ABC123'})
+        self.bill(self.vendor_a, 10, 2)
+        self.bill(self.vendor_a, 20, 1)
+        for params in ({'search': 'monitor PRODUCT'}, {'search': 'abc123'}, {'category_id': parent.id}):
+            data = self.service.dashboard(dict(self.params, **params))
+            self.assertEqual(data['count'], 1)
+            self.assertEqual(data['kpis']['increased'], 1)
+            self.assertTrue(data['alerts'])
+            self.assertTrue(data['vendors'])
+        data = self.service.dashboard(dict(self.params, search='missing'))
+        self.assertEqual(data['count'], 0)
+        self.assertFalse(data['alerts'])
+        self.assertFalse(data['vendors'])
+        self.assertEqual(data['kpis']['increased'], 0)
+        self.assertTrue({parent.id, child.id} <= {c['id'] for c in data['categories']})
+        self.assertTrue(self.service.detail(self.product.id, dict(self.params, search='missing')))
+        for invalid in ({'search': 1}, {'search': 'x' * 101}, {'category_id': '1'}, {'category_id': True}):
+            with self.assertRaises(ValidationError):
+                self.service.dashboard(dict(self.params, **invalid))
+        with ZipFile(BytesIO(self.service.export_xlsx(dict(self.params, search='missing')))) as archive:
+            self.assertNotIn(b'Monitor product', archive.read('xl/sharedStrings.xml'))
+
+    def test_excluded_and_history_metadata(self):
+        unit = self.product.uom_id
+        dozen = self.env['uom.uom'].create({'name': 'Monitor dozen 12', 'relative_uom_id': unit.id, 'relative_factor': 12})
+        six = self.env['uom.uom'].create({'name': 'Monitor pack 6', 'relative_uom_id': unit.id, 'relative_factor': 6})
+        crate = self.env['uom.uom'].create({'name': 'Monitor crate'})
+        self.bill(self.vendor_a, 120, 4, uom=dozen)
+        self.bill(self.vendor_a, 60, 3, uom=six)
+        move = self.bill(self.vendor_b, 10, 2)
+        self.bill(self.vendor_b, 100, 1, uom=crate)
+        missing = self.bill(self.vendor_b, 100, 0)
+        self.env.cr.execute('UPDATE account_move_line SET product_uom_id = NULL WHERE id = %s', [missing.invoice_line_ids.id])
+        missing.invoice_line_ids.invalidate_recordset(['product_uom_id'])
+        data = self.service.dashboard(self.params)
+        row = data['rows'][0]
+        self.assertEqual(data['excluded']['count'], 2)
+        self.assertEqual(row['excluded_lines'], 2)
+        self.assertEqual(row['last'], 10)
+        self.assertEqual(row['previous'], 10)
+        self.assertEqual(row['avg'], 10)
+        self.assertTrue(row['mixed_uom'])
+        self.assertEqual(row['history'][0]['move_id'], move.id)
+        self.assertEqual(self.env['account.move'].browse(row['history'][0]['move_id']).name, row['history'][0]['ref'])
+        self.assertEqual(row['history'][-1]['purchase_price'], 120)
+        self.assertEqual(row['history'][-1]['uom_factor'], 12)
+        self.assertTrue(any('بدون وحدة' in x['reason'] for x in row['excluded']))
+        with ZipFile(BytesIO(self.service.export_xlsx(self.params, self.product.id))) as archive:
+            self.assertIn('مستبعد', archive.read('xl/workbook.xml').decode())
+            self.assertIn('وحدة الشراء', archive.read('xl/sharedStrings.xml').decode())
+
+    def test_only_unconvertible_products(self):
+        crate = self.env['uom.uom'].create({'name': 'Standalone monitor crate'})
+        kg = self.env.ref('uom.product_uom_kgm')
+        self.bill(self.vendor_a, 8, 2, uom=crate)
+        self.bill(self.vendor_a, 8, 1, uom=kg)
+        data = self.service.dashboard(self.params)
+        self.assertEqual(data['count'], 0)
+        self.assertEqual(data['excluded'], {'count': 2, 'products': 1})
+        self.assertEqual(data['kpis']['increased'], 0)
+        self.assertFalse(data['alerts'])
+        self.assertFalse(self.service.detail(self.product.id, self.params))
+
+    def test_template_forbidden_conversions(self):
+        from pathlib import Path
+        xml = (Path(__file__).resolve().parents[1] / 'static/src/monitor.xml').read_text()
+        self.assertNotIn('String(', xml)
+        self.assertNotIn('Number(', xml)
 
     def test_assets_compile(self):
         bundle = self.env['ir.qweb']._get_asset_bundle('web.assets_backend')

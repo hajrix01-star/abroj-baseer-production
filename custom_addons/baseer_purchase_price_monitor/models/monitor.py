@@ -24,6 +24,13 @@ class PurchasePriceMonitor(models.AbstractModel):
         """Validate company scope and the bounded report window."""
         self._check_access()
         params = params or {}
+        if not isinstance(params, dict):
+            raise ValidationError('معايير التقرير غير صالحة')
+        search, category = params.get('search', ''), params.get('category_id', False)
+        if (not isinstance(search, str) or len(search.strip()) > 100 or
+                (category is not False and category is not None and
+                 (type(category) is not int or category <= 0))):
+            raise ValidationError('معايير التقرير غير صالحة')
         ids = [self.env.company.id]  # Accessing env.company validates the context.
         try:
             end = date.fromisoformat(
@@ -54,7 +61,7 @@ class PurchasePriceMonitor(models.AbstractModel):
     def _pct(price, base):
         return (price - base) / base * 100 if base else None
 
-    def _collect_lines(self, ids, start, end, product_id=None):
+    def _collect_lines(self, ids, start, end, product_id=None, params=None):
         """Read posted bill lines once and normalize quantities with cached conversions."""
         domain = [
             ('company_id', 'in', ids),
@@ -68,6 +75,12 @@ class PurchasePriceMonitor(models.AbstractModel):
         ]
         if product_id:
             domain.append(('product_id', '=', product_id))
+        params = params or {}
+        if params.get('search', '').strip():
+            domain += ['|', ('product_id.name', 'ilike', params['search'].strip()),
+                       ('product_id.default_code', 'ilike', params['search'].strip())]
+        if params.get('category_id'):
+            domain.append(('product_id.categ_id', 'child_of', params['category_id']))
         lines = (
             self.env['account.move.line']
             .sudo()
@@ -91,6 +104,7 @@ class PurchasePriceMonitor(models.AbstractModel):
         uoms_by_id = {uom.id: uom for uom in uoms}
         conversions = {}
         groups = defaultdict(list)
+        excluded = defaultdict(list)
         for line in lines:
             product = products_by_id[line['product_id'][0]]
             uom_id = line['product_uom_id'][0] if line['product_uom_id'] else None
@@ -106,10 +120,20 @@ class PurchasePriceMonitor(models.AbstractModel):
                 except (ValueError, ZeroDivisionError):
                     conversions[key] = None
             factor = conversions[key]
-            qty = line['quantity'] * factor if factor else 0
-            if qty <= 0:
-                continue
+            qty = line['quantity'] * factor if factor and factor > 0 else 0
             move = moves_by_id[line['move_id'][0]]
+            if qty <= 0:
+                if move.invoice_date >= start:
+                    uom = uoms_by_id.get(uom_id)
+                    excluded[(move.company_id.id, product.id)].append({
+                        'date': move.invoice_date.isoformat(), 'ref': move.name,
+                        'move_id': move.id, 'vendor': move.partner_id.commercial_partner_id.display_name,
+                        'purchase_uom': uom.name if uom else '', 'uom': product.uom_id.name,
+                        'quantity': line['quantity'],
+                        'reason': ('وحدة الشراء (%s) لا تتحول إلى وحدة الصنف (%s)' %
+                                   (uom.name, product.uom_id.name)) if uom else 'الفاتورة بدون وحدة قياس',
+                    })
+                continue
             partner = move.partner_id.commercial_partner_id
             company = move.company_id
             groups[(company.id, product.id)].append(
@@ -118,6 +142,13 @@ class PurchasePriceMonitor(models.AbstractModel):
                     'move_id': move.id,
                     'id': line['id'],
                     'ref': move.name,
+                    'bill_ref': move.ref or '',
+                    'purchase_qty': line['quantity'],
+                    'purchase_uom': uoms_by_id[uom_id].name,
+                    'purchase_uom_id': uom_id,
+                    'uom_factor': factor,
+                    'purchase_price': abs(line['balance']) / line['quantity'],
+                    'category': product.categ_id.complete_name,
                     'vendor_id': partner.id,
                     'vendor': partner.display_name,
                     'qty': qty,
@@ -125,15 +156,16 @@ class PurchasePriceMonitor(models.AbstractModel):
                     'product': product.display_name,
                     'template_id': product.product_tmpl_id.id,
                     'uom': product.uom_id.name,
+                    'uom_id': product.uom_id.id,
                     'company': company.name,
                     'currency': company.currency_id.name,
                 }
             )
-        return groups
+        return groups, excluded
 
     def _calculate(self, params, product_id=None):
         ids, start, end, threshold, lookback = self._parse_params(params)
-        groups = self._collect_lines(ids, start, end, product_id)
+        groups, excluded = self._collect_lines(ids, start, end, product_id, params)
         rows, vendor_changes = [], defaultdict(lambda: [0.0, 0.0])
         totals = defaultdict(lambda: [0.0, 0.0])
         for (company_id, pid), history in groups.items():
@@ -152,12 +184,15 @@ class PurchasePriceMonitor(models.AbstractModel):
                         key = (company_id, line['vendor_id'], line['vendor'])
                         vendor_changes[key][0] += change * line['qty']
                         vendor_changes[key][1] += line['qty']
-            rows.append(
-                self._build_item(company_id, pid, history, period, end, threshold, lookback)
-            )
+            row = self._build_item(company_id, pid, history, period, end, threshold, lookback)
+            row['excluded'] = excluded[(company_id, pid)]
+            row['excluded_lines'] = len(row['excluded'])
+            rows.append(row)
         rows.sort(key=lambda r: (r['change'] is None, -(r['change'] or 0), r['product']))
         return {
             'rows': rows,
+            'excluded': {'count': sum(map(len, excluded.values())),
+                         'products': sum(bool(v) for v in excluded.values())},
             'count': len(rows),
             'vendors': self._vendor_ranking(vendor_changes),
             'kpis': self._kpis(rows, totals, threshold),
@@ -273,9 +308,11 @@ class PurchasePriceMonitor(models.AbstractModel):
             company_id=company_id,
             product_id=pid,
             product=last['product'],
+            category=last['category'],
             company=last['company'],
             currency=last['currency'],
             uom=last['uom'],
+            uom_id=last['uom_id'],
             template_id=last['template_id'],
             vendor=last['vendor'],
             vendor_id=last['vendor_id'],
@@ -307,6 +344,10 @@ class PurchasePriceMonitor(models.AbstractModel):
                 dict(
                     date=x['date'].isoformat(),
                     ref=x['ref'],
+                    move_id=x['move_id'], bill_ref=x['bill_ref'],
+                    purchase_qty=x['purchase_qty'], purchase_uom=x['purchase_uom'],
+                    purchase_uom_id=x['purchase_uom_id'],
+                    uom_factor=x['uom_factor'], purchase_price=x['purchase_price'],
                     vendor=x['vendor'],
                     qty=x['qty'],
                     price=x['price'],
@@ -315,6 +356,7 @@ class PurchasePriceMonitor(models.AbstractModel):
                 for x in reversed(six[-50:])
             ],
         )
+        row['mixed_uom'] = len({x['purchase_uom_id'] for x in six[-50:]}) > 1
         row['highest_six'] = max((x['price'] for x in six), default=None)
         row['analysis'] = self._analysis(row, six)
         row['best_date'] = best['date'].isoformat() if best else None
@@ -426,13 +468,24 @@ class PurchasePriceMonitor(models.AbstractModel):
 
     @api.model
     def dashboard(self, params=None):
+        ids, start, end, _threshold, _lookback = self._parse_params(params)
+        domain = [('company_id', 'in', ids), ('move_id.move_type', '=', 'in_invoice'),
+                  ('move_id.state', '=', 'posted'), ('display_type', '=', 'product'),
+                  ('product_id', '!=', False),
+                  ('move_id.invoice_date', '>=', start - timedelta(days=180)),
+                  ('move_id.invoice_date', '<=', end)]
+        grouped = self.env['account.move.line'].sudo()._read_group(domain, ['product_id'])
+        categories = self.env['product.product'].sudo().browse([p.id for (p,) in grouped]).mapped('categ_id')
+        ancestors = self.env['product.category'].sudo().search([('id', 'parent_of', categories.ids)]) if categories else categories
         result = self._calculate(params)
+        result['categories'] = sorted([{'id': c.id, 'name': c.complete_name} for c in ancestors], key=lambda c: c['name'])
         result['alerts'] = self._alerts(result['rows'], result['kpis'])
         result['rows'] = result['rows'][:200]
         return result
 
     @api.model
     def detail(self, product_id, params=None):
+        params = {k: v for k, v in (params or {}).items() if k not in ('search', 'category_id')}
         rows = self._calculate(params, product_id)['rows']
         return rows[0] if rows else False
 
@@ -493,6 +546,8 @@ class PurchasePriceMonitor(models.AbstractModel):
     @api.model
     def export_xlsx(self, params=None, product_id=None):
         """Export the same scoped data as the dashboard and item detail."""
+        if product_id:
+            params = {k: v for k, v in (params or {}).items() if k not in ('search', 'category_id')}
         _ids, start, end, threshold, _lookback = self._parse_params(params)
         data = self._calculate(params, product_id)
         output = BytesIO()
@@ -545,6 +600,7 @@ class PurchasePriceMonitor(models.AbstractModel):
                 sheet.write_number(index, 1, value, number)
         columns = [
             ('الصنف', 'product'),
+            ('الفئة', 'category'),
             ('المورد', 'vendor'),
             ('العملة', 'currency'),
             ('آخر سعر قبل الضريبة', 'last'),
@@ -596,11 +652,17 @@ class PurchasePriceMonitor(models.AbstractModel):
             history_columns = [
                 ('التاريخ', 'date'),
                 ('الفاتورة', 'ref'),
+                ('معرّف الفاتورة', 'move_id_text'),
+                ('وحدة الشراء', 'purchase_uom'),
+                ('الكمية بوحدة الشراء', 'purchase_qty'),
+                ('السعر لكل وحدة الشراء', 'purchase_price'),
                 ('المورد', 'vendor'),
                 ('الكمية', 'qty'),
                 ('السعر', 'price'),
                 ('الفرق', 'difference'),
             ]
+            for entry in row['history']:
+                entry['move_id_text'] = str(entry['move_id'])
             for title, entries, cols in [
                 ('الموردون', row['suppliers'], supplier_columns),
                 ('السجل', row['history'], history_columns),
@@ -612,9 +674,17 @@ class PurchasePriceMonitor(models.AbstractModel):
                 if title == 'السجل':
                     total_row = len(entries) + 2
                     ws.write(total_row, 0, 'الإجمالي', header)
-                    ws.write_number(total_row, 3, sum(line['qty'] for line in entries), number)
+                    ws.write_number(total_row, 7, sum(line['qty'] for line in entries), number)
                     ws.write_number(
-                        total_row, 4, sum(line['qty'] * line['price'] for line in entries), number
+                        total_row, 8, sum(line['qty'] * line['price'] for line in entries), number
                     )
+        if product_id and data['rows'] and data['rows'][0]['excluded']:
+            ws = workbook.add_worksheet('مستبعد')
+            ws.right_to_left()
+            ws.set_column(0, 7, 24)
+            write_table(ws, 0, data['rows'][0]['excluded'], [
+                ('التاريخ', 'date'), ('الفاتورة', 'ref'), ('المورد', 'vendor'),
+                ('وحدة الشراء', 'purchase_uom'), ('وحدة الصنف', 'uom'),
+                ('الكمية', 'quantity'), ('السبب', 'reason')])
         workbook.close()
         return output.getvalue()

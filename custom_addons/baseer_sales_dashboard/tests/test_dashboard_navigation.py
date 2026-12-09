@@ -82,7 +82,6 @@ class TestDashboardNavigation(TransactionCase):
     def test_manager_dashboards_remain_in_the_sales_group(self):
         sales = self.env.ref('spreadsheet_dashboard.spreadsheet_dashboard_group_sales')
         for xmlid in (
-            'baseer_sales_dashboard.dashboard_executive_center',
             'baseer_sales_dashboard.dashboard_sales_summary',
             'baseer_sales_heat_calendar.dashboard_sales_heat_calendar',
         ):

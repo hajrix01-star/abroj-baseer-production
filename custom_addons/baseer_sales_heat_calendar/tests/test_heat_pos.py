@@ -14,7 +14,7 @@ from odoo.exceptions import AccessError, ValidationError
 from odoo.tests.common import TransactionCase, new_test_user, tagged
 from odoo.tools import SQL
 
-from odoo.addons.baseer_sales_dashboard.models.executive import MAX_ORDERS
+from odoo.addons.baseer_sales_dashboard.models.dashboard import MAX_SOURCE_ROWS
 
 
 @tagged('post_install', '-at_install')
@@ -521,7 +521,7 @@ class HeatPosCase(TransactionCase):
             SELECT 'Heat capacity', %s, 'paid', 0, 0.01, 0.01, 0, %s, %s, %s, 1%s
             FROM generate_series(1, %s)
         ''', currency_column, datetime(2026, 10, 3, 9), self.company.id, self.session_a.id,
-            self.config.id, currency_value, MAX_ORDERS))
+            self.config.id, currency_value, MAX_SOURCE_ROWS))
         self.assertEqual(self._rows()[date(2026, 10, 3)]['sales'], Decimal('1000.00'))
         self._order('2026-10-03 12:30:00', '0.01')
         with self.assertRaises(ValidationError):

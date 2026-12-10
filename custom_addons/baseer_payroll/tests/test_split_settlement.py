@@ -156,7 +156,7 @@ class PayrollSplitSettlementCase(SplitSettlementFixture, TransactionCase):
         entry.action_approve()
         entry.action_approve()
 
-        run, _variable, slip = self._variable_draft_run()
+        run, variable, slip = self._variable_draft_run()
         slip.write({'baseer_deduction': 25, 'baseer_deduction_reason': 'Separate manual entry'})
         for _refresh in range(2):
             run.action_load_employees()
@@ -175,6 +175,10 @@ class PayrollSplitSettlementCase(SplitSettlementFixture, TransactionCase):
         with self.assertRaises(UserError):
             entry.unlink()
 
+        variable.baseer_monthly_wage_input = 300
+        self.assertEqual(run.baseer_projected_net, 1174.75)
+        variable.action_payslip_cancel()
+        self.assertEqual(run.baseer_projected_net, 874.75)
         entry.action_cancel()
         self.assertFalse(slip.baseer_registered_deduction_ids)
         self.assertEqual(slip.baseer_projected_net, 975)

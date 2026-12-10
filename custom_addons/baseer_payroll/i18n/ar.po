@@ -1132,6 +1132,7 @@ msgstr ""
 
 #. module: baseer_payroll
 #: model:ir.model.fields,field_description:baseer_payroll.field_hr_payslip__baseer_deduction_reason
+#: model:ir.model.fields,field_description:baseer_payroll.field_baseer_hr_deduction__reason
 msgid "Deduction reason"
 msgstr "سبب الخصم"
 
@@ -2706,7 +2707,6 @@ msgstr ""
 #: model:ir.model.fields,field_description:baseer_payroll.field_baseer_hr_eos__reason
 #: model:ir.model.fields,field_description:baseer_payroll.field_baseer_hr_loan_defer__reason
 #: model_terms:ir.ui.view,arch_db:baseer_payroll.view_baseer_loan_form
-#: model:ir.model.fields,field_description:baseer_payroll.field_baseer_hr_deduction__reason
 msgid "Reason"
 msgstr "سبب انتهاء الخدمة"
 
@@ -4553,62 +4553,76 @@ msgstr "خصم راتب غير صالح"
 msgid "%(problem)s The deduction inputs were restored to their saved values."
 msgstr "%(problem)s تمت استعادة مدخلات الخصم إلى قيمها المحفوظة."
 
+#. module: baseer_payroll
 #: model:ir.actions.act_window,name:baseer_payroll.action_employee_deductions
 #: model:ir.ui.menu,name:baseer_payroll.menu_employee_deductions
 #: model_terms:ir.ui.view,arch_db:baseer_payroll.view_employee_deduction_list
 msgid "Employee Deductions"
 msgstr "خصومات الموظفين"
 
+#. module: baseer_payroll
 #: model:ir.model,name:baseer_payroll.model_baseer_hr_deduction
 #: model_terms:ir.ui.view,arch_db:baseer_payroll.view_employee_deduction_form
 msgid "Employee Deduction"
 msgstr "خصم موظف"
 
+#. module: baseer_payroll
 #: model:ir.model.fields,field_description:baseer_payroll.field_baseer_hr_deduction__incident_date
 msgid "Incident Date"
 msgstr "تاريخ الواقعة"
 
+#. module: baseer_payroll
 #: model:ir.model.fields.selection,name:baseer_payroll.selection__baseer_hr_deduction__reason__hygiene
 msgid "Personal hygiene"
 msgstr "النظافة الشخصية"
 
+#. module: baseer_payroll
 #: model:ir.model.fields.selection,name:baseer_payroll.selection__baseer_hr_deduction__reason__attendance
 msgid "Attendance and punctuality"
 msgstr "الالتزام بالدوام"
 
+#. module: baseer_payroll
 #: model:ir.model.fields.selection,name:baseer_payroll.selection__baseer_hr_deduction__reason__customer_conduct
 msgid "Inappropriate conduct toward customers"
 msgstr "سوء التعامل مع العملاء"
 
+#. module: baseer_payroll
 #: model:ir.model.fields.selection,name:baseer_payroll.selection__baseer_hr_deduction__reason__colleague_conduct
 msgid "Inappropriate conduct toward colleagues"
 msgstr "سوء التعامل مع الزملاء"
 
+#. module: baseer_payroll
 #: model:ir.model.fields.selection,name:baseer_payroll.selection__baseer_hr_deduction__reason__other
 msgid "Other"
 msgstr "أخرى"
 
+#. module: baseer_payroll
 #: model:ir.model.fields.selection,name:baseer_payroll.selection__baseer_hr_deduction__state__approved
 #: model_terms:ir.ui.view,arch_db:baseer_payroll.view_employee_deduction_search
 msgid "Approved for draft payroll"
 msgstr "معتمد للمسودة"
 
+#. module: baseer_payroll
 #: model:ir.model.fields,field_description:baseer_payroll.field_baseer_hr_deduction__cancelled_by_id
 msgid "Cancelled By"
 msgstr "ألغاه"
 
+#. module: baseer_payroll
 #: model:ir.model.fields,field_description:baseer_payroll.field_baseer_hr_deduction__cancelled_at
 msgid "Cancelled At"
 msgstr "تاريخ الإلغاء"
 
+#. module: baseer_payroll
 #: model_terms:ir.ui.view,arch_db:baseer_payroll.view_employee_deduction_form
 msgid "Approve for Draft Payroll"
 msgstr "اعتماد للمسودة"
 
+#. module: baseer_payroll
 #: model_terms:ir.ui.view,arch_db:baseer_payroll.view_employee_deduction_form
 msgid "Cancel Deduction"
 msgstr "إلغاء الخصم"
 
+#. module: baseer_payroll
 #: model:ir.model.fields,field_description:baseer_payroll.field_hr_payslip__baseer_registered_deduction
 #: model:ir.model.fields,field_description:baseer_payroll.field_hr_payslip__baseer_registered_deduction_ids
 #: model:ir.model.fields,field_description:baseer_payroll.field_hr_payslip_run__baseer_registered_deduction
@@ -4616,44 +4630,54 @@ msgstr "إلغاء الخصم"
 msgid "Registered deductions"
 msgstr "الخصومات المسجّلة"
 
+#. module: baseer_payroll
 #: model:ir.model.fields,field_description:baseer_payroll.field_hr_payslip__baseer_projected_net
 #: model:ir.model.fields,field_description:baseer_payroll.field_hr_payslip_run__baseer_projected_net
 #: model_terms:ir.ui.view,arch_db:baseer_payroll.view_baseer_payroll_run_form
 msgid "Projected net after registered deductions"
 msgstr "الصافي المتوقع بعد الخصومات المسجّلة"
 
+#. module: baseer_payroll
 #: code:addons/baseer_payroll/models/deduction.py:0
 msgid "Choose an employee from the active company."
 msgstr "اختر موظفًا من الشركة النشطة."
 
+#. module: baseer_payroll
 #: code:addons/baseer_payroll/models/deduction.py:0
 msgid "Payroll month cannot be earlier than the incident month."
 msgstr "اختر شهر مسير يوافق شهر الواقعة أو يليه."
 
+#. module: baseer_payroll
 #: code:addons/baseer_payroll/models/deduction.py:0
 msgid "Enter a positive deduction amount."
 msgstr "أدخل مبلغ خصم أكبر من صفر."
 
+#. module: baseer_payroll
 #: code:addons/baseer_payroll/models/deduction.py:0
 msgid "Deduction status and company are controlled by the payroll workflow."
 msgstr "تُضبط حالة الخصم والشركة من إجراءات الرواتب."
 
+#. module: baseer_payroll
 #: code:addons/baseer_payroll/models/deduction.py:0
 msgid "Only draft deductions can be edited."
 msgstr "يمكن تعديل الخصم في حالة المسودة فقط."
 
+#. module: baseer_payroll
 #: code:addons/baseer_payroll/models/deduction.py:0
 msgid "Only draft deductions can be deleted."
 msgstr "يمكن حذف الخصم في حالة المسودة فقط."
 
+#. module: baseer_payroll
 #: code:addons/baseer_payroll/models/deduction.py:0
 msgid "A cancelled deduction cannot be approved."
 msgstr "الخصم ملغى ولا يمكن اعتماده."
 
+#. module: baseer_payroll
 #: code:addons/baseer_payroll/models/deduction.py:0
 msgid "This month already has a posted payslip. Review it in payroll corrections."
 msgstr "لهذا الشهر قسيمة مرحّلة. راجع تصحيحات الرواتب."
 
+#. module: baseer_payroll
 #: code:addons/baseer_payroll/models/deduction.py:0
 msgid "Registered deductions are available in draft payroll only. Review their accounting before posting."
 msgstr "الخصومات المسجّلة متاحة في مسودة الرواتب فقط. راجع معالجتها المحاسبية قبل الترحيل."

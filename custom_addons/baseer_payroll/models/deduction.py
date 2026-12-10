@@ -38,7 +38,7 @@ class EmployeeDeduction(models.Model):
         ('customer_conduct', 'Inappropriate conduct toward customers'),
         ('colleague_conduct', 'Inappropriate conduct toward colleagues'),
         ('other', 'Other'),
-    ], required=True)
+    ], string='Deduction reason', required=True)
     details = fields.Text()
     amount = fields.Monetary(required=True)
     state = fields.Selection([
@@ -195,13 +195,13 @@ class PayslipDeductionPreview(models.Model):
             matching[(entry.employee_id.id, entry.payroll_month)] |= entry
         return matching
 
-    @api.depends('baseer_managed', 'state', 'move_id', 'baseer_needs_refresh', 'baseer_net',
+    @api.depends('baseer_managed', 'state', 'move_id', 'baseer_readiness', 'baseer_net',
                  'company_id', 'employee_id', 'date_to')
     @api.depends_context('company')
     def _compute_deduction_projection(self):
         drafts = self.filtered(
             lambda slip: slip.baseer_managed and slip.state == 'draft' and not slip.move_id
-            and slip.company_id == self.env.company and slip.date_to
+            and slip.company_id == self.env.company and slip.date_to and slip.baseer_readiness == 'ready'
         )
         sources = drafts._registered_deductions_by_period()
         for slip in self:
@@ -210,7 +210,7 @@ class PayslipDeductionPreview(models.Model):
             subtotal = sum((money(entry.amount) for entry in entries), Decimal(0))
             slip.baseer_registered_deduction_ids = entries
             slip.baseer_registered_deduction = subtotal
-            slip.baseer_projected_net = 0 if slip.baseer_needs_refresh else money(slip.baseer_net) - subtotal
+            slip.baseer_projected_net = money(slip.baseer_net) - subtotal
 
     def _check_registered_deductions_before_posting(self):
         drafts = self.filtered(lambda slip: slip.baseer_managed and slip.state == 'draft' and slip.date_to)
@@ -232,9 +232,10 @@ class PayrollRunDeductionPreview(models.Model):
         groups=PAYROLL_MANAGER,
     )
 
-    @api.depends('slip_ids.baseer_registered_deduction', 'slip_ids.baseer_projected_net')
+    @api.depends('baseer_net', 'slip_ids.baseer_registered_deduction')
     @api.depends_context('company')
     def _compute_deduction_projection(self):
         for run in self:
-            run.baseer_registered_deduction = sum((money(slip.baseer_registered_deduction) for slip in run.slip_ids), Decimal(0))
-            run.baseer_projected_net = sum((money(slip.baseer_projected_net) for slip in run.slip_ids), Decimal(0))
+            subtotal = sum((money(slip.baseer_registered_deduction) for slip in run.slip_ids), Decimal(0))
+            run.baseer_registered_deduction = subtotal
+            run.baseer_projected_net = money(run.baseer_net) - subtotal

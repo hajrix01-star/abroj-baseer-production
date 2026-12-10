@@ -10,6 +10,7 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 
 ZERO = Decimal(0)
 CENT = Decimal('0.01')
+MAX_RECONCILIATION_INPUTS = 100
 SESSION_INDEX = 'baseer_end_day_report_session_once'
 SOURCE_CHOICES = {
     'pos.session': 'baseer.end.day.session.choice',
@@ -28,6 +29,14 @@ REPORT_INPUT_FIELDS = frozenset({
     'company_id', 'business_date', 'session_ids', 'card_method_ids', 'deposit_amount', 'skewer_deposit',
     'cash_line_ids', 'custody_line_ids', 'terminal_ids', 'note',
 })
+TERMINAL_INPUT_FIELDS = frozenset({'name', 'amount', 'method_choice_id'})
+EXPENSE_INPUT_FIELDS = frozenset({'type', 'item_id', 'supplier_id', 'employee_id', 'amount',
+                                  'invoice_reference', 'note'})
+REPORT_ENTRY_FIELDS = {
+    'terminal_ids': (TERMINAL_INPUT_FIELDS, None),
+    'cash_line_ids': (EXPENSE_INPUT_FIELDS, 'cash'),
+    'custody_line_ids': (EXPENSE_INPUT_FIELDS, 'custody'),
+}
 
 
 def _decimal(amount):
@@ -42,6 +51,14 @@ def _validate_money(amount, translate, *, positive=False):
     if (not number.is_finite() or number < ZERO or (positive and not number)
             or number.as_tuple().exponent < -2):
         raise ValidationError(translate('Enter a valid amount with no more than two decimal places.'))
+
+
+def _reconciliation_amount(amount, translate):
+    if (not isinstance(amount, str) or not amount or len(amount) > 20
+            or any(char not in '0123456789.' for char in amount)):
+        raise ValidationError(translate('Provide valid device amounts for the selected payment methods.'))
+    _validate_money(amount, translate)
+    return _decimal(amount)
 
 
 def _percentage(numerator, denominator):
@@ -89,6 +106,7 @@ class EndDayReport(models.Model):
     session_labels = fields.Char(compute='_compute_session_choices')
     state = fields.Selection([('draft', 'Draft'), ('confirmed', 'Confirmed')],
                              default='draft', required=True, readonly=True, copy=False)
+    can_delete_draft = fields.Boolean(compute='_compute_can_delete_draft')
     prepared_by_id = fields.Many2one('res.users', required=True, readonly=True,
                                      default=lambda self: self.env.user, copy=False)
     sales_refreshed_at = fields.Datetime(readonly=True, copy=False)
@@ -135,6 +153,13 @@ class EndDayReport(models.Model):
         for report in self:
             report.name = fields.Date.to_string(report.business_date) if report.business_date else False
 
+    @api.depends('state', 'company_id')
+    @api.depends_context('company', 'uid')
+    def _compute_can_delete_draft(self):
+        for report in self:
+            report.can_delete_draft = (report.state == 'draft' and report.company_id == self.env.company
+                                       and report.has_access('unlink'))
+
     @api.depends('session_ids')
     def _compute_session_choices(self):
         for report in self:
@@ -155,11 +180,15 @@ class EndDayReport(models.Model):
             report.card_method_ids = [Command.set(report.card_method_choice_ids.ids)]
 
     @api.depends('card_method_ids', 'payment_line_ids.amount', 'payment_line_ids.payment_method_id',
-                 'terminal_ids.amount')
+                 'terminal_ids.amount', 'terminal_ids.method_choice_id')
     def _compute_terminal_balance(self):
         for report in self:
+            attributed = report.terminal_ids.method_choice_id
+            methods = attributed
+            if not attributed or any(not line.method_choice_id for line in report.terminal_ids):
+                methods |= report.card_method_ids
             card = sum((_decimal(line.amount) for line in report.payment_line_ids
-                        if line.payment_method_id in report.card_method_ids), ZERO)
+                        if line.payment_method_id in methods), ZERO)
             terminals = sum((_decimal(line.amount) for line in report.terminal_ids), ZERO)
             report.card_total = card
             report.terminal_total = terminals
@@ -241,6 +270,37 @@ class EndDayReport(models.Model):
                 result[native] = result.pop(choice)
         return result
 
+    def _normalize_entry_commands(self, values):
+        for field, (allowed_fields, entry_type) in REPORT_ENTRY_FIELDS.items():
+            if field not in values:
+                continue
+            commands = values[field]
+            if not isinstance(commands, (list, tuple)):
+                raise AccessError(_('Add, edit or remove entries from this report only.'))
+            existing_ids = set()
+            if self:
+                self.invalidate_recordset([field], flush=False)
+                existing_ids = set(self[field].ids)
+            checked = []
+            for command in commands:
+                if not isinstance(command, (list, tuple)) or len(command) != 3:
+                    raise AccessError(_('Add, edit or remove entries from this report only.'))
+                action, entry_id, data = command
+                if action in (Command.UPDATE, Command.DELETE, Command.UNLINK):
+                    if type(entry_id) is not int or entry_id not in existing_ids:
+                        raise AccessError(_('Add, edit or remove entries from this report only.'))
+                elif action != Command.CREATE or entry_id != 0:
+                    raise AccessError(_('Add, edit or remove entries from this report only.'))
+                if action in (Command.CREATE, Command.UPDATE) and (
+                    not isinstance(data, dict) or set(data) - allowed_fields
+                    or (entry_type and data.get('type', entry_type) != entry_type)
+                ):
+                    raise AccessError(_('Add, edit or remove entries from this report only.'))
+                if action == Command.CREATE and entry_type:
+                    data = dict(data, type=entry_type)
+                checked.append((action, entry_id, data))
+            values[field] = checked
+
     @api.model
     def _source_selection(self, commands, current_ids=()):
         if commands and not isinstance(commands, (list, tuple)):
@@ -291,6 +351,7 @@ class EndDayReport(models.Model):
         ], limit=1):
             raise ValidationError(_('A selected session already belongs to a report.'))
         self._check_session_business_date(sessions, fields.Date.to_date(business_date))
+        return sessions
 
     @api.model
     def _check_session_business_date(self, sessions, business_date):
@@ -316,6 +377,12 @@ class EndDayReport(models.Model):
             allowed_method_ids = actual_method_ids.union(configs.payment_method_ids.ids)
             if sessions and not set(methods.ids).issubset(allowed_method_ids):
                 raise ValidationError(_('Card payment methods must belong to the selected sessions.'))
+            report._check_terminal_methods(report.terminal_ids.method_choice_id.ids, actual_method_ids)
+
+    @api.model
+    def _check_terminal_methods(self, selected, actual):
+        if not set(selected).issubset(actual):
+            raise ValidationError(_('Assign each terminal to a payment method used in the selected sessions.'))
 
     def _lock_for_edit(self):
         self.check_access('write')
@@ -332,7 +399,7 @@ class EndDayReport(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         company = self.env.company
-        payloads, expected_sessions = [], []
+        payloads, expected_sessions, terminal_commands = [], [], []
         for vals in vals_list:
             vals = self._normalize_choice_inputs(vals)
             self._check_input(vals)
@@ -340,11 +407,13 @@ class EndDayReport(models.Model):
             defaults = self.default_get([field for field in default_fields if field not in vals])
             values = {**defaults, **vals}
             self._check_input(values)
+            self.browse()._normalize_entry_commands(values)
             sessions = self._source_selection(values.get('session_ids'))
             methods = self._source_selection(values.get('card_method_ids'))
             self._check_session_selection(sessions, values.get('business_date'))
             self._check_source_selection('pos.payment.method', methods)
             expected_sessions.append(sessions)
+            terminal_commands.append(values.pop('terminal_ids', []))
             payloads.append(dict(values, company_id=company.id, state='draft', prepared_by_id=self.env.uid,
                                  session_ids=[Command.set(sorted(sessions))],
                                  card_method_ids=[Command.set(sorted(methods))],
@@ -352,8 +421,10 @@ class EndDayReport(models.Model):
         try:
             with self.env.cr.savepoint():
                 reports = super().create(payloads)
-                for report, expected in zip(reports, expected_sessions):
+                for report, expected, commands in zip(reports, expected_sessions, terminal_commands):
                     report._assert_session_selection(expected)
+                    if commands:
+                        super(EndDayReport, report).write({'terminal_ids': commands})
                     report._refresh_sales_snapshot()
         except UniqueViolation as error:
             if error.diag.constraint_name == SESSION_INDEX:
@@ -370,6 +441,8 @@ class EndDayReport(models.Model):
         try:
             with self.env.cr.savepoint():
                 self._lock_for_edit()
+                self._normalize_entry_commands(vals)
+                terminal_commands = vals.pop('terminal_ids', [])
                 expected_sessions = {}
                 if 'session_ids' in vals:
                     expected_sessions = {
@@ -387,9 +460,12 @@ class EndDayReport(models.Model):
                         methods = self._source_selection(vals['card_method_ids'], report.card_method_ids.ids)
                         self._check_source_selection('pos.payment.method', methods)
                 result = super().write(vals)
-                if 'session_ids' in vals:
+                if terminal_commands:
+                    super().write({'terminal_ids': terminal_commands})
+                if 'session_ids' in vals or terminal_commands:
                     for report in self:
-                        report._assert_session_selection(expected_sessions[report.id])
+                        if report.id in expected_sessions:
+                            report._assert_session_selection(expected_sessions[report.id])
                         report._refresh_sales_snapshot()
                 elif 'card_method_ids' in vals:
                     self._check_sources()
@@ -406,34 +482,170 @@ class EndDayReport(models.Model):
         self._invalidate_month_totals()
         return result
 
+    @api.model
+    def _read_pos_totals(self, sessions):
+        if not sessions:
+            return ZERO, []
+        # Use one database snapshot for the sales total and payment totals.
+        self.env['pos.order'].flush_model(['state', 'amount_total', 'session_id', 'company_id', 'config_id'])
+        self.env['pos.payment'].flush_model(['pos_order_id', 'payment_method_id', 'amount'])
+        self.env.cr.execute('''
+            WITH selected_orders AS (
+                SELECT o.id, o.amount_total
+                  FROM pos_order o JOIN pos_session s ON s.id = o.session_id
+                 WHERE o.session_id IN %s AND o.company_id = %s
+                   AND o.config_id = s.config_id AND o.state NOT IN ('draft', 'cancel')
+            )
+            SELECT NULL AS method_id, COALESCE(SUM(amount_total::numeric), 0) FROM selected_orders
+            UNION ALL
+            SELECT p.payment_method_id AS method_id, SUM(p.amount::numeric)
+              FROM pos_payment p JOIN selected_orders o ON o.id = p.pos_order_id
+             GROUP BY p.payment_method_id
+             ORDER BY method_id NULLS FIRST
+        ''', [tuple(sessions.ids), self.env.company.id])
+        rows = self.env.cr.fetchall()
+        return rows[0][1], rows[1:]
+
+    @api.model
+    def _reconciliation_payload(self, sales, payments, settlements, *, has_open_sessions=False,
+                                saved=False):
+        methods = self.env['baseer.end.day.method.choice'].search_read([
+            ('id', 'in', [method_id for method_id, _amount in payments]),
+            ('company_id', '=', self.env.company.id),
+        ], ['name'])
+        names = {method['id']: method['name'] for method in methods}
+        if not saved and len(names) != len(payments):
+            raise AccessError(_('Select sources belonging to the active company.'))
+        currency = self.env.company.currency_id
+        result = []
+        for method_id, amount in payments:
+            recorded = _currency_amount(currency, amount)
+            settled = settlements.get(method_id)
+            result.append({
+                'id': method_id,
+                'name': names.get(method_id) or _('Unknown payment method'),
+                'recorded': float(recorded),
+                'settled': float(settled) if settled is not None else None,
+                'difference': float(settled - recorded) if settled is not None else None,
+            })
+        return {
+            'sales_total': float(_currency_amount(currency, sales)),
+            'currency': currency.name,
+            'methods': result,
+            'has_open_sessions': has_open_sessions,
+        }
+
+    @api.model
+    def preview_reconciliation(self, business_date, session_ids, devices=None, report_id=None):
+        """Preview scoped POS totals without creating or updating a report or session."""
+        report = None
+        if report_id is None or report_id is False:
+            self.check_access('create')
+        else:
+            report = self._browse_reconciliation_report(report_id, 'read')
+            if report.state != 'draft':
+                raise UserError(_('Read the saved reconciliation for a confirmed report.'))
+        if (not isinstance(session_ids, (list, tuple)) or len(session_ids) > MAX_RECONCILIATION_INPUTS
+                or any(type(session_id) is not int or session_id < 1 for session_id in session_ids)):
+            raise ValidationError(_('Select existing sessions or payment methods.'))
+        sessions = self._check_session_selection(set(session_ids), business_date, report)
+        settlements = self._preview_settlements(devices)
+        sales, payments = self._read_pos_totals(sessions)
+        return self._reconciliation_payload(
+            sales, payments, settlements, has_open_sessions=any(session.state != 'closed' for session in sessions),
+        )
+
+    @api.model
+    def _browse_reconciliation_report(self, report_id, operation):
+        if type(report_id) is not int or report_id < 1:
+            raise AccessError(_('Select an available end-of-day report.'))
+        report = self.browse(report_id).exists()
+        if not report:
+            raise AccessError(_('Select an available end-of-day report.'))
+        report.check_access(operation)
+        report._check_active_company()
+        return report
+
+    @api.model
+    def save_reconciliation_report(self, values, report_id=False, confirm=True, expected_devices=None):
+        """Commit the report inputs and confirmation together or roll them all back."""
+        if not isinstance(values, dict) or type(confirm) is not bool:
+            raise ValidationError(_('Provide valid end-of-day report values.'))
+        with self.env.cr.savepoint():
+            if report_id is False or report_id is None:
+                if expected_devices not in (None, []):
+                    raise ValidationError(_('Provide valid end-of-day report values.'))
+                report = self.create(values)
+            else:
+                report = self._browse_reconciliation_report(report_id, 'write')
+                if expected_devices is not None:
+                    report._lock_for_edit()
+                    report._check_expected_devices(values.get('terminal_ids'), expected_devices)
+                report.write(values)
+            if confirm:
+                report.action_confirm()
+            return report.id
+
+    def _check_expected_devices(self, commands, expected_devices):
+        self.ensure_one()
+        if not isinstance(expected_devices, (list, tuple)) or len(expected_devices) > MAX_RECONCILIATION_INPUTS:
+            raise ValidationError(_('Provide valid end-of-day report values.'))
+        addresses = {
+            command[1] for command in commands
+            if isinstance(command, (list, tuple)) and len(command) == 3
+            and command[0] in (Command.UPDATE, Command.DELETE, Command.UNLINK) and type(command[1]) is int
+        } if isinstance(commands, (list, tuple)) else set()
+        if not addresses:
+            return
+        expected = {}
+        for device in expected_devices:
+            if not isinstance(device, dict) or set(device) != {'id', 'amount', 'method_id'}:
+                raise ValidationError(_('Provide valid end-of-day report values.'))
+            entry_id, method_id = device['id'], device['method_id']
+            if (type(entry_id) is not int or entry_id < 1 or entry_id in expected
+                    or (method_id is not False and (type(method_id) is not int or method_id < 1))):
+                raise ValidationError(_('Provide valid end-of-day report values.'))
+            expected[entry_id] = (_reconciliation_amount(device['amount'], self.env._), method_id)
+        self.invalidate_recordset(['terminal_ids'], flush=False)
+        terminals = self.terminal_ids.filtered(lambda entry: entry.id in addresses)
+        terminals.invalidate_recordset(['amount', 'method_choice_id'], flush=False)
+        actual = {entry.id: (_decimal(entry.amount), entry.method_choice_id.id) for entry in terminals}
+        if actual.keys() != addresses or any(actual[entry_id] != expected.get(entry_id) for entry_id in addresses):
+            raise UserError(_('A device changed while you were editing. Reopen the draft before saving.'))
+
+    @api.model
+    def _preview_settlements(self, devices):
+        if devices is None:
+            devices = []
+        if not isinstance(devices, (list, tuple)) or len(devices) > MAX_RECONCILIATION_INPUTS:
+            raise ValidationError(_('Provide valid device amounts for the selected payment methods.'))
+        settlements = defaultdict(lambda: ZERO)
+        for device in devices:
+            if not isinstance(device, dict) or set(device) != {'method_id', 'amount'}:
+                raise ValidationError(_('Provide valid device amounts for the selected payment methods.'))
+            method_id, amount = device['method_id'], device['amount']
+            if type(method_id) is not int or method_id < 1:
+                raise ValidationError(_('Provide valid device amounts for the selected payment methods.'))
+            settlements[method_id] += _reconciliation_amount(amount, self.env._)
+        self._check_source_selection('pos.payment.method', set(settlements))
+        return settlements
+
+    def get_saved_reconciliation(self):
+        self.ensure_one()
+        self.check_access('read')
+        self._check_active_company()
+        settlements = defaultdict(lambda: ZERO)
+        for terminal in self.terminal_ids.filtered('method_choice_id'):
+            settlements[terminal.method_choice_id.id] += _decimal(terminal.amount)
+        payments = [(line.payment_method_id.id, line.amount) for line in self.payment_line_ids]
+        return self._reconciliation_payload(self.sales_total, payments, settlements, saved=True)
+
     def _refresh_sales_snapshot(self):
         self.ensure_one()
         self._check_active_company()
         sessions = self._check_source_selection('pos.session', set(self.session_ids.ids))
         self._check_session_business_date(sessions, self.business_date)
-
-        sales, payments = ZERO, []
-        if self.session_ids:
-            params = [tuple(self.session_ids.ids), self.company_id.id]
-            # Match the existing POS closing report without running its enqueue or close action.
-            self.env['pos.order'].flush_model(['state', 'amount_total', 'session_id', 'company_id', 'config_id'])
-            self.env['pos.payment'].flush_model(['pos_order_id', 'payment_method_id', 'amount'])
-            self.env.cr.execute('''
-                SELECT COALESCE(SUM(o.amount_total::numeric), 0)
-                  FROM pos_order o JOIN pos_session s ON s.id = o.session_id
-                 WHERE o.session_id IN %s AND o.company_id = %s
-                   AND o.config_id = s.config_id AND o.state NOT IN ('draft', 'cancel')
-            ''', params)
-            sales = self.env.cr.fetchone()[0]
-            self.env.cr.execute('''
-                SELECT p.payment_method_id, SUM(p.amount::numeric)
-                  FROM pos_payment p JOIN pos_order o ON o.id = p.pos_order_id
-                  JOIN pos_session s ON s.id = o.session_id
-                 WHERE o.session_id IN %s AND o.company_id = %s
-                   AND o.config_id = s.config_id AND o.state NOT IN ('draft', 'cancel')
-                 GROUP BY p.payment_method_id ORDER BY p.payment_method_id
-            ''', params)
-            payments = self.env.cr.fetchall()
+        sales, payments = self._read_pos_totals(sessions)
 
         snapshot = self.env['baseer.end.day.payment'].sudo()
         self.payment_line_ids.sudo().unlink()
@@ -461,7 +673,7 @@ class EndDayReport(models.Model):
             self._lock_for_edit()
             if not self.session_ids:
                 raise UserError(_('Select at least one POS session before confirming.'))
-            if self.terminal_ids and not self.card_method_ids:
+            if any(not line.method_choice_id for line in self.terminal_ids) and not self.card_method_ids:
                 raise UserError(_('Select the session payment methods settled by the card terminals.'))
             self._refresh_sales_snapshot()
             super(EndDayReport, self).write({'state': 'confirmed'})
@@ -506,16 +718,23 @@ class EndDayEntry(models.AbstractModel):
     _name = 'baseer.end.day.entry.mixin'
     _description = 'End-of-Day Report Entry Protection'
     _check_company_auto = True
+    _entry_input_fields = frozenset()
 
     report_id = fields.Many2one('baseer.end.day.report', required=True, index=True,
                                  ondelete='cascade')
     company_id = fields.Many2one(related='report_id.company_id', store=True, index=True)
     currency_id = fields.Many2one(related='report_id.currency_id')
 
+    def _check_entry_inputs(self, values):
+        if set(values) - self._entry_input_fields - {'report_id'}:
+            raise AccessError(_('Only editable entry fields can be changed.'))
+
     @api.model_create_multi
     def create(self, vals_list):
         with self.env.cr.savepoint():
             default_report = self.default_get(['report_id']).get('report_id')
+            for vals in vals_list:
+                self._check_entry_inputs(vals)
             report_ids = {vals.get('report_id', default_report) for vals in vals_list}
             if not report_ids or False in report_ids or None in report_ids:
                 raise ValidationError(_('Choose an end-of-day report first.'))
@@ -525,6 +744,7 @@ class EndDayEntry(models.AbstractModel):
             return entries
 
     def write(self, vals):
+        self._check_entry_inputs(vals)
         if 'report_id' in vals and any(entry.report_id.id != vals['report_id'] for entry in self):
             raise AccessError(_('An entry cannot be moved to another report.'))
         with self.env.cr.savepoint():
@@ -547,6 +767,7 @@ class EndDayLine(models.Model):
     _description = 'End-of-Day Expense Line'
     _inherit = 'baseer.end.day.entry.mixin'
     _order = 'id'
+    _entry_input_fields = EXPENSE_INPUT_FIELDS
 
     type = fields.Selection([('cash', 'Cash'), ('custody', 'Custody')], required=True, default='cash')
     item_id = fields.Many2one('baseer.end.day.item', required=True, check_company=True,
@@ -590,9 +811,12 @@ class EndDayTerminal(models.Model):
     _description = 'End-of-Day Card Terminal'
     _inherit = 'baseer.end.day.entry.mixin'
     _order = 'id'
+    _entry_input_fields = TERMINAL_INPUT_FIELDS
 
     name = fields.Char(required=True)
     amount = fields.Monetary(string='Settlement Amount', required=True)
+    method_choice_id = fields.Many2one('baseer.end.day.method.choice', string='Payment Method',
+                                       check_company=True, ondelete='restrict')
 
     _terminal_unique = models.Constraint('UNIQUE(report_id, name)',
                                          'This terminal is already recorded on the report.')
@@ -601,12 +825,24 @@ class EndDayTerminal(models.Model):
     def create(self, vals_list):
         for vals in vals_list:
             _validate_money(vals.get('amount', self.env.context.get('default_amount', 0)), self.env._)
-        return super().create(vals_list)
+        with self.env.cr.savepoint():
+            entries = super().create(vals_list)
+            entries._check_method_sources()
+            return entries
 
     def write(self, vals):
         if 'amount' in vals:
             _validate_money(vals['amount'], self.env._)
-        return super().write(vals)
+        with self.env.cr.savepoint():
+            result = super().write(vals)
+            self._check_method_sources()
+            return result
+
+    def _check_method_sources(self):
+        for report, entries in self.filtered('method_choice_id').grouped('report_id').items():
+            sessions = report._check_source_selection('pos.session', set(report.session_ids.ids))
+            _sales, payments = report._read_pos_totals(sessions)
+            report._check_terminal_methods(entries.method_choice_id.ids, {method_id for method_id, _ in payments})
 
 
 class EndDayPayment(models.Model):

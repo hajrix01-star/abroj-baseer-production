@@ -15,11 +15,15 @@ function relation(value) {
     return value?.id ? { id: value.id, name: value.display_name || value.name } : null;
 }
 
-function amountNumber(value) {
-    const normalized = value.trim()
+export function normalizeEndDayAmount(value) {
+    return value.trim()
         .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x660))
         .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x6f0))
         .replace(/[٫,]/g, ".");
+}
+
+function amountNumber(value) {
+    const normalized = normalizeEndDayAmount(value);
     if (!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(normalized)) {
         return NaN;
     }
@@ -51,7 +55,7 @@ export class EndDayEntryDialog extends Component {
             supplier: relation(entry.supplier_id),
             employee: relation(entry.employee_id),
             isAdvance: Boolean(entry.is_advance),
-            amount: entry.amount ? Number(entry.amount).toFixed(2) : "",
+            amount: Number(entry.amount) ? Number(entry.amount).toFixed(2) : "",
             name: entry.name || "",
             invoiceReference: entry.invoice_reference || "",
             note: entry.note || "",

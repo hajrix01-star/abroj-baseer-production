@@ -54,9 +54,67 @@
         </t>
     </template>
 
+    <template id="end_of_day_print_card_devices">
+        <tr t-foreach="devices" t-as="device">
+            <th scope="row"><bdi t-out="device[0]"/></th>
+            <td class="end-day-value end-day-a4-number"><bdi dir="ltr" t-out="device[1]"/></td>
+        </tr>
+    </template>
+
+    <template id="end_of_day_print_card_methods">
+        <t t-foreach="document['card_methods']" t-as="method">
+            <tr class="end-day-card-method-name"><th colspan="2"><bdi t-out="method['name']"/></th></tr>
+            <tr>
+                <th scope="row">مسجّل في الجلسة<span t-if="bilingual"> / Recorded</span></th>
+                <td class="end-day-value end-day-a4-number"><bdi dir="ltr" t-out="method['recorded']"/></td>
+            </tr>
+            <t t-call="baseer_end_of_day.end_of_day_print_card_devices">
+                <t t-set="devices" t-value="method['devices']"/>
+            </t>
+            <tr>
+                <th scope="row">مجموع الأجهزة<span t-if="bilingual"> / Device total</span></th>
+                <td class="end-day-value end-day-a4-number"><bdi dir="ltr" t-out="method['settled']"/></td>
+            </tr>
+            <tr class="end-day-a4-strong">
+                <th scope="row">فرق المطابقة<span t-if="bilingual"> / Difference</span></th>
+                <td class="end-day-value end-day-a4-number"><bdi dir="ltr" t-out="method['difference']"/></td>
+            </tr>
+        </t>
+        <t t-if="document['unassigned_terminals']">
+            <tr class="end-day-card-method-name">
+                <th colspan="2">أجهزة بلا طريقة دفع محددة<span t-if="bilingual"> / Unassigned devices</span></th>
+            </tr>
+            <t t-call="baseer_end_of_day.end_of_day_print_card_devices">
+                <t t-set="devices" t-value="document['unassigned_terminals']"/>
+            </t>
+        </t>
+        <tr class="end-day-card-method-name">
+            <th colspan="2">الإجمالي<span t-if="bilingual"> / Overall</span></th>
+        </tr>
+    </template>
+
     <template id="end_of_day_print_cards">
         <h2>موازنة أجهزة الشبكة / Card reconciliation</h2>
-        <t t-call="baseer_end_of_day.end_of_day_print_totals">
+        <table t-if="document.get('card_methods')" class="end-day-totals">
+            <tbody>
+                <t t-call="baseer_end_of_day.end_of_day_print_card_methods">
+                    <t t-set="bilingual" t-value="True"/>
+                </t>
+                <tr>
+                    <th scope="row">إجمالي الشبكة في الجلسة / Session card total</th>
+                    <td class="end-day-value"><bdi dir="ltr" t-out="document['card_total']"/></td>
+                </tr>
+                <tr>
+                    <th scope="row">مجموع إقفال الأجهزة / Terminal total</th>
+                    <td class="end-day-value"><bdi dir="ltr" t-out="document['terminal_total']"/></td>
+                </tr>
+                <tr>
+                    <th scope="row">الفرق الإجمالي / Difference</th>
+                    <td class="end-day-value"><bdi dir="ltr" t-out="document['linked_card_difference']"/></td>
+                </tr>
+            </tbody>
+        </table>
+        <t t-else="" t-call="baseer_end_of_day.end_of_day_print_totals">
             <t t-set="amounts" t-value="document['terminals'] + [('إجمالي الشبكة في الجلسة / Session card total', document['card_total']), ('مجموع إقفال الأجهزة / Terminal total', document['terminal_total']), ('الفرق الإجمالي / Difference', document['card_difference'])]"/>
         </t>
     </template>
@@ -176,6 +234,7 @@
             .end-day-totals th { width: 71%; text-align: right; font-weight: normal; }
             .end-day-totals td { text-align: left; }
             .end-day-totals td.end-day-value { direction: ltr; white-space: nowrap; }
+            .end-day-totals .end-day-card-method-name th { font-weight: bold; page-break-after: avoid; }
             .end-day-detail { font-size: 0.86em; }
             .end-day-foot { margin-top: 10px; }
             .end-day-signature { display: inline-block; width: 32%; border-bottom: 1px solid #000; }
@@ -322,6 +381,8 @@
             .end-day-a4-table .end-day-a4-strong th, .end-day-a4-table .end-day-a4-strong td { font-weight: bold; }
             .end-day-a4-table .end-day-a4-subheading th { font-size: .84em; font-weight: bold;
                 background: #f0eff1; page-break-after: avoid; }
+            .end-day-a4-table .end-day-card-method-name th { font-weight: bold; background: #f0eff1;
+                page-break-after: avoid; }
             .end-day-a4-subheading small { font-weight: normal; padding-right: .5em; }
             .end-day-a4-detail { font-size: .81em; color: #454545; }
             .end-day-a4-note { font-size: .8em; color: #454545; white-space: pre-wrap; }
@@ -397,7 +458,19 @@
                                     <t t-set="heading_en" t-value="'Card reconciliation'"/>
                                 </t>
                                 <table class="end-day-a4-table end-day-a4-pair">
-                                    <tbody>
+                                    <tbody t-if="document.get('card_methods')">
+                                        <t t-call="baseer_end_of_day.end_of_day_print_card_methods">
+                                            <t t-set="bilingual" t-value="False"/>
+                                        </t>
+                                        <t t-call="baseer_end_of_day.end_of_day_a4_pair_rows">
+                                            <t t-set="amounts" t-value="[('إجمالي الشبكة في الجلسة', document['card_total']), ('مجموع الأجهزة', document['terminal_total'])]"/>
+                                        </t>
+                                        <tr class="end-day-a4-strong">
+                                            <th scope="row">الفرق الإجمالي</th>
+                                            <td class="end-day-a4-number"><bdi dir="ltr" t-out="document['linked_card_difference']"/></td>
+                                        </tr>
+                                    </tbody>
+                                    <tbody t-else="">
                                         <t t-call="baseer_end_of_day.end_of_day_a4_pair_rows">
                                             <t t-set="amounts" t-value="document['terminals'] + [('إجمالي الشبكة في الجلسة', document['card_total']), ('مجموع الأجهزة', document['terminal_total'])]"/>
                                         </t>

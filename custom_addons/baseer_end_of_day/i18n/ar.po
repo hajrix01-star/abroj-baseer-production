@@ -858,3 +858,154 @@ msgstr "معاينة طباعة تقرير نهاية اليوم"
 #: code:addons/baseer_end_of_day/static/src/workspace.js:0
 msgid "Select the business date."
 msgstr "اختر تاريخ العمل."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Session Sales and Payment Reconciliation"
+msgstr "مبيعات الجلسة ومطابقة الدفعات"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Updates automatically"
+msgstr "تتحدّث الأرقام تلقائيًا"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Recorded in Odoo"
+msgstr "المسجّل في أودو"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Difference"
+msgstr "الفرق"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Devices"
+msgstr "الأجهزة"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Remove device"
+msgstr "حذف الجهاز"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Select a session to see its payments."
+msgstr "اختر جلسة لعرض دفعاتها."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Loading session payments…"
+msgstr "جارٍ تحميل دفعات الجلسات…"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "No recorded payments for the selected sessions."
+msgstr "ما فيه دفعات مسجّلة للجلسات المختارة."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "These devices are outside the selected sessions. Restore the relevant session or remove the device."
+msgstr "هذه الأجهزة مرتبطة بدفعات خارج الجلسات المختارة. أعد اختيار الجلسة المعنية أو احذف الجهاز."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Previously recorded devices"
+msgstr "أجهزة مسجّلة سابقًا"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.js:0
+msgid "Could not refresh session payments."
+msgstr "تعذّر تحديث دفعات الجلسات."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.js:0
+msgid "Enter a valid device amount, or remove the device."
+msgstr "أدخل مبلغًا صحيحًا للجهاز أو احذفه."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.js:0
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Delete draft"
+msgstr "حذف المسودة"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.js:0
+msgid "Delete this draft and its entries?"
+msgstr "هل تريد حذف هذه المسودة والبنود المسجّلة فيها؟"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.js:0
+msgid "Draft deleted."
+msgstr "حُذفت المسودة."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "Assign each terminal to a payment method used in the selected sessions."
+msgstr "اربط كل جهاز بطريقة دفع استُخدمت في الجلسات المختارة."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "Unknown payment method"
+msgstr "طريقة دفع غير معروفة"
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "Read the saved reconciliation for a confirmed report."
+msgstr "افتح المطابقة المحفوظة لهذا التقرير المؤكّد."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "Select an available end-of-day report."
+msgstr "اختر تقرير نهاية يوم متاحًا."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "Provide valid end-of-day report values."
+msgstr "أدخل بيانات صحيحة لتقرير نهاية اليوم."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "Provide valid device amounts for the selected payment methods."
+msgstr "أدخل مبالغ صحيحة لأجهزة طرق الدفع المختارة."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "Add, edit or remove entries from this report only."
+msgstr "أضف أو عدّل أو احذف البنود التابعة لهذا التقرير فقط."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "Only editable entry fields can be changed."
+msgstr "تقدر تعدّل الحقول المسموح بتعديلها في البند فقط."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "A device changed while you were editing. Reopen the draft before saving."
+msgstr "تغيّر أحد الأجهزة أثناء التعديل. أعد فتح المسودة قبل الحفظ."

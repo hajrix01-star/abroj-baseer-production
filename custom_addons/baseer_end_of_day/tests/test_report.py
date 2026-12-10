@@ -24,7 +24,9 @@ class TestEndDayReport(TransactionCase):
             'login': 'end-of-day-cashier-test',
             'company_id': cls.company.id,
             'company_ids': [Command.set((cls.company | cls.other).ids)],
-            'group_ids': [Command.set([cls.env.ref('point_of_sale.group_pos_user').id])],
+            'group_ids': [Command.set([
+                cls.env.ref('base.group_user').id, cls.env.ref('point_of_sale.group_pos_user').id,
+            ])],
         })
         cls.item = cls.env['baseer.end.day.item'].create({
             'name': 'فحم (اختبار تقرير نهاية اليوم)', 'english_name': 'Charcoal test fixture',
@@ -195,6 +197,10 @@ class TestEndDayReport(TransactionCase):
         report.action_confirm()
         self.assertEqual(report.state, 'confirmed')
         self.assertEqual(session.state, initial_session_state)
+        legacy = report.get_saved_reconciliation()['methods'][0]
+        self.assertIsNone(legacy['settled'])
+        self.assertIsNone(legacy['difference'])
+        self.assertEqual(report.card_difference, -5)
         with self.assertRaises(UserError):
             report.terminal_ids[0].amount = 91
         with self.assertRaises(ValidationError):
@@ -208,6 +214,123 @@ class TestEndDayReport(TransactionCase):
         with self.assertRaises(AccessError):
             other_report.card_method_ids = [Command.update(card.id, {'name': 'Forbidden rename'})]
         self.assertEqual(session.state, initial_session_state)
+
+    def test_reconciliation_previews_and_saves_only_actual_session_payments(self):
+        session = self._session()
+        method = session.config_id.payment_method_ids[:1]
+        self.assertTrue(method)
+        unused = self.env['pos.payment.method'].create({
+            'name': method.name, 'company_id': self.company.id, 'active': False,
+        })
+        foreign = self.env['pos.payment.method'].with_company(self.other).create({
+            'name': 'Other bank', 'company_id': self.other.id,
+        })
+        sale = self._order(session, 350, 'draft')
+        refund = self._order(session, -6, 'draft')
+        self.env['pos.payment'].create([
+            {'pos_order_id': sale.id, 'payment_method_id': method.id, 'amount': 3500},
+            {'pos_order_id': refund.id, 'payment_method_id': method.id, 'amount': -60},
+        ])
+        sale.write({'state': 'done', 'amount_paid': 3500})
+        refund.write({'state': 'done', 'amount_paid': -60})
+        Reports = self.env['baseer.end.day.report'].with_user(self.cashier)
+        day = '2026-02-02'
+        report_count = Reports.search_count([])
+        initial_session_state = session.read(['state', 'stop_at'])
+        blank = Reports.preview_reconciliation(day, session.ids)
+        self.assertEqual(blank, {
+            'sales_total': 3440, 'currency': self.company.currency_id.name, 'has_open_sessions': True,
+            'methods': [{'id': method.id, 'name': method.name, 'recorded': 3440,
+                         'settled': None, 'difference': None}],
+        })
+        zero = Reports.preview_reconciliation(day, session.ids, [
+            {'method_id': method.id, 'amount': '0'},
+            {'method_id': unused.id, 'amount': '100'},
+        ])['methods']
+        self.assertEqual(zero, [{
+            'id': method.id, 'name': method.name, 'recorded': 3440, 'settled': 0, 'difference': -3440,
+        }])
+        inputs = [{'method_id': method.id, 'amount': amount} for amount in ('2400.11', '1599.89')]
+        settled = Reports.preview_reconciliation(day, session.ids, inputs)['methods'][0]
+        self.assertEqual((settled['recorded'], settled['settled'], settled['difference']), (3440, 4000, 560))
+        self.assertEqual(Reports.search_count([]), report_count)
+        self.assertEqual(session.read(['state', 'stop_at']), initial_session_state)
+        with self.assertRaises(AccessError):
+            Reports.preview_reconciliation(day, session.ids, [{'method_id': foreign.id, 'amount': '100'}])
+        with self.assertRaises(ValidationError):
+            Reports.preview_reconciliation(day, session.ids, [{'method_id': method.id, 'amount': '0.001'}])
+
+        report = Reports.create({'business_date': day})
+        report.write({
+            'session_ids': [Command.set(session.ids)],
+            'terminal_ids': [Command.create({
+                'name': name, 'method_choice_id': method.id, 'amount': amount,
+            }) for name, amount in [('1', 2400.11), ('2', 1599.89)]],
+        })
+        self.assertFalse(report.card_method_ids)
+        self.assertEqual((report.card_total, report.terminal_total, report.card_difference), (3440, 4000, 560))
+        with self.assertRaises(ValidationError):
+            report.terminal_ids[0].method_choice_id = unused.id
+        with self.assertRaises(ValidationError):
+            report.session_ids = [Command.clear()]
+        self.assertEqual(report.session_ids.ids, session.ids)
+        self.assertEqual(report.terminal_ids.method_choice_id.ids, method.ids)
+        first = report.terminal_ids[:1]
+        original = [{'id': first.id, 'amount': '2400.11', 'method_id': method.id}]
+        first.amount = 2399.11
+        update = {'terminal_ids': [Command.update(first.id, {'amount': '2400.11'})]}
+        with self.assertRaises(UserError):
+            Reports.save_reconciliation_report(update, report.id, False, original)
+        self.assertEqual(first.amount, 2399.11)
+        fresh = [{'id': first.id, 'amount': '2399.11', 'method_id': method.id}]
+        self.assertEqual(Reports.save_reconciliation_report(update, report.id, False, fresh), report.id)
+        self.assertEqual(first.amount, 2400.11)
+        self.assertEqual(Reports.save_reconciliation_report({'note': 'Reconciled'}, report.id), report.id)
+        self.assertEqual(report.get_saved_reconciliation()['methods'], [settled])
+        with self.assertRaises(UserError):
+            Reports.preview_reconciliation(day, session.ids, report_id=report.id)
+
+    def test_reconciliation_save_rolls_back_and_only_authorized_users_delete_drafts(self):
+        Reports = self.env['baseer.end.day.report'].with_user(self.cashier)
+        Terminals = self.env['baseer.end.day.terminal'].with_user(self.cashier)
+        report_count, terminal_count = Reports.search_count([]), Terminals.search_count([])
+        with self.assertRaises(UserError):
+            Reports.save_reconciliation_report({
+                'business_date': '2026-03-01',
+                'terminal_ids': [Command.create({'name': '1', 'amount': 125})],
+            })
+        self.assertEqual(Reports.search_count([]), report_count)
+        self.assertEqual(Terminals.search_count([]), terminal_count)
+
+        draft = self._day(3, 1)
+        other = self._day(3, 3)
+        cash = self._expense(other, 50, kind='cash')
+        custody = self._expense(other, 60)
+        terminal = Terminals.create({'report_id': other.id, 'name': '1', 'amount': 70})
+        for field, entry in [('cash_line_ids', cash), ('custody_line_ids', custody), ('terminal_ids', terminal)]:
+            for command in (Command.update(entry.id, {'amount': 99}), Command.delete(entry.id),
+                            Command.link(entry.id), Command.clear()):
+                with self.assertRaises(AccessError):
+                    draft.write({field: [command]})
+            with self.assertRaises(AccessError):
+                other.write({field: [Command.update(entry.id, {'company_id': self.other.id})]})
+            with self.assertRaises(AccessError):
+                entry.write({'currency_id': self.company.currency_id.id})
+        self.assertEqual((cash.amount, custody.amount, terminal.amount), (50, 60, 70))
+
+        cashier_draft = draft.with_user(self.cashier)
+        self.assertTrue(draft.can_delete_draft)
+        self.assertFalse(cashier_draft.can_delete_draft)
+        with self.assertRaises(AccessError):
+            cashier_draft.unlink()
+        draft.unlink()
+        self.assertFalse(draft.exists())
+
+        confirmed = self._day(3, 2)
+        self._confirm_day(confirmed)
+        self.assertFalse(confirmed.can_delete_draft)
+        with self.assertRaises(UserError):
+            confirmed.unlink()
 
     def test_purchase_ratios_exclude_advances_and_reset_each_month(self):
         previous = self._day(1, 31, deposit=200)

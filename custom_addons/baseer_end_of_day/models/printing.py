@@ -125,7 +125,8 @@ class EndDayPrint(models.Model):
                 'recorded': _amount_text(method['recorded']),
                 'settled': _amount_text(method['settled']),
                 'difference': _signed_amount_text(method['difference']),
-                'devices': devices_by_method[method['id']],
+                'devices': (devices_by_method[method['id']]
+                            if method['accepts_devices'] or len(devices_by_method[method['id']]) > 1 else []),
             } for method in self.get_saved_reconciliation()['methods'] if method['settled'] is not None],
             'unassigned_terminals': devices_by_method[False],
             'linked_card_difference': _signed_amount_text(self.card_difference),

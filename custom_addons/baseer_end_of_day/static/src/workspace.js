@@ -358,10 +358,29 @@ class EndDayWorkspace extends Component {
         while (names.has(String(number))) {
             number++;
         }
+        this.addSettlement(method, String(number), "");
+    }
+
+    addSettlement(method, name, amount) {
         this.state.terminals.push({
-            id: null, key: `new-${++this.nextTerminalKey}`, name: String(number), amount: "",
+            id: null, key: `new-${++this.nextTerminalKey}`, name, amount,
             methodId: method.id, methodName: method.name,
         });
+    }
+
+    editMethodSettlement(method, event) {
+        const [entry] = this.devicesFor(method.id);
+        const amount = event.target.value;
+        if (entry) {
+            if (amount === "") {
+                this.removeDevice(entry);
+            } else {
+                this.editDevice(entry, event);
+            }
+        } else if (amount !== "") {
+            this.addSettlement(method, `${method.name} · ${method.id}`, amount);
+            this.queueReconciliation();
+        }
     }
 
     editDevice(device, event) {
@@ -388,7 +407,7 @@ class EndDayWorkspace extends Component {
                 continue;
             }
             if (!DEVICE_AMOUNT_PATTERN.test(amount)) {
-                throw new Error(_t("Enter a valid device amount, or remove the device."));
+                throw new Error(_t("Enter a valid settlement amount."));
             }
             if (!device.id) {
                 commands.push([0, 0, { name: device.name, amount, method_choice_id: device.methodId }]);

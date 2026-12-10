@@ -74,16 +74,17 @@
                                 <thead><tr>
                                     <th scope="col">Payment method</th>
                                     <th scope="col" class="o_eod_value">Recorded in Odoo</th>
-                                    <th scope="col" class="o_eod_value">Settlement amount</th>
+                                    <th scope="col" class="o_eod_value">Amount for reconciliation</th>
                                     <th scope="col" class="o_eod_value">Difference</th>
                                 </tr></thead>
                                 <tbody>
                                     <t t-foreach="paymentMethods" t-as="method" t-key="method.id">
                                         <t t-set="expanded" t-value="state.expandedMethod === method.id"/>
                                         <t t-set="devices" t-value="devicesFor(method.id)"/>
+                                        <t t-set="directSettlement" t-value="!method.accepts_devices &amp;&amp; devices.length &lt;= 1"/>
                                         <tr>
                                             <th scope="row">
-                                                <button t-if="(!confirmed &amp;&amp; method.accepts_devices) || devices.length" class="o_eod_method_toggle" type="button"
+                                                <button t-if="!directSettlement &amp;&amp; (!confirmed || devices.length)" class="o_eod_method_toggle" type="button"
                                                         t-on-click="() => this.toggleMethod(method)" t-att-aria-expanded="expanded ? 'true' : 'false'"
                                                         t-att-aria-controls="'o_eod_devices_' + method.id">
                                                     <i class="fa" t-att-class="expanded ? 'fa-angle-down' : 'fa-angle-right'" aria-hidden="true"/>
@@ -92,7 +93,14 @@
                                                 <span t-else="" t-esc="methodName(method)"/>
                                             </th>
                                             <td class="o_eod_value"><bdi t-esc="money(method.recorded)"/></td>
-                                            <td class="o_eod_value"><bdi t-esc="method.settled == null ? '—' : money(method.settled)"/></td>
+                                            <td class="o_eod_value">
+                                                <input t-if="!confirmed &amp;&amp; directSettlement" class="o_eod_money_input" type="text"
+                                                       inputmode="decimal" placeholder="0.00" maxlength="20"
+                                                       t-att-aria-label="methodName(method)" t-att-value="devices[0]?.amount || ''"
+                                                       t-att-disabled="state.busy"
+                                                       t-on-input="(event) => this.editMethodSettlement(method, event)"/>
+                                                <bdi t-else="" t-esc="method.settled == null ? '—' : money(method.settled)"/>
+                                            </td>
                                             <td class="o_eod_value" t-att-class="{ 'o_eod_difference': method.difference }">
                                                 <bdi t-esc="variance(method.difference)"/>
                                             </td>

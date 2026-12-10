@@ -727,6 +727,7 @@ class Payslip(models.Model):
 
     def action_payslip_done(self):
         self._lock()
+        self._check_registered_deductions_before_posting()
         self._baseer_assert_ready()
         if not self.env.user.has_group('account.group_account_user'):
             raise AccessError(_('Accounting access is required to approve payroll.'))

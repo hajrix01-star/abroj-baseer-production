@@ -145,6 +145,76 @@ class SplitSettlementFixture:
 
 @tagged('post_install', '-at_install')
 class PayrollSplitSettlementCase(SplitSettlementFixture, TransactionCase):
+    def test_registered_deduction_appears_once_in_draft_payroll(self):
+        deductions = self.payroll_env['baseer.hr.deduction']
+        entry = deductions.create({
+            'employee_id': self.employees[1].id, 'incident_date': '2026-06-12',
+            'reason': 'hygiene', 'amount': '100.25',
+        })
+        self.assertFalse(entry.details)
+        self.assertEqual(str(entry.payroll_month), '2026-06-01')
+        entry.action_approve()
+        entry.action_approve()
+
+        run, variable, slip = self._variable_draft_run()
+        slip.write({'baseer_deduction': 25, 'baseer_deduction_reason': 'Separate manual entry'})
+        for _refresh in range(2):
+            run.action_load_employees()
+            self.assertEqual(slip.baseer_registered_deduction_ids, entry)
+            self.assertEqual(slip.baseer_registered_deduction, 100.25)
+            self.assertEqual(slip.baseer_deduction, 25)
+            self.assertEqual(slip.baseer_net, 975)
+            self.assertEqual(slip.baseer_projected_net, 874.75)
+            self.assertEqual(run.baseer_registered_deduction, 100.25)
+            self.assertFalse(slip.move_id)
+        with self.assertRaisesRegex(UserError, 'available in draft payroll only'):
+            slip.action_payslip_done()
+        self.assertFalse(slip.move_id)
+        with self.assertRaises(UserError):
+            entry.write({'amount': 200})
+        with self.assertRaises(UserError):
+            entry.unlink()
+
+        variable.baseer_monthly_wage_input = 300
+        self.assertEqual(run.baseer_projected_net, 1174.75)
+        variable.action_payslip_cancel()
+        self.assertEqual(run.baseer_projected_net, 874.75)
+        entry.action_cancel()
+        self.assertFalse(slip.baseer_registered_deduction_ids)
+        self.assertEqual(slip.baseer_projected_net, 975)
+        self.assertEqual(run.baseer_registered_deduction, 0)
+
+    def test_registered_deduction_respects_roles_company_and_workflow(self):
+        deductions = self.payroll_env['baseer.hr.deduction']
+        values = {
+            'employee_id': self.employees[0].id, 'incident_date': '2026-06-12',
+            'reason': 'attendance', 'amount': 30,
+        }
+        entry = deductions.with_context(default_state='approved', default_approved_by_id=self.env.uid).create(values)
+        self.assertEqual(entry.state, 'draft')
+        self.assertFalse(entry.approved_by_id)
+        with self.assertRaises(AccessError):
+            entry.write({'state': 'approved'})
+        with self.assertRaises(ValidationError):
+            deductions.create(dict(values, amount=30.001))
+
+        officer = self.env['res.users'].with_context(no_reset_password=True).create({
+            'name': 'Deductions officer test', 'login': 'deductions-officer-test',
+            'group_ids': [Command.set([self.env.ref('om_hr_payroll.group_hr_payroll_user').id])],
+        })
+        with self.assertRaises(AccessError):
+            entry.with_user(officer).read(['details'])
+        with self.assertRaises(AccessError):
+            deductions.with_user(officer).create(values)
+        second = self.env['res.company'].create({'name': 'Deductions isolation test'})
+        self.payroll_env.user.sudo().write({'company_ids': [Command.link(second.id)]})
+        switched = entry.with_context(allowed_company_ids=[second.id, entry.company_id.id])
+        self.assertFalse(switched.search([('id', '=', entry.id)]))
+        with self.assertRaises(AccessError):
+            switched.action_approve()
+        with self.assertRaises(UserError):
+            switched.env['baseer.hr.deduction'].create(values)
+
     def test_live_advance_deduction_and_validation(self):
         run, slip = self._draft_with_advances()
         self.assertEqual(slip.baseer_loan_amount, 100)

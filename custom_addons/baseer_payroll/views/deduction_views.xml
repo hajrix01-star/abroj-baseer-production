@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <record id="sequence_employee_deduction" model="ir.sequence">
+            <field name="name">Employee Deductions</field>
+            <field name="code">baseer.hr.deduction</field>
+            <field name="prefix">DED/%(year)s/</field>
+            <field name="padding">5</field>
+            <field name="implementation">no_gap</field>
+            <field name="company_id" eval="False"/>
+        </record>
+    </data>
+    <record id="view_employee_deduction_list" model="ir.ui.view">
+        <field name="name">baseer.hr.deduction.list</field>
+        <field name="model">baseer.hr.deduction</field>
+        <field name="arch" type="xml">
+            <list string="Employee Deductions" decoration-muted="state == 'cancel'">
+                <field name="currency_id" column_invisible="1"/>
+                <field name="name"/>
+                <field name="employee_id"/>
+                <field name="incident_date" widget="baseer_latin_date" optional="hide"/>
+                <field name="reason"/>
+                <field name="payroll_month" widget="baseer_payroll_month"/>
+                <field name="amount"/>
+                <field name="state" widget="badge" decoration-info="state == 'approved'"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_employee_deduction_form" model="ir.ui.view">
+        <field name="name">baseer.hr.deduction.form</field>
+        <field name="model">baseer.hr.deduction</field>
+        <field name="arch" type="xml">
+            <form string="Employee Deduction" duplicate="0">
+                <header>
+                    <button name="action_approve" type="object" string="Approve for Draft Payroll"
+                            class="oe_highlight" invisible="state != 'draft'"/>
+                    <button name="action_cancel" type="object" string="Cancel Deduction" invisible="state == 'cancel'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,approved"/>
+                </header>
+                <sheet>
+                    <field name="currency_id" invisible="1"/>
+                    <div class="oe_title"><h1><field name="name" placeholder="Employee Deduction"/></h1></div>
+                    <group>
+                        <group>
+                            <field name="company_id"/>
+                            <field name="employee_id" domain="[('company_id', '=', company_id)]" readonly="state != 'draft'"
+                                   options="{'no_create': True, 'no_open': True}"/>
+                            <field name="reason" readonly="state != 'draft'"/>
+                        </group>
+                        <group>
+                            <field name="incident_date" widget="baseer_latin_date" readonly="state != 'draft'"/>
+                            <field name="payroll_month" widget="baseer_payroll_month" readonly="state != 'draft'"/>
+                            <field name="amount" readonly="state != 'draft'"/>
+                        </group>
+                    </group>
+                    <group><field name="details" readonly="state != 'draft'"/></group>
+                    <group invisible="state == 'draft'">
+                        <group invisible="not approved_by_id"><field name="approved_by_id"/><field name="approved_at"/></group>
+                        <group invisible="not cancelled_by_id"><field name="cancelled_by_id"/><field name="cancelled_at"/></group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="view_employee_deduction_search" model="ir.ui.view">
+        <field name="name">baseer.hr.deduction.search</field>
+        <field name="model">baseer.hr.deduction</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="employee_id"/>
+                <field name="reason"/>
+                <filter name="payroll_month" string="Payroll Month" date="payroll_month"/>
+                <separator/>
+                <filter name="draft" string="Draft" domain="[('state', '=', 'draft')]"/>
+                <filter name="approved" string="Approved for draft payroll" domain="[('state', '=', 'approved')]"/>
+                <filter name="cancelled" string="Cancelled" domain="[('state', '=', 'cancel')]"/>
+            </search>
+        </field>
+    </record>
+    <record id="action_employee_deductions" model="ir.actions.act_window">
+        <field name="name">Employee Deductions</field>
+        <field name="res_model">baseer.hr.deduction</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_employee_deduction_search"/>
+    </record>
+    <menuitem id="menu_employee_deductions" name="Employee Deductions" action="action_employee_deductions"
+              parent="om_hr_payroll.menu_hr_payroll_root" sequence="3" groups="om_hr_payroll.group_hr_payroll_manager"/>
+    <record id="view_payslip_registered_deductions" model="ir.ui.view">
+        <field name="name">baseer.payslip.registered.deductions</field>
+        <field name="model">hr.payslip</field>
+        <field name="inherit_id" ref="om_hr_payroll.view_hr_payslip_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="inside">
+                <group groups="om_hr_payroll.group_hr_payroll_manager" invisible="not baseer_registered_deduction">
+                    <field name="baseer_registered_deduction"/>
+                    <field name="baseer_projected_net"/>
+                    <field name="baseer_registered_deduction_ids" colspan="2">
+                        <list create="0" edit="0" delete="0">
+                            <field name="currency_id" column_invisible="1"/>
+                            <field name="name"/>
+                            <field name="reason"/>
+                            <field name="amount"/>
+                        </list>
+                    </field>
+                </group>
+            </xpath>
+        </field>
+    </record>
+</odoo>

@@ -1,4 +1,5 @@
 from . import payroll
+from . import deduction
 from . import loan
 from . import guards
 from . import settings

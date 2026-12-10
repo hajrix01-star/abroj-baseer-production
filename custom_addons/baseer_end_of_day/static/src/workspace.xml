@@ -19,6 +19,9 @@
                         <button t-if="!confirmed" type="button" class="o_eod_button o_eod_primary" t-att-disabled="state.busy" t-on-click="save">
                             <i class="fa fa-floppy-o" aria-hidden="true"/><span>Save report</span>
                         </button>
+                        <button t-if="state.report.can_delete_draft" type="button" class="o_eod_button" t-att-disabled="state.busy" t-on-click="deleteDraft">
+                            <i class="fa fa-trash-o" aria-hidden="true"/><span>Delete draft</span>
+                        </button>
                         <button type="button" class="o_eod_button" t-att-disabled="!confirmed || state.busy" t-on-click="printThermal">
                             <i class="fa fa-print" aria-hidden="true"/><span>Thermal print</span>
                         </button>
@@ -50,7 +53,7 @@
                                        t-att-value="state.sessionSearch" t-on-change="searchSessions"/>
                                 <label t-foreach="availableSessions" t-as="row" t-key="row.id">
                                     <input type="checkbox" t-att-disabled="state.busy" t-att-checked="state.input.sessionIds.includes(row.id)"
-                                           t-on-change="(event) => this.toggleChoice('sessionIds', row.id, event.target.checked)"/>
+                                           t-on-change="(event) => this.toggleSession(row.id, event.target.checked)"/>
                                     <span t-esc="row.name"/>
                                 </label>
                                 <p t-if="!availableSessions.length" class="o_eod_empty">No sessions found for this date.</p>
@@ -60,20 +63,91 @@
                 </div>
 
                 <div class="o_eod_grid">
-                    <section class="o_eod_panel">
+                    <section class="o_eod_panel o_eod_reconciliation">
                         <header>
-                            <h2>Session Sales</h2>
-                            <button t-if="!confirmed" type="button" class="o_eod_button"
-                                    t-att-disabled="state.busy || !state.input.sessionIds.length" t-on-click="readSales">Read session sales</button>
-                            <span t-else="" class="o_eod_muted">From Point of Sale</span>
+                            <h2>Session Sales and Payment Reconciliation</h2>
+                            <span t-if="!confirmed &amp;&amp; state.reconciliation?.has_open_sessions" class="o_eod_muted">Updates automatically</span>
                         </header>
-                        <dl class="o_eod_totals o_eod_sales">
-                            <div t-foreach="state.payments" t-as="row" t-key="row.id">
-                                <dt t-esc="row.payment_method_label"/><dd t-esc="money(row.amount)" dir="ltr"/>
+                        <p t-if="state.reconciliationError" class="o_eod_reconciliation_error" role="alert" t-esc="state.reconciliationError"/>
+                        <div t-if="paymentMethods.length" class="o_eod_table o_eod_payment_table">
+                            <table>
+                                <thead><tr>
+                                    <th scope="col">Payment method</th>
+                                    <th scope="col" class="o_eod_value">Recorded in Odoo</th>
+                                    <th scope="col" class="o_eod_value">Settlement amount</th>
+                                    <th scope="col" class="o_eod_value">Difference</th>
+                                </tr></thead>
+                                <tbody>
+                                    <t t-foreach="paymentMethods" t-as="method" t-key="method.id">
+                                        <t t-set="expanded" t-value="state.expandedMethod === method.id"/>
+                                        <t t-set="devices" t-value="devicesFor(method.id)"/>
+                                        <tr>
+                                            <th scope="row">
+                                                <button t-if="!confirmed || devices.length" class="o_eod_method_toggle" type="button"
+                                                        t-on-click="() => this.toggleMethod(method)" t-att-aria-expanded="expanded ? 'true' : 'false'"
+                                                        t-att-aria-controls="'o_eod_devices_' + method.id">
+                                                    <i class="fa" t-att-class="expanded ? 'fa-angle-down' : 'fa-angle-right'" aria-hidden="true"/>
+                                                    <span t-esc="methodName(method)"/>
+                                                </button>
+                                                <span t-else="" t-esc="methodName(method)"/>
+                                            </th>
+                                            <td class="o_eod_value"><bdi t-esc="money(method.recorded)"/></td>
+                                            <td class="o_eod_value"><bdi t-esc="method.settled == null ? '—' : money(method.settled)"/></td>
+                                            <td class="o_eod_value" t-att-class="{ 'o_eod_difference': method.difference }">
+                                                <bdi t-esc="variance(method.difference)"/>
+                                            </td>
+                                        </tr>
+                                        <tr t-if="expanded" class="o_eod_device_row" t-att-id="'o_eod_devices_' + method.id">
+                                            <td colspan="4">
+                                                <div class="o_eod_device_panel">
+                                                    <header>
+                                                        <strong>Devices</strong>
+                                                        <button t-if="!confirmed" type="button" class="o_eod_button" t-att-disabled="state.busy"
+                                                                t-on-click="() => this.addDevice(method)">
+                                                            <i class="fa fa-plus" aria-hidden="true"/><span>Add terminal</span>
+                                                        </button>
+                                                    </header>
+                                                    <div t-foreach="devices" t-as="device" t-key="device.key" class="o_eod_device">
+                                                        <label t-att-for="'o_eod_terminal_' + device.key"><span>Terminal</span> <bdi t-esc="device.name"/></label>
+                                                        <bdi t-if="confirmed" t-esc="money(device.amount)"/>
+                                                        <t t-else="">
+                                                            <input class="o_eod_money_input" type="text" inputmode="decimal" placeholder="0.00" maxlength="20"
+                                                                   t-att-id="'o_eod_terminal_' + device.key" t-att-value="device.amount" t-att-disabled="state.busy"
+                                                                   t-on-input="(event) => this.editDevice(device, event)"/>
+                                                            <button type="button" class="o_eod_button o_eod_icon_button" aria-label="Remove device"
+                                                                    t-att-disabled="state.busy" t-on-click="() => this.removeDevice(device)">
+                                                                <i class="fa fa-trash-o" aria-hidden="true"/>
+                                                            </button>
+                                                        </t>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </t>
+                                </tbody>
+                            </table>
+                        </div>
+                        <p t-elif="!state.reconciliationError" class="o_eod_empty" role="status">
+                            <t t-if="!state.input.sessionIds.length">Select a session to see its payments.</t>
+                            <t t-elif="!state.reconciliation">Loading session payments…</t>
+                            <t t-else="">No recorded payments for the selected sessions.</t>
+                        </p>
+                        <div t-if="orphanedTerminals.length" class="o_eod_reconciliation_error" role="alert">
+                            <p>These devices are outside the selected sessions. Restore the relevant session or remove the device.</p>
+                            <div t-foreach="orphanedTerminals" t-as="device" t-key="device.key" class="o_eod_device">
+                                <span><t t-esc="device.methodName"/> · <bdi t-esc="device.name"/></span>
+                                <bdi t-esc="device.amount"/>
+                                <button t-if="!confirmed" type="button" class="o_eod_button o_eod_icon_button" aria-label="Remove device"
+                                        t-att-disabled="state.busy" t-on-click="() => this.removeDevice(device)">
+                                    <i class="fa fa-trash-o" aria-hidden="true"/>
+                                </button>
                             </div>
-                            <div t-if="!state.payments.length"><dt class="o_eod_muted">No session payments loaded.</dt></div>
+                        </div>
+                        <dl class="o_eod_totals">
                             <div class="o_eod_total">
-                                <dt>Total sales</dt><dd t-esc="money(state.report.sales_total)" dir="ltr"/>
+                                <dt>Total sales</dt>
+                                <dd dir="ltr"><t t-esc="state.reconciliation ? money(state.reconciliation.sales_total) : '—'"/>
+                                    <small t-esc="state.reconciliation?.currency || state.report.currency_id?.[1] || ''"/></dd>
                             </div>
                             <div class="o_eod_editable_total">
                                 <dt><label for="o_eod_skewer">Refundable skewer deposit</label></dt>
@@ -83,51 +157,20 @@
                                                       t-on-blur="() => this.showAmountPlaceholder('skewer')" t-att-disabled="state.busy"/></dd>
                             </div>
                         </dl>
-                    </section>
-
-                    <section class="o_eod_panel">
-                        <header>
-                            <h2>Card Terminal Reconciliation</h2>
-                            <button t-if="!confirmed" type="button" class="o_eod_button"
-                                    t-att-disabled="state.busy" t-on-click="() => this.openEntry('terminal')">
-                                <i class="fa fa-plus" aria-hidden="true"/><span>Add terminal</span>
-                            </button>
-                        </header>
-                        <div class="o_eod_method_picker">
-                            <span class="o_eod_label">Card payment methods</span>
-                            <span t-if="confirmed" class="o_eod_muted" t-esc="methodLabel"/>
-                            <details t-else="" class="o_eod_picker" t-ref="methodsPicker" t-on-keydown="onPickerKeydown">
-                                <summary class="o_eod_control"><span t-esc="methodLabel"/><i class="fa fa-angle-down" aria-hidden="true"/></summary>
-                                <div class="o_eod_options">
-                                    <label t-foreach="state.methods" t-as="row" t-key="row.id">
-                                        <input type="checkbox" t-att-disabled="state.busy" t-att-checked="state.input.methodIds.includes(row.id)"
-                                               t-on-change="(event) => this.toggleChoice('methodIds', row.id, event.target.checked)"/>
-                                        <span t-esc="row.name"/>
-                                    </label>
-                                    <p t-if="!state.methods.length" class="o_eod_empty">No card methods available.</p>
-                                </div>
-                            </details>
-                        </div>
-                        <div class="o_eod_table">
-                            <table>
-                                <thead><tr><th scope="col">Terminal</th><th scope="col" class="o_eod_value">Settlement amount</th></tr></thead>
-                                <tbody>
-                                    <tr t-foreach="state.terminals" t-as="row" t-key="row.id">
-                                        <td><button t-if="!confirmed" class="o_eod_row_button" type="button" t-att-disabled="state.busy"
-                                                    t-on-click="() => this.openEntry('terminal', row)" t-esc="row.name"/><t t-else="" t-esc="row.name"/></td>
-                                        <td class="o_eod_value"><bdi t-esc="money(row.amount)"/></td>
-                                    </tr>
-                                    <tr t-if="!state.terminals.length"><td colspan="2" class="o_eod_empty">No terminal settlements.</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-                        <dl class="o_eod_totals">
-                            <div class="o_eod_total"><dt>Session card total</dt><dd t-esc="money(state.report.card_total)" dir="ltr"/></div>
-                            <div class="o_eod_total"><dt>Terminal settlements</dt><dd t-esc="money(state.report.terminal_total)" dir="ltr"/></div>
-                            <div class="o_eod_total" t-att-class="{ 'o_eod_difference': state.report.card_difference }">
-                                <dt>Card difference</dt><dd t-esc="money(state.report.card_difference)" dir="ltr"/>
+                        <details t-if="legacyTerminals.length" class="o_eod_legacy_devices">
+                            <summary>Previously recorded devices</summary>
+                            <div t-foreach="legacyTerminals" t-as="device" t-key="device.key" class="o_eod_device">
+                                <button t-if="!confirmed" type="button" class="o_eod_row_button" t-att-disabled="state.busy"
+                                        t-on-click="() => this.openEntry('terminal', device)" t-esc="device.name"/>
+                                <span t-else="" t-esc="device.name"/>
+                                <bdi t-esc="money(device.amount)"/>
                             </div>
-                        </dl>
+                            <dl t-if="legacyTerminals.length === state.terminals.length" class="o_eod_totals">
+                                <div><dt>Session card total</dt><dd t-esc="money(state.report.card_total)" dir="ltr"/></div>
+                                <div><dt>Terminal settlements</dt><dd t-esc="money(state.report.terminal_total)" dir="ltr"/></div>
+                                <div><dt>Card difference</dt><dd t-esc="variance(state.report.card_difference)" dir="ltr"/></div>
+                            </dl>
+                        </details>
                     </section>
 
                     <section t-foreach="expensePanels" t-as="panel" t-key="panel.kind" class="o_eod_panel o_eod_expenses">
@@ -175,7 +218,7 @@
                         </dl>
                     </section>
                 </div>
-                <section class="o_eod_panel o_eod_ratios">
+                <section t-if="canShowRatios" class="o_eod_panel o_eod_ratios">
                     <header><h2>Purchases as a Share of Sales</h2></header>
                     <dl class="o_eod_totals">
                         <div><dt>Purchases today</dt><dd dir="ltr" t-esc="money(state.report.purchases_total)"/></div>

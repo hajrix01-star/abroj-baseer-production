@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import io
+from collections import defaultdict
 from datetime import timedelta
 from decimal import Decimal
 from subprocess import SubprocessError
@@ -21,6 +22,10 @@ A4_SHARE_RENDER_WIDTH = 945
 
 def _amount_text(value):
     return f'{Decimal(str(value or 0)):,.2f}'
+
+
+def _signed_amount_text(value):
+    return ('+' if value > 0 else '') + _amount_text(value)
 
 
 class EndDayPrint(models.Model):
@@ -106,7 +111,25 @@ class EndDayPrint(models.Model):
             'purchases_month_ratio': _amount_text(self.purchases_month_ratio) + '%'
             if self.has_purchases_month_ratio else '—',
         })
+        if self.terminal_ids.method_choice_id:
+            data.update(self._end_day_linked_card_print_values())
         return data
+
+    def _end_day_linked_card_print_values(self):
+        devices_by_method = defaultdict(list)
+        for terminal in self.terminal_ids:
+            devices_by_method[terminal.method_choice_id.id].append((terminal.name, _amount_text(terminal.amount)))
+        return {
+            'card_methods': [{
+                'name': method['name'],
+                'recorded': _amount_text(method['recorded']),
+                'settled': _amount_text(method['settled']),
+                'difference': _signed_amount_text(method['difference']),
+                'devices': devices_by_method[method['id']],
+            } for method in self.get_saved_reconciliation()['methods'] if method['settled'] is not None],
+            'unassigned_terminals': devices_by_method[False],
+            'linked_card_difference': _signed_amount_text(self.card_difference),
+        }
 
     def _end_day_print_line(self, line):
         item = line.item_id

@@ -1,6 +1,6 @@
 /** @odoo-module **/
 
-import { Component, onWillStart, onWillUpdateProps, useExternalListener, useRef, useState } from "@odoo/owl";
+import { Component, onWillDestroy, onWillStart, onWillUpdateProps, useExternalListener, useRef, useState } from "@odoo/owl";
 import { ConfirmationDialog } from "@web/core/confirmation_dialog/confirmation_dialog";
 import { _t } from "@web/core/l10n/translation";
 import { registry } from "@web/core/registry";
@@ -10,22 +10,22 @@ import { useSetupAction } from "@web/search/action_hook";
 import { listView } from "@web/views/list/list_view";
 import { formView } from "@web/views/form/form_view";
 import { EndDayArchive } from "./archive";
-import { EndDayEntryDialog } from "./entry_dialogs";
+import { EndDayEntryDialog, normalizeEndDayAmount } from "./entry_dialogs";
 
 const REPORT = "baseer.end.day.report";
 const SESSION = "baseer.end.day.session.choice";
-const METHOD = "baseer.end.day.method.choice";
 const LINE = "baseer.end.day.line";
 const TERMINAL = "baseer.end.day.terminal";
-const PAYMENT = "baseer.end.day.payment";
+const PAYMENT_REFRESH_MS = 15000;
+const DEVICE_AMOUNT_PATTERN = /^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/;
 const REPORT_FIELDS = [
-    "business_date", "state", "session_choice_ids", "card_method_choice_ids", "note",
+    "business_date", "state", "can_delete_draft", "session_choice_ids", "card_method_choice_ids", "note",
     "prepared_by_id", "currency_id", "deposit_amount", "skewer_deposit",
     "sales_total", "card_total", "terminal_total", "card_difference", "cash_total",
     "custody_total", "custody_remaining", "purchases_total", "purchases_ratio",
     "has_purchases_ratio", "purchases_month_total", "sales_month_total",
     "purchases_month_ratio", "has_purchases_month_ratio", "terminal_ids",
-    "payment_line_ids", "cash_line_ids", "custody_line_ids",
+    "cash_line_ids", "custody_line_ids",
 ];
 const LINE_FIELDS = [
     "type", "item_id", "supplier_id", "employee_id", "is_advance", "amount",
@@ -52,8 +52,9 @@ class EndDayWorkspace extends Component {
             report: {},
             input: {},
             sessions: [],
-            methods: [],
-            payments: [],
+            reconciliation: null,
+            reconciliationError: "",
+            expandedMethod: null,
             terminals: [],
             cash: [],
             custody: [],
@@ -61,8 +62,17 @@ class EndDayWorkspace extends Component {
             sessionSearch: "",
         });
         this.sessionSearchIndex = 0;
-        this.pickers = [useRef("sessionsPicker"), useRef("methodsPicker")];
-        useExternalListener(window, "click", this.closeOutsidePickers, { capture: true });
+        this.sessionsPicker = useRef("sessionsPicker");
+        this.reconciliationRevision = 0;
+        this.nextTerminalKey = 0;
+        this.originalTerminals = new Map();
+        useExternalListener(window, "click", this.closeOutsidePicker, { capture: true });
+        useExternalListener(document, "visibilitychange", () => {
+            if (!document.hidden && this.state.input.sessionIds?.length) {
+                this.queueReconciliation(0);
+            }
+        });
+        onWillDestroy(() => this.invalidateReconciliation());
         useSetupAction({
             beforeLeave: ({ forceLeave } = {}) => this.beforeLeave(forceLeave),
             beforeUnload: (event) => {
@@ -84,11 +94,10 @@ class EndDayWorkspace extends Component {
         return this.state.report.state === "confirmed";
     }
 
-    closeOutsidePickers(event) {
-        for (const { el } of this.pickers) {
-            if (el?.open && !el.contains(event.target)) {
-                el.open = false;
-            }
+    closeOutsidePicker(event) {
+        const { el } = this.sessionsPicker;
+        if (el?.open && !el.contains(event.target)) {
+            el.open = false;
         }
     }
 
@@ -106,13 +115,16 @@ class EndDayWorkspace extends Component {
     }
 
     async load(id) {
+        this.invalidateReconciliation();
+        this.state.reconciliation = null;
+        this.state.reconciliationError = "";
+        this.state.expandedMethod = null;
         this.state.id = id || null;
         if (!id) {
             const defaults = await this.orm.call(REPORT, "default_get", [[
                 "business_date", "deposit_amount", "skewer_deposit", "prepared_by_id",
             ]]);
             this.state.report = { ...defaults, state: "draft" };
-            this.state.payments = [];
             this.state.terminals = [];
             this.state.cash = [];
             this.state.custody = [];
@@ -121,14 +133,21 @@ class EndDayWorkspace extends Component {
             if (!report) {
                 throw new Error(_t("This report is no longer available."));
             }
-            const [payments, terminals, expenses] = await Promise.all([
-                this.readRows(PAYMENT, report.payment_line_ids, ["payment_method_label", "amount"]),
-                this.readRows(TERMINAL, report.terminal_ids, ["name", "amount"]),
+            const [terminals, expenses, reconciliation] = await Promise.all([
+                this.readRows(TERMINAL, report.terminal_ids, ["name", "amount", "method_choice_id"]),
                 this.readRows(LINE, [...report.cash_line_ids, ...report.custody_line_ids], LINE_FIELDS),
+                report.state === "confirmed" ? this.orm.call(REPORT, "get_saved_reconciliation", [[id]]) : null,
             ]);
             this.state.report = report;
-            this.state.payments = payments;
-            this.state.terminals = terminals;
+            this.state.reconciliation = reconciliation;
+            this.state.terminals = terminals.map((device) => ({
+                id: device.id,
+                key: `saved-${device.id}`,
+                name: device.name,
+                amount: String(device.amount),
+                methodId: device.method_choice_id?.[0] || false,
+                methodName: device.method_choice_id?.[1] || "",
+            }));
             this.state.cash = expenses.filter((line) => line.type === "cash");
             this.state.custody = expenses.filter((line) => line.type === "custody");
         }
@@ -141,22 +160,21 @@ class EndDayWorkspace extends Component {
             skewer: data.skewer_deposit || "",
             note: data.note || "",
         };
+        this.originalTerminals = new Map(this.state.terminals.map((device) => [device.id, { ...device }]));
+        this.savedHeader = this.draftHeader();
         this.savedInput = this.inputSignature();
         this.state.sessionSearch = "";
-        const [sessions, methods] = await Promise.all([
-            this.readSessions(""),
-            this.orm.searchRead(METHOD, [["company_id", "=", this.company.id]], ["name"], {
-                limit: 100,
-                order: "name, id",
-            }),
-        ]);
-        this.state.sessions = sessions;
-        this.state.methods = methods;
+        this.state.sessions = await this.readSessions("");
+        if (!this.confirmed && this.state.input.sessionIds.length) {
+            this.queueReconciliation(0);
+        }
     }
 
     inputSignature() {
         const { date, sessionIds, methodIds, deposit, skewer, note } = this.state.input;
-        return JSON.stringify([date, sessionIds, methodIds, Number(deposit), Number(skewer), note || ""]);
+        const devices = this.state.terminals.filter((device) => device.id || device.amount.trim())
+            .map(({ key, amount }) => [key, amount]);
+        return JSON.stringify([date, sessionIds, methodIds, Number(deposit), Number(skewer), note || "", devices]);
     }
 
     get hasPendingChanges() {
@@ -220,23 +238,162 @@ class EndDayWorkspace extends Component {
         return labels.join("، ") || _t("Select sessions");
     }
 
-    get methodLabel() {
-        const ids = this.state.input.methodIds;
-        const labels = this.state.methods.filter((row) => ids.includes(row.id)).map((row) => row.name);
-        return labels.join("، ") || _t("Select card methods");
-    }
-
     async changeDate(event) {
         this.state.input.date = event.target.value;
         this.state.input.sessionIds = [];
         this.state.input.methodIds = [];
         this.state.sessions = [];
+        this.refreshSelectedSessions();
         await this.updateSessions();
     }
 
-    toggleChoice(field, id, checked) {
-        const values = this.state.input[field];
-        this.state.input[field] = checked ? [...values, id] : values.filter((value) => value !== id);
+    toggleSession(id, checked) {
+        const { sessionIds } = this.state.input;
+        this.state.input.sessionIds = checked ? [...sessionIds, id] : sessionIds.filter((value) => value !== id);
+        this.refreshSelectedSessions();
+    }
+
+    refreshSelectedSessions() {
+        this.state.reconciliation = null;
+        this.state.reconciliationError = "";
+        this.state.expandedMethod = null;
+        this.queueReconciliation(80);
+    }
+
+    invalidateReconciliation() {
+        clearTimeout(this.reconciliationTimer);
+        this.reconciliationRevision++;
+    }
+
+    queueReconciliation(delay = 220) {
+        this.invalidateReconciliation();
+        if (!this.confirmed && this.state.input.sessionIds.length) {
+            const revision = this.reconciliationRevision;
+            this.reconciliationTimer = setTimeout(() => this.readReconciliation(revision), delay);
+        }
+    }
+
+    async readReconciliation(revision) {
+        if (revision !== this.reconciliationRevision || document.hidden) {
+            return;
+        }
+        if (this.reconciliationInFlight || this.state.busy) {
+            this.reconciliationTimer = setTimeout(() => this.readReconciliation(revision), 240);
+            return;
+        }
+        const devices = this.state.terminals.filter((device) => device.methodId).flatMap((device) => {
+            const amount = normalizeEndDayAmount(device.amount);
+            return DEVICE_AMOUNT_PATTERN.test(amount) ? [{ method_id: device.methodId, amount }] : [];
+        });
+        this.reconciliationInFlight = true;
+        try {
+            const data = await this.orm.call(REPORT, "preview_reconciliation", [
+                this.state.input.date, this.state.input.sessionIds, devices, this.state.id || false,
+            ]);
+            if (revision === this.reconciliationRevision) {
+                this.state.reconciliation = data;
+                this.state.reconciliationError = "";
+                if (data.has_open_sessions) {
+                    this.queueReconciliation(PAYMENT_REFRESH_MS);
+                }
+            }
+        } catch (error) {
+            if (revision === this.reconciliationRevision) {
+                this.state.reconciliationError = error?.data?.message || _t("Could not refresh session payments.");
+                this.queueReconciliation(PAYMENT_REFRESH_MS);
+            }
+        } finally {
+            this.reconciliationInFlight = false;
+        }
+    }
+
+    get paymentMethods() {
+        return this.state.reconciliation?.methods || [];
+    }
+
+    get canShowRatios() {
+        const { reconciliation, report, input } = this.state;
+        return this.confirmed || (reconciliation && report.business_date === input.date
+            && reconciliation.sales_total === report.sales_total
+            && input.sessionIds.length === report.session_choice_ids?.length
+            && input.sessionIds.every((id) => report.session_choice_ids.includes(id)));
+    }
+
+    get legacyTerminals() {
+        return this.state.terminals.filter((device) => !device.methodId);
+    }
+
+    get orphanedTerminals() {
+        if (!this.state.reconciliation && this.state.input.sessionIds.length) {
+            return [];
+        }
+        const methods = new Set(this.paymentMethods.map((method) => method.id));
+        return this.state.terminals.filter((device) => device.methodId && (device.id || device.amount.trim())
+            && !methods.has(device.methodId));
+    }
+
+    methodName(method) {
+        const duplicate = this.paymentMethods.some((entry) => entry.id !== method.id && entry.name === method.name);
+        return duplicate ? `${method.name} · ${method.id}` : method.name;
+    }
+
+    devicesFor(methodId) {
+        return this.state.terminals.filter((device) => device.methodId === methodId);
+    }
+
+    toggleMethod(method) {
+        const open = this.state.expandedMethod !== method.id;
+        this.state.expandedMethod = open ? method.id : null;
+        if (open && !this.confirmed && !this.devicesFor(method.id).length) {
+            this.addDevice(method);
+        }
+    }
+
+    addDevice(method) {
+        const names = new Set(this.state.terminals.map((device) => device.name));
+        let number = 1;
+        while (names.has(String(number))) {
+            number++;
+        }
+        this.state.terminals.push({
+            id: null, key: `new-${++this.nextTerminalKey}`, name: String(number), amount: "",
+            methodId: method.id, methodName: method.name,
+        });
+    }
+
+    editDevice(device, event) {
+        device.amount = event.target.value;
+        this.queueReconciliation();
+    }
+
+    removeDevice(device) {
+        this.state.terminals = this.state.terminals.filter((entry) => entry.key !== device.key);
+        this.queueReconciliation(0);
+    }
+
+    get deviceCommands() {
+        const commands = [];
+        const currentIds = new Set(this.state.terminals.map((device) => device.id));
+        for (const [id, device] of this.originalTerminals) {
+            if (device.methodId && !currentIds.has(id)) {
+                commands.push([2, id, 0]);
+            }
+        }
+        for (const device of this.state.terminals.filter((entry) => entry.methodId)) {
+            const amount = normalizeEndDayAmount(device.amount);
+            if (!amount && !device.id) {
+                continue;
+            }
+            if (!DEVICE_AMOUNT_PATTERN.test(amount)) {
+                throw new Error(_t("Enter a valid device amount, or remove the device."));
+            }
+            if (!device.id) {
+                commands.push([0, 0, { name: device.name, amount, method_choice_id: device.methodId }]);
+            } else if (Number(amount) !== Number(this.originalTerminals.get(device.id).amount)) {
+                commands.push([1, device.id, { amount }]);
+            }
+        }
+        return commands;
     }
 
     showAmountPlaceholder(field) {
@@ -247,6 +404,10 @@ class EndDayWorkspace extends Component {
 
     money(value) {
         return numberFormat.format(value ?? 0);
+    }
+
+    variance(value) {
+        return value == null ? "—" : `${value > 0 ? "+" : ""}${this.money(value)}`;
     }
 
     showError(error) {
@@ -272,12 +433,9 @@ class EndDayWorkspace extends Component {
         }
     }
 
-    async persistDraft() {
+    draftHeader() {
         const input = this.state.input;
-        if (!input.date) {
-            throw new Error(_t("Select the business date."));
-        }
-        const values = {
+        return {
             business_date: input.date,
             session_choice_ids: [[6, 0, input.sessionIds]],
             card_method_choice_ids: [[6, 0, input.methodIds]],
@@ -285,19 +443,32 @@ class EndDayWorkspace extends Component {
             skewer_deposit: Number(input.skewer) || 0,
             note: input.note,
         };
-        if (this.state.id) {
-            await this.orm.write(REPORT, [this.state.id], values);
-        } else {
-            const [id] = await this.orm.create(REPORT, [values]);
-            this.state.id = id;
-            this.props.updateActionState?.({ resId: id });
-        }
-        this.savedInput = this.inputSignature();
-        return this.state.id;
     }
 
-    readSales() {
-        return this.run(async () => this.load(await this.persistDraft()));
+    async persistDraft({ confirm = false, field, command } = {}) {
+        if (!this.state.input.date) {
+            throw new Error(_t("Select the business date."));
+        }
+        const header = this.draftHeader();
+        const values = this.state.id ? Object.fromEntries(Object.entries(header).filter(([key, value]) =>
+            JSON.stringify(value) !== JSON.stringify(this.savedHeader?.[key]))) : header;
+        const commands = this.deviceCommands;
+        if (commands.length) {
+            values.terminal_ids = commands;
+        }
+        if (field) {
+            values[field] = [...(values[field] || []), command];
+        }
+        const expectedDevices = (values.terminal_ids || []).filter(([operation]) => operation !== 0)
+            .map(([, id]) => {
+                const original = this.originalTerminals.get(id);
+                return { id, amount: original.amount, method_id: original.methodId };
+            });
+        this.state.id = await this.orm.call(REPORT, "save_reconciliation_report", [
+            values, this.state.id || false, confirm, expectedDevices,
+        ]);
+        this.props.updateActionState?.({ resId: this.state.id });
+        return this.state.id;
     }
 
     save() {
@@ -305,34 +476,40 @@ class EndDayWorkspace extends Component {
             if (!this.state.input.sessionIds.length) {
                 throw new Error(_t("Select the business date and at least one session."));
             }
-            const id = await this.persistDraft();
-            await this.orm.call(REPORT, "action_confirm", [[id]]);
-            await this.load(id);
+            await this.load(await this.persistDraft({ confirm: true }));
             this.notification.add(_t("Report saved."), { type: "success" });
         });
     }
 
+    deleteDraft() {
+        this.dialog.add(ConfirmationDialog, {
+            title: _t("Delete draft"),
+            body: _t("Delete this draft and its entries?"),
+            confirmLabel: _t("Delete draft"),
+            confirm: () => this.run(async () => {
+                await this.orm.unlink(REPORT, [this.state.id]);
+                this.savedInput = null;
+                this.invalidateReconciliation();
+                await this.showArchive();
+                this.notification.add(_t("Draft deleted."), { type: "success" });
+            }, true),
+        });
+    }
+
     openEntry(kind, entry = null) {
-        const model = kind === "terminal" ? TERMINAL : LINE;
+        const field = { terminal: "terminal_ids", cash: "cash_line_ids", custody: "custody_line_ids" }[kind];
         this.dialog.add(EndDayEntryDialog, {
             kind,
             companyId: this.company.id,
             currencyLabel: this.state.report.currency_id?.[1] || "",
             entry,
             onSave: (values) => this.run(async () => {
-                const reportId = await this.persistDraft();
-                if (entry) {
-                    await this.orm.write(model, [entry.id], values);
-                } else {
-                    const context = kind === "terminal" ? {} : { type: kind };
-                    await this.orm.create(model, [{ ...values, ...context, report_id: reportId }]);
-                }
-                await this.load(reportId);
+                const newValues = kind === "terminal" ? values : { ...values, type: kind };
+                const command = entry ? [1, entry.id, values] : [0, 0, newValues];
+                await this.load(await this.persistDraft({ field, command }));
             }, true),
             onRemove: entry ? () => this.run(async () => {
-                const reportId = await this.persistDraft();
-                await this.orm.unlink(model, [entry.id]);
-                await this.load(reportId);
+                await this.load(await this.persistDraft({ field, command: [2, entry.id, 0] }));
             }, true) : undefined,
         });
     }

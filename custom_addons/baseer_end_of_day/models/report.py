@@ -851,7 +851,7 @@ class EndDayTerminal(models.Model):
             _validate_money(vals['amount'], self.env._)
         with self.env.cr.savepoint():
             result = super().write(vals)
-            self._check_method_sources(check_entry_count='method_choice_id' in vals)
+            self._check_method_sources(check_entry_count='method_choice_id' in vals or 'name' in vals)
             return result
 
     def _check_method_sources(self, *, check_entry_count):
@@ -861,10 +861,19 @@ class EndDayTerminal(models.Model):
             method_ids = set(entries.method_choice_id.ids)
             report._check_terminal_methods(method_ids, {method_id for method_id, _ in payments})
             if check_entry_count:
-                direct_method_ids = method_ids - report._bank_terminal_method_ids(method_ids)
-                lines_by_method = report.terminal_ids.grouped(lambda line: line.method_choice_id.id)
-                if any(len(lines_by_method[method_id]) > 1 for method_id in direct_method_ids):
-                    raise ValidationError(_('Only one settlement amount can be entered for a non-bank payment method.'))
+                entries._check_direct_settlements(report, method_ids)
+
+    def _check_direct_settlements(self, report, method_ids):
+        direct_method_ids = method_ids - report._bank_terminal_method_ids(method_ids)
+        lines_by_method = report.terminal_ids.grouped(lambda line: line.method_choice_id.id)
+        for method_id in sorted(direct_method_ids):
+            entries = lines_by_method[method_id]
+            if len(entries) > 1:
+                raise ValidationError(_('Only one settlement amount can be entered for a non-bank payment method.'))
+            # The existing unique report/name constraint also serializes concurrent direct inputs.
+            name = f'Payment settlement {method_id}'
+            if entries.name != name:
+                super(EndDayTerminal, entries).write({'name': name})
 
 
 class EndDayPayment(models.Model):

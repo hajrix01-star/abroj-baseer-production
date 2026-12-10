@@ -295,6 +295,10 @@ class TestEndDayReport(TransactionCase):
         report.write({'terminal_ids': [Command.create({
             'name': payment.name, 'method_choice_id': payment.id, 'amount': amount,
         }) for payment, amount in [(transfer, 11), (cash, 38)]]})
+        transfer_entry = report.terminal_ids.filtered(lambda line: line.method_choice_id.id == transfer.id)
+        self.assertEqual(transfer_entry.name, f'Payment settlement {transfer.id}')
+        transfer_entry.name = 'Changed settlement name'
+        self.assertEqual(transfer_entry.name, f'Payment settlement {transfer.id}')
         with self.assertRaisesRegex(ValidationError, 'Only one settlement amount'):
             report.write({'terminal_ids': [Command.create({
                 'name': '3', 'method_choice_id': transfer.id, 'amount': 10,

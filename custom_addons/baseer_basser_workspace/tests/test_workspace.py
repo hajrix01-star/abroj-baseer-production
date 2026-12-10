@@ -113,7 +113,7 @@ class BasserWorkspaceCase(TransactionCase):
         self.assertFalse(item.active)
 
     def test_basser_t00_pos_cashier_gets_pos_and_end_day_report(self):
-        """Expose the dashboard and the exact report action to the POS cashier role."""
+        """Expose the POS dashboard card and the report in the sidebar."""
         cashier = self._user('pos_cashier')
         pos_menu = self.env.ref(
             'baseer_basser_workspace.menu_pos_cashier_point_of_sale_dashboard'
@@ -144,23 +144,33 @@ class BasserWorkspaceCase(TransactionCase):
         pos_item = self.env.ref(
             'baseer_basser_workspace.workspace_item_pos_cashier_point_of_sale'
         )
-        report_item = self.env.ref('baseer_basser_workspace.workspace_item_pos_cashier_end_day_report')
+        report_item = self.env.ref('baseer_basser_workspace.workspace_item_branch_manager_end_day_report')
         report_action = self.env.ref('baseer_end_of_day.action_end_day_report')
-        expected = {pos_item.id, report_item.id} | self._custody_cash_item_ids('pos_cashier', cashier)
+        report_menu = self.env.ref('baseer_basser_workspace.menu_basser_end_day_report')
+        self.assertEqual(report_menu.parent_id, self.env.ref('baseer_basser_workspace.menu_basser_root'))
+        self.assertEqual(report_menu.action, report_action)
+        menus = self.env['ir.ui.menu']
+        self.assertIn(report_menu.id, menus.with_user(cashier)._visible_menu_ids())
+        self.assertIn(report_menu.id, menus.with_user(self._user('owner'))._visible_menu_ids())
+        manager = self._user('cashier')
+        self.assertIn(report_menu.id, menus.with_user(manager)._visible_menu_ids())
+        self.assertNotIn(report_menu.id, menus.with_user(self._user('accountant'))._visible_menu_ids())
+        expected = {pos_item.id} | self._custody_cash_item_ids('pos_cashier', cashier)
         self.assertSetEqual(item_ids, expected)
-        self.assertEqual(workspace_model.open_workspace_item(report_item.id), {'action_id': report_action.id})
         self.env['baseer.end.day.report'].with_user(cashier).check_access('create')
         self.assertFalse(cashier.has_group('account.group_account_invoice'))
         with self.assertRaises(AccessError):
-            workspace_model.with_user(self._user('cashier')).open_workspace_item(report_item.id)
+            workspace_model.open_workspace_item(report_item.id)
         opened = workspace_model.open_workspace_item(pos_item.id)
         self.assertEqual(opened['action_id'], native_dashboard.id)
         self.assertEqual(opened['action_id'], pos_menu.action.id)
         self.assertNotEqual(opened['action_id'], forbidden_config_list.action.id)
         self.assertIn('kanban', native_dashboard.view_mode.split(','))
+        manager_workspace = workspace_model.with_user(manager)
+        self.assertEqual(manager_workspace.open_workspace_item(report_item.id), {'action_id': report_action.id})
         report_item.menu_id.action = native_dashboard
         with self.assertRaises(AccessError):
-            workspace_model.open_workspace_item(report_item.id)
+            manager_workspace.open_workspace_item(report_item.id)
         with self.assertRaises(AccessError):
             workspace_model.open_workspace_item(
                 self.env.ref(
@@ -206,6 +216,7 @@ class BasserWorkspaceCase(TransactionCase):
         expected = {
             self.env.ref('baseer_basser_workspace.workspace_item_branch_manager_representative_advances').id,
             self.env.ref('baseer_basser_workspace.workspace_item_branch_manager_point_of_sale').id,
+            self.env.ref('baseer_basser_workspace.workspace_item_branch_manager_end_day_report').id,
             self.env.ref('baseer_basser_workspace.workspace_item_cashier_new_procurement').id,
             self.env.ref('baseer_basser_workspace.workspace_item_cashier_procurement_requests').id,
             self.env.ref('baseer_basser_workspace.workspace_item_cashier_advances').id,

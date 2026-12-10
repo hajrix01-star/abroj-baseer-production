@@ -1009,3 +1009,9 @@ msgstr "تقدر تعدّل الحقول المسموح بتعديلها في ا
 #: code:addons/baseer_end_of_day/models/report.py:0
 msgid "A device changed while you were editing. Reopen the draft before saving."
 msgstr "تغيّر أحد الأجهزة أثناء التعديل. أعد فتح المسودة قبل الحفظ."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "Devices can only be added to a bank payment method."
+msgstr "تقدر تضيف أجهزة لطريقة دفع البنك فقط."

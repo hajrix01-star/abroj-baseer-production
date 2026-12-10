@@ -47,8 +47,11 @@ class TestEndDayReport(TransactionCase):
             'amount': amount,
         })
 
-    def _session(self, business_date=None):
-        config = self.env['pos.config'].create({'name': 'End-of-day test POS'})
+    def _session(self, business_date=None, payment_methods=None):
+        values = {'name': 'End-of-day test POS'}
+        if payment_methods is not None:
+            values['payment_method_ids'] = [Command.set(payment_methods.ids)]
+        config = self.env['pos.config'].create(values)
         config.open_ui()
         self.assertTrue(config.current_session_id)
         session = config.current_session_id
@@ -216,9 +219,14 @@ class TestEndDayReport(TransactionCase):
         self.assertEqual(session.state, initial_session_state)
 
     def test_reconciliation_previews_and_saves_only_actual_session_payments(self):
-        session = self._session()
-        method = session.config_id.payment_method_ids[:1]
-        self.assertTrue(method)
+        journal = self.env['account.journal'].search([
+            ('company_id', '=', self.company.id), ('type', '=', 'bank'),
+        ], limit=1)
+        method, transfer = self.env['pos.payment.method'].create([
+            {'name': name, 'company_id': self.company.id, 'journal_id': journal.id}
+            for name in ('Bank', 'Transfer')
+        ])
+        session = self._session(payment_methods=method | transfer)
         unused = self.env['pos.payment.method'].create({
             'name': method.name, 'company_id': self.company.id, 'active': False,
         })
@@ -227,29 +235,35 @@ class TestEndDayReport(TransactionCase):
         })
         sale = self._order(session, 350, 'draft')
         refund = self._order(session, -6, 'draft')
+        transfer_order = self._order(session, 1, 'draft')
         self.env['pos.payment'].create([
             {'pos_order_id': sale.id, 'payment_method_id': method.id, 'amount': 3500},
             {'pos_order_id': refund.id, 'payment_method_id': method.id, 'amount': -60},
+            {'pos_order_id': transfer_order.id, 'payment_method_id': transfer.id, 'amount': 10},
         ])
         sale.write({'state': 'done', 'amount_paid': 3500})
         refund.write({'state': 'done', 'amount_paid': -60})
+        transfer_order.write({'state': 'done', 'amount_paid': 10})
         Reports = self.env['baseer.end.day.report'].with_user(self.cashier)
         day = '2026-02-02'
         report_count = Reports.search_count([])
         initial_session_state = session.read(['state', 'stop_at'])
         blank = Reports.preview_reconciliation(day, session.ids)
+        transfer_row = {'id': transfer.id, 'name': transfer.name, 'accepts_devices': False,
+                        'recorded': 10, 'settled': None, 'difference': None}
         self.assertEqual(blank, {
-            'sales_total': 3440, 'currency': self.company.currency_id.name, 'has_open_sessions': True,
-            'methods': [{'id': method.id, 'name': method.name, 'recorded': 3440,
-                         'settled': None, 'difference': None}],
+            'sales_total': 3450, 'currency': self.company.currency_id.name, 'has_open_sessions': True,
+            'methods': [{'id': method.id, 'name': method.name, 'accepts_devices': True,
+                         'recorded': 3440, 'settled': None, 'difference': None}, transfer_row],
         })
         zero = Reports.preview_reconciliation(day, session.ids, [
             {'method_id': method.id, 'amount': '0'},
             {'method_id': unused.id, 'amount': '100'},
         ])['methods']
         self.assertEqual(zero, [{
-            'id': method.id, 'name': method.name, 'recorded': 3440, 'settled': 0, 'difference': -3440,
-        }])
+            'id': method.id, 'name': method.name, 'accepts_devices': True,
+            'recorded': 3440, 'settled': 0, 'difference': -3440,
+        }, transfer_row])
         inputs = [{'method_id': method.id, 'amount': amount} for amount in ('2400.11', '1599.89')]
         settled = Reports.preview_reconciliation(day, session.ids, inputs)['methods'][0]
         self.assertEqual((settled['recorded'], settled['settled'], settled['difference']), (3440, 4000, 560))
@@ -269,6 +283,12 @@ class TestEndDayReport(TransactionCase):
         })
         self.assertFalse(report.card_method_ids)
         self.assertEqual((report.card_total, report.terminal_total, report.card_difference), (3440, 4000, 560))
+        with self.assertRaisesRegex(ValidationError, 'Devices can only be added to a bank payment method'):
+            report.write({'terminal_ids': [Command.create({
+                'name': '3', 'method_choice_id': transfer.id, 'amount': 10,
+            })]})
+        with self.assertRaisesRegex(ValidationError, 'Devices can only be added to a bank payment method'):
+            report.terminal_ids[0].method_choice_id = transfer.id
         with self.assertRaises(ValidationError):
             report.terminal_ids[0].method_choice_id = unused.id
         with self.assertRaises(ValidationError):
@@ -286,7 +306,7 @@ class TestEndDayReport(TransactionCase):
         self.assertEqual(Reports.save_reconciliation_report(update, report.id, False, fresh), report.id)
         self.assertEqual(first.amount, 2400.11)
         self.assertEqual(Reports.save_reconciliation_report({'note': 'Reconciled'}, report.id), report.id)
-        self.assertEqual(report.get_saved_reconciliation()['methods'], [settled])
+        self.assertEqual(report.get_saved_reconciliation()['methods'], [settled, transfer_row])
         with self.assertRaises(UserError):
             Reports.preview_reconciliation(day, session.ids, report_id=report.id)
 

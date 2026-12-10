@@ -83,7 +83,7 @@
                                         <t t-set="devices" t-value="devicesFor(method.id)"/>
                                         <tr>
                                             <th scope="row">
-                                                <button t-if="!confirmed || devices.length" class="o_eod_method_toggle" type="button"
+                                                <button t-if="(!confirmed &amp;&amp; method.accepts_devices) || devices.length" class="o_eod_method_toggle" type="button"
                                                         t-on-click="() => this.toggleMethod(method)" t-att-aria-expanded="expanded ? 'true' : 'false'"
                                                         t-att-aria-controls="'o_eod_devices_' + method.id">
                                                     <i class="fa" t-att-class="expanded ? 'fa-angle-down' : 'fa-angle-right'" aria-hidden="true"/>
@@ -102,7 +102,7 @@
                                                 <div class="o_eod_device_panel">
                                                     <header>
                                                         <strong>Devices</strong>
-                                                        <button t-if="!confirmed" type="button" class="o_eod_button" t-att-disabled="state.busy"
+                                                        <button t-if="!confirmed &amp;&amp; method.accepts_devices" type="button" class="o_eod_button" t-att-disabled="state.busy"
                                                                 t-on-click="() => this.addDevice(method)">
                                                             <i class="fa fa-plus" aria-hidden="true"/><span>Add terminal</span>
                                                         </button>

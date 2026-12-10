@@ -344,12 +344,15 @@ class EndDayWorkspace extends Component {
     toggleMethod(method) {
         const open = this.state.expandedMethod !== method.id;
         this.state.expandedMethod = open ? method.id : null;
-        if (open && !this.confirmed && !this.devicesFor(method.id).length) {
+        if (open && !this.devicesFor(method.id).length) {
             this.addDevice(method);
         }
     }
 
     addDevice(method) {
+        if (this.confirmed || !method.accepts_devices) {
+            return;
+        }
         const names = new Set(this.state.terminals.map((device) => device.name));
         let number = 1;
         while (names.has(String(number))) {

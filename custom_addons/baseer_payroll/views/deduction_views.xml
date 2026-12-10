@@ -39,7 +39,7 @@
                 </header>
                 <sheet>
                     <field name="currency_id" invisible="1"/>
-                    <div class="oe_title"><h1><field name="name" placeholder="Employee Deduction"/></h1></div>
+                    <div class="oe_title"><h1><field name="name" required="0" placeholder="Employee Deduction"/></h1></div>
                     <group>
                         <group>
                             <field name="company_id"/>

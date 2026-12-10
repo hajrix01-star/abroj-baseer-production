@@ -25,13 +25,13 @@ BASEER_WORKSPACE_TARGET_POLICY = {
             'action_type': 'ir.actions.act_window',
             'icon': 'fa fa-shopping-cart',
         },
+    },
+    'cashier': {
         'baseer_end_of_day.menu_end_day_reports': {
             'action_type': 'ir.actions.act_window',
             'action_xmlid': 'baseer_end_of_day.action_end_day_report',
             'icon': 'fa fa-file-text-o',
         },
-    },
-    'cashier': {
         'baseer_custody_cash_check.menu_custody_cash_check': {
             'action_type': 'ir.actions.client',
             'tag': 'baseer_ccc_dashboard',

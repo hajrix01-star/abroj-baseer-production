@@ -516,7 +516,8 @@ class EndDayReport(models.Model):
             ('journal_id.type', '=', 'bank'),
         ])
         bank_names = {'bank', 'بنك'}
-        return {method.id for lang in ('en_US', 'ar_001') for method in methods.with_context(lang=lang)
+        languages = {'en_US', 'ar_001'}.intersection(code for code, _name in self.env['res.lang'].get_installed())
+        return {method.id for lang in languages for method in methods.with_context(lang=lang)
                 if (method.name or '').strip().casefold() in bank_names}
 
     @api.model

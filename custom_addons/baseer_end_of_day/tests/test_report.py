@@ -226,9 +226,9 @@ class TestEndDayReport(TransactionCase):
             {'name': name, 'company_id': self.company.id, 'journal_id': journal.id}
             for name in ('Bank', 'Transfer')
         ])
-        cash_journal = self.env['account.journal'].search([
-            ('company_id', '=', self.company.id), ('type', '=', 'cash'),
-        ], limit=1)
+        cash_journal = self.env['account.journal'].create({
+            'name': 'End-of-day test cash', 'code': 'EODTC', 'type': 'cash', 'company_id': self.company.id,
+        })
         cash = self.env['pos.payment.method'].create({
             'name': 'Cash', 'company_id': self.company.id, 'journal_id': cash_journal.id,
         })

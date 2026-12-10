@@ -507,6 +507,20 @@ class EndDayReport(models.Model):
         return rows[0][1], rows[1:]
 
     @api.model
+    def _bank_terminal_method_ids(self, method_ids):
+        company = self.env.company
+        methods = self.env['pos.payment.method'].sudo().with_context(
+            allowed_company_ids=[company.id], active_test=False,
+        ).search([
+            ('id', 'in', list(method_ids)), ('company_id', '=', company.id),
+            ('journal_id.type', '=', 'bank'),
+        ])
+        bank_names = {'bank', 'بنك'}
+        languages = {'en_US', 'ar_001'}.intersection(code for code, _name in self.env['res.lang'].get_installed())
+        return {method.id for lang in languages for method in methods.with_context(lang=lang)
+                if (method.name or '').strip().casefold() in bank_names}
+
+    @api.model
     def _reconciliation_payload(self, sales, payments, settlements, *, has_open_sessions=False,
                                 saved=False):
         methods = self.env['baseer.end.day.method.choice'].search_read([
@@ -516,6 +530,7 @@ class EndDayReport(models.Model):
         names = {method['id']: method['name'] for method in methods}
         if not saved and len(names) != len(payments):
             raise AccessError(_('Select sources belonging to the active company.'))
+        bank_method_ids = self._bank_terminal_method_ids(names)
         currency = self.env.company.currency_id
         result = []
         for method_id, amount in payments:
@@ -524,6 +539,7 @@ class EndDayReport(models.Model):
             result.append({
                 'id': method_id,
                 'name': names.get(method_id) or _('Unknown payment method'),
+                'accepts_devices': method_id in bank_method_ids,
                 'recorded': float(recorded),
                 'settled': float(settled) if settled is not None else None,
                 'difference': float(settled - recorded) if settled is not None else None,
@@ -827,7 +843,7 @@ class EndDayTerminal(models.Model):
             _validate_money(vals.get('amount', self.env.context.get('default_amount', 0)), self.env._)
         with self.env.cr.savepoint():
             entries = super().create(vals_list)
-            entries._check_method_sources()
+            entries._check_method_sources(check_bank=True)
             return entries
 
     def write(self, vals):
@@ -835,14 +851,17 @@ class EndDayTerminal(models.Model):
             _validate_money(vals['amount'], self.env._)
         with self.env.cr.savepoint():
             result = super().write(vals)
-            self._check_method_sources()
+            self._check_method_sources(check_bank='method_choice_id' in vals or 'report_id' in vals)
             return result
 
-    def _check_method_sources(self):
+    def _check_method_sources(self, *, check_bank):
         for report, entries in self.filtered('method_choice_id').grouped('report_id').items():
             sessions = report._check_source_selection('pos.session', set(report.session_ids.ids))
             _sales, payments = report._read_pos_totals(sessions)
-            report._check_terminal_methods(entries.method_choice_id.ids, {method_id for method_id, _ in payments})
+            method_ids = set(entries.method_choice_id.ids)
+            report._check_terminal_methods(method_ids, {method_id for method_id, _ in payments})
+            if check_bank and method_ids != report._bank_terminal_method_ids(method_ids):
+                raise ValidationError(_('Devices can only be added to a bank payment method.'))
 
 
 class EndDayPayment(models.Model):

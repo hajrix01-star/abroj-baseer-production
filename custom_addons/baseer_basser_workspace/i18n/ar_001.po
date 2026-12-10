@@ -77,6 +77,16 @@ msgid "Open the active company's point of sale."
 msgstr "فتح نقطة البيع للشركة النشطة."
 
 #. module: baseer_basser_workspace
+#: model:baseer.basser.workspace.item,name:baseer_basser_workspace.workspace_item_pos_cashier_end_day_report
+msgid "End-of-Day Report"
+msgstr "تقرير نهاية اليوم"
+
+#. module: baseer_basser_workspace
+#: model:baseer.basser.workspace.item,description:baseer_basser_workspace.workspace_item_pos_cashier_end_day_report
+msgid "Reconcile payments and view end-of-day reports for the active company."
+msgstr "مطابقة الدفعات وعرض تقارير نهاية اليوم للشركة النشطة."
+
+#. module: baseer_basser_workspace
 #: model:ir.model.fields.selection,name:baseer_basser_workspace.selection__baseer_basser_workspace_section__role__cashier
 msgid "Branch Manager"
 msgstr "مدير الفرع"

@@ -11,7 +11,7 @@ class BasserWorkspaceCase(TransactionCase):
         super().__init__(methodName)
         # The optional module depends on this one and loads later in the registry.
         if methodName in {
-            'test_basser_t00_pos_cashier_gets_only_the_native_pos_dashboard',
+            'test_basser_t00_pos_cashier_gets_pos_and_end_day_report',
             'test_basser_t01_cashier_gets_only_seeded_shortcuts_and_native_actions',
             'test_basser_t01a_accountant_gets_current_representative_petty_cash',
         }:
@@ -112,8 +112,8 @@ class BasserWorkspaceCase(TransactionCase):
             item.write({'active': True})
         self.assertFalse(item.active)
 
-    def test_basser_t00_pos_cashier_gets_only_the_native_pos_dashboard(self):
-        """A POS-only cashier reaches the native dashboard, never config list."""
+    def test_basser_t00_pos_cashier_gets_pos_and_end_day_report(self):
+        """Expose the dashboard and the exact report action to the POS cashier role."""
         cashier = self._user('pos_cashier')
         pos_menu = self.env.ref(
             'baseer_basser_workspace.menu_pos_cashier_point_of_sale_dashboard'
@@ -144,13 +144,23 @@ class BasserWorkspaceCase(TransactionCase):
         pos_item = self.env.ref(
             'baseer_basser_workspace.workspace_item_pos_cashier_point_of_sale'
         )
-        expected = {pos_item.id} | self._custody_cash_item_ids('pos_cashier', cashier)
+        report_item = self.env.ref('baseer_basser_workspace.workspace_item_pos_cashier_end_day_report')
+        report_action = self.env.ref('baseer_end_of_day.action_end_day_report')
+        expected = {pos_item.id, report_item.id} | self._custody_cash_item_ids('pos_cashier', cashier)
         self.assertSetEqual(item_ids, expected)
+        self.assertEqual(workspace_model.open_workspace_item(report_item.id), {'action_id': report_action.id})
+        self.env['baseer.end.day.report'].with_user(cashier).check_access('create')
+        self.assertFalse(cashier.has_group('account.group_account_invoice'))
+        with self.assertRaises(AccessError):
+            workspace_model.with_user(self._user('cashier')).open_workspace_item(report_item.id)
         opened = workspace_model.open_workspace_item(pos_item.id)
         self.assertEqual(opened['action_id'], native_dashboard.id)
         self.assertEqual(opened['action_id'], pos_menu.action.id)
         self.assertNotEqual(opened['action_id'], forbidden_config_list.action.id)
         self.assertIn('kanban', native_dashboard.view_mode.split(','))
+        report_item.menu_id.action = native_dashboard
+        with self.assertRaises(AccessError):
+            workspace_model.open_workspace_item(report_item.id)
         with self.assertRaises(AccessError):
             workspace_model.open_workspace_item(
                 self.env.ref(

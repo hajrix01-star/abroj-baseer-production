@@ -1,7 +1,7 @@
 {
     'name': 'Baseer Workspace',
     'summary': 'Role-curated navigation to approved Baseer operations',
-    'version': '19.0.1.0.24',
+    'version': '19.0.1.0.25',
     'category': 'Productivity',
     'author': 'Baseer',
     'license': 'LGPL-3',
@@ -11,6 +11,7 @@
         'baseer_sales_heat_calendar',
         'baseer_purchase_expense_dashboard',
         'baseer_purchase_daily_report',
+        'baseer_end_of_day',
     ],
     'data': [
         'security/ir.model.access.csv',

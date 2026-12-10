@@ -13,10 +13,8 @@ MAX_WORKSPACE_ITEMS = 40
 # the role below; extending the catalogue is an auditable code change.
 BASEER_WORKSPACE_TARGET_POLICY = {
     # POS cashiers are intentionally separate from the branch-operations
-    # cashier role below.  Their one approved route is Odoo's POS dashboard
-    # (the Kanban action), not the `pos.config` backend list.  The latter
-    # exposes configuration navigation such as printer settings and was never
-    # an appropriate cashier entry point.
+    # cashier role below.  Use Odoo's POS dashboard rather than the
+    # `pos.config` backend list, which exposes cashier-unrelated settings.
     'pos_cashier': {
         'baseer_custody_cash_check.menu_custody_cash_check': {
             'action_type': 'ir.actions.client',
@@ -26,6 +24,11 @@ BASEER_WORKSPACE_TARGET_POLICY = {
         'baseer_basser_workspace.menu_pos_cashier_point_of_sale_dashboard': {
             'action_type': 'ir.actions.act_window',
             'icon': 'fa fa-shopping-cart',
+        },
+        'baseer_end_of_day.menu_end_day_reports': {
+            'action_type': 'ir.actions.act_window',
+            'action_xmlid': 'baseer_end_of_day.action_end_day_report',
+            'icon': 'fa fa-file-text-o',
         },
     },
     'cashier': {
@@ -233,6 +236,9 @@ class BasserWorkspaceSection(models.Model):
         # target model or lets the browser choose an action.
         action = menu.sudo().action
         if not spec or not action or action.type != spec['action_type']:
+            return False
+        action_xmlid = spec.get('action_xmlid')
+        if action_xmlid and action != self.env.ref(action_xmlid, raise_if_not_found=False):
             return False
         if action.type == 'ir.actions.client':
             if not action.tag or action.tag != spec.get('tag'):

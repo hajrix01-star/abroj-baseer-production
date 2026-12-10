@@ -335,6 +335,64 @@ class PayrollSplitSettlementMobile(SplitSettlementBrowserJourney, HttpCase):
     browser_size = '375x812'
     touch_enabled = True
 
+    def test_employee_deduction_approves_without_optional_details(self):
+        self.env['res.lang']._activate_lang('ar_001')
+        admin = self.env.ref('base.user_admin')
+        admin.write({'lang': 'ar_001', 'password': admin.login})
+        employee = self.employees[1]
+        action = self.env.ref('baseer_payroll.action_employee_deductions')
+        script = r"""
+        (async () => {
+            const field = name => document.querySelector('.o_form_view .o_field_widget[name="' + name + '"]');
+            const visible = element => element.getClientRects().length && getComputedStyle(element).visibility === 'visible';
+            const wait = async (predicate, description) => {
+                const deadline = performance.now() + 15000;
+                while (performance.now() < deadline) {
+                    const result = predicate();
+                    if (result) return result;
+                    await new Promise(resolve => setTimeout(resolve, 50));
+                }
+                const invalid = [...document.querySelectorAll('.o_field_invalid[name]')].map(node => node.getAttribute('name'));
+                throw new Error('Employee deduction timeout: ' + description + '; invalid fields: ' + invalid.join(','));
+            };
+            const input = (element, value) => {
+                element.focus();
+                element.value = value;
+                element.dispatchEvent(new Event('input', {bubbles: true}));
+            };
+            const employee = __EMPLOYEE__;
+            const companyInput = await wait(() => field('employee_id')?.querySelector('input'), 'employee input');
+            input(companyInput, employee);
+            const employeeOption = await wait(() => [...document.querySelectorAll('.o-autocomplete--dropdown-menu .dropdown-item')]
+                .find(node => visible(node) && node.textContent.trim() === employee), 'employee match');
+            employeeOption.click();
+            const reason = await wait(() => field('reason')?.querySelector('.o_select_menu_toggler'), 'reason dropdown');
+            reason.click();
+            const hygiene = await wait(() => [...document.querySelectorAll('.o_select_menu_item')]
+                .find(node => visible(node) && node.textContent.trim() === 'النظافة الشخصية'), 'Arabic reason');
+            hygiene.click();
+            const amount = await wait(() => field('amount')?.querySelector('input'), 'amount input');
+            input(amount, '100');
+            amount.dispatchEvent(new Event('change', {bubbles: true}));
+            amount.blur();
+            const approve = await wait(() => document.querySelector('button[name="action_approve"]'), 'approve button');
+            approve.click();
+            await wait(() => /DED\/\d{4}\/\d+/.test(field('name')?.textContent || '')
+                && ![...document.querySelectorAll('button[name="action_approve"]')].some(visible), 'generated reference and approved state');
+            console.log('PAYROLL_EMPLOYEE_DEDUCTION_MOBILE_SAVE_PASS');
+            console.log('test successful');
+        })().catch(error => { console.error(error); throw error; });
+        """.replace('__EMPLOYEE__', json.dumps(employee.name))
+        self.browser_js(
+            f'/odoo/action-{action.id}/new', script,
+            ready='!!document.querySelector(\'.o_field_widget[name="employee_id"] input\')',
+            login=admin.login, timeout=75,
+        )
+        saved = self.env['baseer.hr.deduction'].search([('employee_id', '=', employee.id)]).ensure_one()
+        self.assertTrue(saved.name.startswith('DED/'))
+        self.assertEqual((saved.reason, saved.amount, saved.state), ('hygiene', 100, 'approved'))
+        self.assertFalse(saved.details)
+
     def test_monthly_wage_ar(self):
         self._check_entry('ar_001', 375, 'أجر هذا الشهر')
 

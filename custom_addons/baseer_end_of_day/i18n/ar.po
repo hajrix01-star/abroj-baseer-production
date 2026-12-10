@@ -1021,3 +1021,15 @@ msgstr "يمكن إدخال مبلغ مطابقة واحد لكل طريقة د�
 #: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 msgid "Amount for reconciliation"
 msgstr "مبلغ المطابقة"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Total difference today"
+msgstr "إجمالي فرق اليوم"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Only methods with an entered amount"
+msgstr "لطرق الدفع التي أُدخل مبلغها فقط"

@@ -36,6 +36,10 @@ const numberFormat = new Intl.NumberFormat("en", {
     maximumFractionDigits: 2,
 });
 
+function cents(value) {
+    return Math.sign(value) * Math.round(Math.abs(value) * 100);
+}
+
 class EndDayWorkspace extends Component {
     static template = "baseer_end_of_day.Workspace";
     static components = { EndDayArchive };
@@ -265,7 +269,7 @@ class EndDayWorkspace extends Component {
         this.reconciliationRevision++;
     }
 
-    queueReconciliation(delay = 220) {
+    queueReconciliation(delay) {
         this.invalidateReconciliation();
         if (!this.confirmed && this.state.input.sessionIds.length) {
             const revision = this.reconciliationRevision;
@@ -281,14 +285,10 @@ class EndDayWorkspace extends Component {
             this.reconciliationTimer = setTimeout(() => this.readReconciliation(revision), 240);
             return;
         }
-        const devices = this.state.terminals.filter((device) => device.methodId).flatMap((device) => {
-            const amount = normalizeEndDayAmount(device.amount);
-            return DEVICE_AMOUNT_PATTERN.test(amount) ? [{ method_id: device.methodId, amount }] : [];
-        });
         this.reconciliationInFlight = true;
         try {
             const data = await this.orm.call(REPORT, "preview_reconciliation", [
-                this.state.input.date, this.state.input.sessionIds, devices, this.state.id || false,
+                this.state.input.date, this.state.input.sessionIds, [], this.state.id || false,
             ]);
             if (revision === this.reconciliationRevision) {
                 this.state.reconciliation = data;
@@ -308,7 +308,41 @@ class EndDayWorkspace extends Component {
     }
 
     get paymentMethods() {
-        return this.state.reconciliation?.methods || [];
+        const methods = this.state.reconciliation?.methods || [];
+        if (this.confirmed || !methods.length) {
+            return methods;
+        }
+        const amountsByMethod = new Map();
+        for (const device of this.state.terminals) {
+            if (!device.methodId) {
+                continue;
+            }
+            const amount = normalizeEndDayAmount(device.amount);
+            if (!amount && !device.id) {
+                continue;
+            }
+            const current = amountsByMethod.get(device.methodId);
+            const total = current === null || !DEVICE_AMOUNT_PATTERN.test(amount)
+                ? null : (current ?? 0) + cents(amount);
+            amountsByMethod.set(device.methodId, total);
+        }
+        return methods.map((method) => {
+            const amount = amountsByMethod.get(method.id);
+            return {
+                ...method,
+                settled: amount == null ? null : amount / 100,
+                difference: amount == null ? null : (amount - cents(method.recorded)) / 100,
+            };
+        });
+    }
+
+    get paymentDifference() {
+        const methods = this.paymentMethods;
+        const matched = methods.filter((method) => method.difference != null);
+        return {
+            amount: matched.length ? matched.reduce((total, method) => total + cents(method.difference), 0) / 100 : null,
+            partial: matched.length > 0 && matched.length < methods.length,
+        };
     }
 
     get canShowRatios() {
@@ -333,7 +367,7 @@ class EndDayWorkspace extends Component {
     }
 
     methodName(method) {
-        const duplicate = this.paymentMethods.some((entry) => entry.id !== method.id && entry.name === method.name);
+        const duplicate = this.state.reconciliation.methods.some((entry) => entry.id !== method.id && entry.name === method.name);
         return duplicate ? `${method.name} · ${method.id}` : method.name;
     }
 
@@ -379,18 +413,15 @@ class EndDayWorkspace extends Component {
             }
         } else if (amount !== "") {
             this.addSettlement(method, `${method.name} · ${method.id}`, amount);
-            this.queueReconciliation();
         }
     }
 
     editDevice(device, event) {
         device.amount = event.target.value;
-        this.queueReconciliation();
     }
 
     removeDevice(device) {
         this.state.terminals = this.state.terminals.filter((entry) => entry.key !== device.key);
-        this.queueReconciliation(0);
     }
 
     get deviceCommands() {

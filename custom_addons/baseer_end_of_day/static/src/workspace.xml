@@ -152,6 +152,15 @@
                             </div>
                         </div>
                         <dl class="o_eod_totals">
+                            <div t-if="paymentMethods.length" class="o_eod_total" aria-live="polite">
+                                <t t-set="difference" t-value="paymentDifference"/>
+                                <dt>
+                                    <span>Total difference today</span>
+                                    <small t-if="difference.partial" class="o_eod_muted d-block">Only methods with an entered amount</small>
+                                </dt>
+                                <dd dir="ltr" t-att-class="{ 'o_eod_difference': difference.amount }"
+                                    t-esc="variance(difference.amount)"/>
+                            </div>
                             <div class="o_eod_total">
                                 <dt>Total sales</dt>
                                 <dd dir="ltr"><t t-esc="state.reconciliation ? money(state.reconciliation.sales_total) : '—'"/>

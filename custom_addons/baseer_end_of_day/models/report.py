@@ -843,7 +843,7 @@ class EndDayTerminal(models.Model):
             _validate_money(vals.get('amount', self.env.context.get('default_amount', 0)), self.env._)
         with self.env.cr.savepoint():
             entries = super().create(vals_list)
-            entries._check_method_sources(check_bank=True)
+            entries._check_method_sources(check_entry_count=True)
             return entries
 
     def write(self, vals):
@@ -851,17 +851,20 @@ class EndDayTerminal(models.Model):
             _validate_money(vals['amount'], self.env._)
         with self.env.cr.savepoint():
             result = super().write(vals)
-            self._check_method_sources(check_bank='method_choice_id' in vals or 'report_id' in vals)
+            self._check_method_sources(check_entry_count='method_choice_id' in vals)
             return result
 
-    def _check_method_sources(self, *, check_bank):
+    def _check_method_sources(self, *, check_entry_count):
         for report, entries in self.filtered('method_choice_id').grouped('report_id').items():
             sessions = report._check_source_selection('pos.session', set(report.session_ids.ids))
             _sales, payments = report._read_pos_totals(sessions)
             method_ids = set(entries.method_choice_id.ids)
             report._check_terminal_methods(method_ids, {method_id for method_id, _ in payments})
-            if check_bank and method_ids != report._bank_terminal_method_ids(method_ids):
-                raise ValidationError(_('Devices can only be added to a bank payment method.'))
+            if check_entry_count:
+                direct_method_ids = method_ids - report._bank_terminal_method_ids(method_ids)
+                lines_by_method = report.terminal_ids.grouped(lambda line: line.method_choice_id.id)
+                if any(len(lines_by_method[method_id]) > 1 for method_id in direct_method_ids):
+                    raise ValidationError(_('Only one settlement amount can be entered for a non-bank payment method.'))
 
 
 class EndDayPayment(models.Model):

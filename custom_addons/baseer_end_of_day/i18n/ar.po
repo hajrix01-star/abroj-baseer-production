@@ -934,8 +934,8 @@ msgstr "تعذّر تحديث دفعات الجلسات."
 #. module: baseer_end_of_day
 #. odoo-javascript
 #: code:addons/baseer_end_of_day/static/src/workspace.js:0
-msgid "Enter a valid device amount, or remove the device."
-msgstr "أدخل مبلغًا صحيحًا للجهاز أو احذفه."
+msgid "Enter a valid settlement amount."
+msgstr "أدخل مبلغ مطابقة صحيحًا."
 
 #. module: baseer_end_of_day
 #. odoo-javascript
@@ -1013,5 +1013,11 @@ msgstr "تغيّر أحد الأجهزة أثناء التعديل. أعد فت�
 #. module: baseer_end_of_day
 #. odoo-python
 #: code:addons/baseer_end_of_day/models/report.py:0
-msgid "Devices can only be added to a bank payment method."
-msgstr "تقدر تضيف أجهزة لطريقة دفع البنك فقط."
+msgid "Only one settlement amount can be entered for a non-bank payment method."
+msgstr "يمكن إدخال مبلغ مطابقة واحد لكل طريقة دفع غير البنك."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Amount for reconciliation"
+msgstr "مبلغ المطابقة"

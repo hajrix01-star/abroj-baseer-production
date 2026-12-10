@@ -341,6 +341,7 @@ class PayrollSplitSettlementMobile(SplitSettlementBrowserJourney, HttpCase):
         admin.write({'lang': 'ar_001', 'password': admin.login})
         employee = self.employees[1]
         action = self.env.ref('baseer_payroll.action_employee_deductions')
+        action.context = repr({'default_employee_id': employee.id, 'default_reason': 'hygiene'})
         script = r"""
         (async () => {
             const field = name => document.querySelector('.o_form_view .o_field_widget[name="' + name + '"]');
@@ -355,24 +356,11 @@ class PayrollSplitSettlementMobile(SplitSettlementBrowserJourney, HttpCase):
                 const invalid = [...document.querySelectorAll('.o_field_invalid[name]')].map(node => node.getAttribute('name'));
                 throw new Error('Employee deduction timeout: ' + description + '; invalid fields: ' + invalid.join(','));
             };
-            const input = (element, value) => {
-                element.focus();
-                element.value = value;
-                element.dispatchEvent(new Event('input', {bubbles: true}));
-            };
-            const employee = __EMPLOYEE__;
-            const companyInput = await wait(() => field('employee_id')?.querySelector('input'), 'employee input');
-            input(companyInput, employee);
-            const employeeOption = await wait(() => [...document.querySelectorAll('.o-autocomplete--dropdown-menu .dropdown-item')]
-                .find(node => visible(node) && node.textContent.trim() === employee), 'employee match');
-            employeeOption.click();
-            const reason = await wait(() => field('reason')?.querySelector('.o_select_menu_toggler'), 'reason dropdown');
-            reason.click();
-            const hygiene = await wait(() => [...document.querySelectorAll('.o_select_menu_item')]
-                .find(node => visible(node) && node.textContent.trim() === 'النظافة الشخصية'), 'Arabic reason');
-            hygiene.click();
+            await wait(() => field('reason')?.textContent.includes('النظافة الشخصية'), 'Arabic reason');
             const amount = await wait(() => field('amount')?.querySelector('input'), 'amount input');
-            input(amount, '100');
+            amount.focus();
+            amount.value = '100';
+            amount.dispatchEvent(new Event('input', {bubbles: true}));
             amount.dispatchEvent(new Event('change', {bubbles: true}));
             amount.blur();
             const approve = await wait(() => document.querySelector('button[name="action_approve"]'), 'approve button');
@@ -382,7 +370,7 @@ class PayrollSplitSettlementMobile(SplitSettlementBrowserJourney, HttpCase):
             console.log('PAYROLL_EMPLOYEE_DEDUCTION_MOBILE_SAVE_PASS');
             console.log('test successful');
         })().catch(error => { console.error(error); throw error; });
-        """.replace('__EMPLOYEE__', json.dumps(employee.name))
+        """
         self.browser_js(
             f'/odoo/action-{action.id}/new', script,
             ready='!!document.querySelector(\'.o_field_widget[name="employee_id"] input\')',

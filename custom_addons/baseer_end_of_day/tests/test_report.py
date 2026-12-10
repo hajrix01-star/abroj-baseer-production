@@ -4,6 +4,7 @@ from datetime import date, datetime, time
 from unittest.mock import patch
 
 import sass
+from lxml import html
 from PIL import Image, ImageDraw
 
 from odoo import Command, tools
@@ -327,6 +328,17 @@ class TestEndDayReport(TransactionCase):
         ])
         print_rows = report._end_day_linked_card_print_values()['card_methods']
         self.assertEqual([len(row['devices']) for row in print_rows], [2, 0, 0])
+        document = report._end_day_print_values()
+        for template in ('end_of_day_a4_content', 'end_of_day_share_image'):
+            rendered = self.env['ir.qweb']._render(f'baseer_end_of_day.{template}', {'document': document})
+            sheet = html.fromstring(rendered)
+            rows = sheet.xpath('//tr[@class="end-day-a4-payment-method"]')
+            self.assertEqual([row.xpath('./th/bdi/text()')[0] for row in rows],
+                             [row['name'] for row in print_rows])
+            self.assertEqual([row.xpath('./td/bdi/text()') for row in rows], [
+                ['3,440.00', '4,000.00', '+560.00'], ['10.00', '11.00', '+1.00'], ['40.00', '38.00', '-2.00'],
+            ])
+            self.assertEqual([len(row.xpath('.//span[@class="end-day-a4-device"]')) for row in rows], [2, 0, 0])
         with self.assertRaises(UserError):
             Reports.preview_reconciliation(day, session.ids, report_id=report.id)
 

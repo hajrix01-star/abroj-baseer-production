@@ -276,11 +276,76 @@
         </h2>
     </template>
 
-    <template id="end_of_day_a4_pair_rows">
-        <tr t-foreach="amounts" t-as="entry">
-            <th scope="row" t-out="entry[0]"/>
-            <td class="end-day-a4-number"><bdi dir="ltr" t-out="entry[1]"/></td>
-        </tr>
+    <template id="end_of_day_a4_devices">
+        <div class="end-day-a4-detail end-day-a4-devices">
+            <span t-foreach="devices" t-as="device" class="end-day-a4-device">
+                <bdi t-out="device[0]"/> · <bdi dir="ltr" t-out="device[1]"/>
+            </span>
+        </div>
+    </template>
+
+    <template id="end_of_day_a4_payments">
+        <section class="end-day-a4-top">
+            <t t-call="baseer_end_of_day.end_of_day_a4_heading">
+                <t t-set="heading_ar" t-value="'مبيعات الجلسة ومطابقة الدفعات'"/>
+                <t t-set="heading_en" t-value="'Session sales &amp; payment reconciliation'"/>
+            </t>
+            <table class="end-day-a4-table end-day-a4-payments">
+                <colgroup>
+                    <col style="width: 40%"/>
+                    <col style="width: 20%"/>
+                    <col style="width: 20%"/>
+                    <col style="width: 20%"/>
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th scope="col">طريقة الدفع</th>
+                        <th scope="col" class="end-day-a4-number">المسجّل في أودو</th>
+                        <th scope="col" class="end-day-a4-number">مبلغ المطابقة</th>
+                        <th scope="col" class="end-day-a4-number">الفرق</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr t-foreach="document['payment_reconciliation']" t-as="method" class="end-day-a4-payment-method">
+                        <th scope="row">
+                            <bdi t-out="method['name']"/>
+                            <t t-if="len(method['devices']) > 1" t-call="baseer_end_of_day.end_of_day_a4_devices">
+                                <t t-set="devices" t-value="method['devices']"/>
+                            </t>
+                        </th>
+                        <td class="end-day-a4-number"><bdi dir="ltr" t-out="method['recorded']"/></td>
+                        <td class="end-day-a4-number"><bdi dir="ltr" t-out="method['settled'] or '—'"/></td>
+                        <td class="end-day-a4-number"><bdi dir="ltr" t-out="method['difference'] or '—'"/></td>
+                    </tr>
+                    <t t-set="unassigned_devices" t-value="document.get('unassigned_terminals', document['terminals'])"/>
+                    <tr t-if="unassigned_devices" class="end-day-a4-unassigned">
+                        <th scope="row" colspan="4">
+                            <span t-if="'unassigned_terminals' in document">أجهزة بلا طريقة دفع محددة</span>
+                            <span t-else="">أجهزة الشبكة <small>مطابقة مجمّعة</small></span>
+                            <t t-call="baseer_end_of_day.end_of_day_a4_devices">
+                                <t t-set="devices" t-value="unassigned_devices"/>
+                            </t>
+                        </th>
+                    </tr>
+                    <tr t-if="document['has_payment_reconciliation']" class="end-day-a4-strong end-day-a4-reconciled-total">
+                        <th scope="row">إجمالي المطابقة</th>
+                        <td class="end-day-a4-number"><bdi dir="ltr" t-out="document['card_total']"/></td>
+                        <td class="end-day-a4-number"><bdi dir="ltr" t-out="document['terminal_total']"/></td>
+                        <td class="end-day-a4-number"><bdi dir="ltr" t-out="document.get('linked_card_difference', document['card_difference'])"/></td>
+                    </tr>
+                    <tr class="end-day-a4-strong">
+                        <th scope="row">إجمالي المبيعات</th>
+                        <td class="end-day-a4-number"><bdi dir="ltr" t-out="document['sales_total']"/></td>
+                        <td colspan="2"/>
+                    </tr>
+                    <tr>
+                        <th scope="row">تأمين الأسياخ المسترد</th>
+                        <td class="end-day-a4-number"><bdi dir="ltr" t-out="document['skewer_deposit'] or '0.00'"/></td>
+                        <td colspan="2"/>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
     </template>
 
     <template id="end_of_day_a4_expense_rows">
@@ -361,9 +426,6 @@
             .end-day-a4-meta-label small { display: block; color: #373737; font-weight: normal; }
             .end-day-a4-meta > tbody > tr > td:last-child .end-day-a4-meta-label { border: 0; }
             .end-day-a4-top { margin: 1em 0 1.22em; }
-            .end-day-a4-top > table > tbody > tr > td { width: 50%; vertical-align: top; padding: 0; border: 0; }
-            .end-day-a4-top > table > tbody > tr > td:first-child { padding-left: .55em; border-left: 1px solid #a9aab0; }
-            .end-day-a4-top > table > tbody > tr > td:last-child { padding-right: .55em; }
             .end-day-a4-band { box-sizing: border-box; padding: .22em .5em; margin: 0 0 .22em;
                 border-right: .2em solid #792d55; color: #792d55; background: #eee6eb;
                 font-size: 1.24em; font-weight: bold; page-break-after: avoid; }
@@ -377,12 +439,12 @@
             .end-day-a4-table tr { page-break-inside: avoid; }
             .end-day-a4-table .end-day-a4-ref { text-align: center; }
             .end-day-a4-table .end-day-a4-number { text-align: left; white-space: nowrap; }
-            .end-day-a4-pair th { width: 61%; }
+            .end-day-a4-payments .end-day-a4-reconciled-total { background: #f0eff1; }
+            .end-day-a4-unassigned small { color: #454545; margin-right: .35em; }
+            .end-day-a4-device { display: inline-block; margin-left: .8em; white-space: nowrap; }
             .end-day-a4-table .end-day-a4-strong th, .end-day-a4-table .end-day-a4-strong td { font-weight: bold; }
             .end-day-a4-table .end-day-a4-subheading th { font-size: .84em; font-weight: bold;
                 background: #f0eff1; page-break-after: avoid; }
-            .end-day-a4-table .end-day-card-method-name th { font-weight: bold; background: #f0eff1;
-                page-break-after: avoid; }
             .end-day-a4-subheading small { font-weight: normal; padding-right: .5em; }
             .end-day-a4-detail { font-size: .81em; color: #454545; }
             .end-day-a4-note { font-size: .8em; color: #454545; white-space: pre-wrap; }
@@ -428,62 +490,7 @@
                         </div></td>
                     </tr></tbody>
                 </table>
-                <div class="end-day-a4-top">
-                    <table role="presentation">
-                        <tbody><tr>
-                            <td>
-                                <t t-call="baseer_end_of_day.end_of_day_a4_heading">
-                                    <t t-set="heading_ar" t-value="'مبيعات الجلسة'"/>
-                                    <t t-set="heading_en" t-value="'Session sales'"/>
-                                </t>
-                                <table class="end-day-a4-table end-day-a4-pair">
-                                    <tbody>
-                                        <t t-call="baseer_end_of_day.end_of_day_a4_pair_rows">
-                                            <t t-set="amounts" t-value="document['payments']"/>
-                                        </t>
-                                        <tr class="end-day-a4-strong">
-                                            <th scope="row">إجمالي المبيعات</th>
-                                            <td class="end-day-a4-number"><bdi dir="ltr" t-out="document['sales_total']"/></td>
-                                        </tr>
-                                        <tr>
-                                            <th scope="row">تأمين الأسياخ المسترد</th>
-                                            <td class="end-day-a4-number"><bdi dir="ltr" t-out="document['skewer_deposit'] or '0.00'"/></td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </td>
-                            <td>
-                                <t t-call="baseer_end_of_day.end_of_day_a4_heading">
-                                    <t t-set="heading_ar" t-value="'موازنة الشبكة'"/>
-                                    <t t-set="heading_en" t-value="'Card reconciliation'"/>
-                                </t>
-                                <table class="end-day-a4-table end-day-a4-pair">
-                                    <tbody t-if="document.get('card_methods')">
-                                        <t t-call="baseer_end_of_day.end_of_day_print_card_methods">
-                                            <t t-set="bilingual" t-value="False"/>
-                                        </t>
-                                        <t t-call="baseer_end_of_day.end_of_day_a4_pair_rows">
-                                            <t t-set="amounts" t-value="[('إجمالي الشبكة في الجلسة', document['card_total']), ('مجموع الأجهزة', document['terminal_total'])]"/>
-                                        </t>
-                                        <tr class="end-day-a4-strong">
-                                            <th scope="row">الفرق الإجمالي</th>
-                                            <td class="end-day-a4-number"><bdi dir="ltr" t-out="document['linked_card_difference']"/></td>
-                                        </tr>
-                                    </tbody>
-                                    <tbody t-else="">
-                                        <t t-call="baseer_end_of_day.end_of_day_a4_pair_rows">
-                                            <t t-set="amounts" t-value="document['terminals'] + [('إجمالي الشبكة في الجلسة', document['card_total']), ('مجموع الأجهزة', document['terminal_total'])]"/>
-                                        </t>
-                                        <tr class="end-day-a4-strong">
-                                            <th scope="row">فرق المطابقة</th>
-                                            <td class="end-day-a4-number"><bdi dir="ltr" t-out="document['card_difference']"/></td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </td>
-                        </tr></tbody>
-                    </table>
-                </div>
+                <t t-call="baseer_end_of_day.end_of_day_a4_payments"/>
                 <section class="end-day-a4-section">
                     <t t-call="baseer_end_of_day.end_of_day_a4_heading">
                         <t t-set="heading_ar" t-value="'المشتريات النقدية'"/>

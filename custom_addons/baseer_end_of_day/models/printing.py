@@ -88,6 +88,7 @@ class EndDayPrint(models.Model):
             'payments': [(line.payment_method_label, _amount_text(line.amount))
                          for line in self.payment_line_ids],
             'terminals': [(line.name, _amount_text(line.amount)) for line in self.terminal_ids],
+            'has_payment_reconciliation': bool(self.card_method_ids or self.terminal_ids),
             'cash_lines': [self._end_day_print_line(line) for line in self.cash_line_ids],
             'custody_lines': [self._end_day_print_line(line) for line in self.custody_line_ids],
             'sales_total': _amount_text(self.sales_total),
@@ -113,21 +114,31 @@ class EndDayPrint(models.Model):
         })
         if self.terminal_ids.method_choice_id:
             data.update(self._end_day_linked_card_print_values())
+        else:
+            data['payment_reconciliation'] = [
+                {'name': name, 'recorded': amount, 'settled': None, 'difference': None, 'devices': []}
+                for name, amount in data['payments']
+            ]
         return data
 
     def _end_day_linked_card_print_values(self):
         devices_by_method = defaultdict(list)
         for terminal in self.terminal_ids:
             devices_by_method[terminal.method_choice_id.id].append((terminal.name, _amount_text(terminal.amount)))
-        return {
-            'card_methods': [{
+        methods = []
+        for method in self.get_saved_reconciliation()['methods']:
+            settled = method['settled']
+            devices = devices_by_method[method['id']]
+            methods.append({
                 'name': method['name'],
                 'recorded': _amount_text(method['recorded']),
-                'settled': _amount_text(method['settled']),
-                'difference': _signed_amount_text(method['difference']),
-                'devices': (devices_by_method[method['id']]
-                            if method['accepts_devices'] or len(devices_by_method[method['id']]) > 1 else []),
-            } for method in self.get_saved_reconciliation()['methods'] if method['settled'] is not None],
+                'settled': _amount_text(settled) if settled is not None else None,
+                'difference': _signed_amount_text(method['difference']) if settled is not None else None,
+                'devices': devices if method['accepts_devices'] or len(devices) > 1 else [],
+            })
+        return {
+            'payment_reconciliation': methods,
+            'card_methods': [method for method in methods if method['settled'] is not None],
             'unassigned_terminals': devices_by_method[False],
             'linked_card_difference': _signed_amount_text(self.card_difference),
         }

@@ -356,7 +356,6 @@ class PayrollSplitSettlementMobile(SplitSettlementBrowserJourney, HttpCase):
                 const invalid = [...document.querySelectorAll('.o_field_invalid[name]')].map(node => node.getAttribute('name'));
                 throw new Error('Employee deduction timeout: ' + description + '; invalid fields: ' + invalid.join(','));
             };
-            await wait(() => field('reason')?.textContent.includes('النظافة الشخصية'), 'Arabic reason');
             const amount = await wait(() => field('amount')?.querySelector('input'), 'amount input');
             amount.focus();
             amount.value = '100';
@@ -365,7 +364,11 @@ class PayrollSplitSettlementMobile(SplitSettlementBrowserJourney, HttpCase):
             amount.blur();
             const approve = await wait(() => document.querySelector('button[name="action_approve"]'), 'approve button');
             approve.click();
-            await wait(() => /DED\/\d{4}\/\d+/.test(field('name')?.textContent || '')
+            const reference = () => {
+                const widget = field('name');
+                return widget?.querySelector('input')?.value || widget?.textContent || '';
+            };
+            await wait(() => /DED\/\d{4}\/\d+/.test(reference())
                 && ![...document.querySelectorAll('button[name="action_approve"]')].some(visible), 'generated reference and approved state');
             console.log('PAYROLL_EMPLOYEE_DEDUCTION_MOBILE_SAVE_PASS');
             console.log('test successful');

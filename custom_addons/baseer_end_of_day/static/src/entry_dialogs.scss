@@ -1,5 +1,5 @@
 .o_end_day_entry_dialog {
-    --end-day-entry-accent: #714b67;
+    --end-day-entry-accent: var(--eod-primary);
     --end-day-entry-soft: #f5f6f7;
     --end-day-entry-border: #dadce0;
     --end-day-entry-ink: #202124;
@@ -210,8 +210,8 @@
         background-color: var(--end-day-entry-accent);
 
         &:hover:not(:disabled) {
-            border-color: #583a50;
-            background-color: #583a50;
+            border-color: var(--eod-primary-dark);
+            background-color: var(--eod-primary-dark);
         }
     }
 

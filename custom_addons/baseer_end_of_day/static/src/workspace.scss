@@ -1,6 +1,10 @@
+.o_baseer_end_day,
+.o_end_day_entry_dialog {
+    --eod-primary: var(--primary, #714b67);
+    --eod-primary-dark: color-mix(in srgb, var(--eod-primary) 80%, black);
+}
+
 .o_baseer_end_day {
-    --eod-primary: #714b67;
-    --eod-primary-dark: #583a50;
     --eod-text: #202124;
     --eod-muted: #5f6368;
     --eod-border: #dadce0;
@@ -116,7 +120,10 @@
         background: var(--eod-primary);
         border-color: var(--eod-primary);
 
-        &:hover:not(:disabled) { background: var(--eod-primary-dark); }
+        &:hover:not(:disabled) {
+            background: var(--eod-primary-dark);
+            border-color: var(--eod-primary-dark);
+        }
     }
 
     .o_eod_sources,

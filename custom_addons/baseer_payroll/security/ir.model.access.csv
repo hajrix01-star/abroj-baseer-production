@@ -1,4 +1,5 @@
 id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_baseer_deduction_manager,Employee deductions,model_baseer_hr_deduction,om_hr_payroll.group_hr_payroll_manager,1,1,1,1
 access_baseer_payroll_correction,Payroll reviewed correction,model_baseer_payroll_correction,om_hr_payroll.group_hr_payroll_manager,1,1,1,1
 access_baseer_loan_manager,Employee loan manager,model_baseer_hr_loan,om_hr_payroll.group_hr_payroll_manager,1,1,1,1
 access_baseer_loan_line_manager,Loan installment manager,model_baseer_hr_loan_line,om_hr_payroll.group_hr_payroll_manager,1,1,1,1

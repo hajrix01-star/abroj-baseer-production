@@ -17,7 +17,8 @@
             </div>
             <dl class="end-day-summary">
                 <div><dt>التاريخ / Date</dt><dd><bdi t-out="document['date']"/></dd></div>
-                <div t-if="not document.get('invoice_number') and document['sessions']">
+                <div t-if="document['sessions']"
+                     t-att-class="'end-day-invoice-sessions' if document.get('invoice_number') else None">
                     <dt>الجلسة / Session</dt><dd><bdi t-out="document['sessions']"/></dd>
                 </div>
             </dl>
@@ -242,6 +243,7 @@
             .end-day-print h2 { border-bottom: 1px solid #000; font-size: 1em; margin-top: 14px; padding-bottom: 3px; }
             .end-day-summary { margin: 8px 0 0; }
             .end-day-summary > div { display: inline-block; max-width: 72%; margin: 0 8px; vertical-align: top; }
+            .end-day-summary .end-day-invoice-sessions { display: block; max-width: 100%; margin-top: 8px; }
             .end-day-summary dt, .end-day-summary dd { margin: 0; }
             .end-day-summary dt { font-size: .78em; font-weight: normal; }
             .end-day-summary dd { font-weight: bold; overflow-wrap: break-word; }

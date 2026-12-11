@@ -9,7 +9,7 @@ from uuid import uuid4
 from PIL import Image
 
 from odoo import Command, fields
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests.common import TransactionCase, tagged
 
 
@@ -168,8 +168,9 @@ class TestEndDayItemDetailsAndDraftPrint(TransactionCase):
             duplicate = reports.action_print_draft_item(self.business_date.isoformat(), session.ids, values, key)
             render.assert_called_once()
             document = render.call_args.args[0]
-            self.assertEqual(document['title_ar'], 'فاتورة شراء')
-            self.assertTrue(document['invoice_number'].startswith(f'P{self.company.id}-'))
+            self.assertEqual(document['title_ar'], 'فاتورة')
+            self.assertEqual(document['title_en'], 'Invoice')
+            self.assertRegex(document['invoice_number'], r'^[0-9]{5}$')
             self.assertEqual(document['line']['weight_kg'], '1.25')
         self.assertEqual(result['tag'], 'display_notification')
         self.assertEqual(duplicate['tag'], 'display_notification')
@@ -203,38 +204,51 @@ class TestEndDayItemDetailsAndDraftPrint(TransactionCase):
 
         report = self._new_report()
         lines = self._as_cashier(self.env['baseer.end.day.line'])
-        saved_line, legacy_line = lines.create([
-            dict(values, report_id=report.id, client_entry_key=entry_key),
-            dict(values, report_id=report.id),
-        ])
+        saved_line = lines.create(dict(values, report_id=report.id, client_entry_key=entry_key))
+        reservations = self.env['baseer.end.day.invoice.number']
+        # A line present before the upgrade has no new reservation.
+        with patch.object(type(reservations), '_reserve_for_expense'):
+            legacy_line = lines.create(dict(values, report_id=report.id))
         report.session_ids = [Command.set(session.ids)]
         report.action_confirm()
         final_invoice = report._end_day_print_values(saved_line)
         self.assertEqual(final_invoice['invoice_number'], draft_invoice['invoice_number'])
-        self.assertNotEqual(report._end_day_print_values(legacy_line)['invoice_number'], final_invoice['invoice_number'])
+        self.assertEqual(
+            report._end_day_print_values(legacy_line)['invoice_number'], f'P{self.company.id}-L{legacy_line.id:06d}',
+        )
         self.assertNotIn('invoice_number', report._end_day_print_values())
 
         html = str(self.env['ir.qweb']._render('baseer_end_of_day.end_of_day_thermal', {
             'document': final_invoice, 'single_line': True,
         }))
-        self.assertIn('فاتورة شراء', html)
+        self.assertIn('lang="ar">فاتورة</span>', html)
+        self.assertIn('lang="en">Invoice</span>', html)
         self.assertIn(final_invoice['invoice_number'], html)
         self.assertIn('مرجع المورد / Supplier ref.', html)
         self.assertEqual(html.count(self.supplier.name), 1)
         self.assertNotIn(self.company.name, html)
-        self.assertNotIn('الجلسة / Session', html)
+        self.assertIn('الجلسة / Session', html)
         self.assertNotIn('نسخة قبل الحفظ', html)
 
     def test_browser_invoice_preview_never_queues_and_only_prints_a_valid_raster(self):
         session, printer = self._register_printer()
+        session.name = 'QA/INVOICE-01'
+        config = self.env['pos.config'].create({
+            'name': 'Other POS for invoice session labels', 'baseer_receipt_printer_id': printer.id,
+        })
+        config.open_ui()
+        other_session = config.current_session_id.ensure_one()
+        other_session.write({'name': 'QA/INVOICE-02', 'start_at': datetime.combine(self.business_date, time(18))})
+        sessions = session | other_session
         reports = self._as_cashier(self.env['baseer.end.day.report'])
         values = self._line_values(supplier_id=self.supplier.id, note='<b>Sample</b>')
         request_key, entry_key = str(uuid4()), str(uuid4())
-        args = (self.business_date.isoformat(), session.ids, values, request_key)
+        args = (self.business_date.isoformat(), sessions.ids, values, request_key)
         jobs = self.env['baseer.print.job'].sudo()
         domain = [('ticket_type', '=', 'end_of_day'), ('printer_id', '=', printer.id)]
         html = reports.action_print_draft_item(*args, entry_key=entry_key, preview=True)
         self.assertIn('end-day-browser-invoice', html)
+        self.assertIn('QA/INVOICE-01, QA/INVOICE-02', html)
         self.assertIn('&lt;b&gt;Sample&lt;/b&gt;', html)
         self.assertFalse(jobs.search(domain))
         with self.assertRaises(ValidationError):
@@ -253,16 +267,36 @@ class TestEndDayItemDetailsAndDraftPrint(TransactionCase):
         line = self._as_cashier(self.env['baseer.end.day.line']).create(
             dict(values, report_id=report.id, client_entry_key=entry_key),
         )
-        report.session_ids = [Command.set(session.ids)]
+        with self.assertRaises(UserError):
+            reports.action_print_draft_item(*args, entry_key=entry_key, preview=True)
+        report.session_ids = [Command.set(sessions.ids)]
         report.action_confirm()
         self.assertEqual(line.action_print_thermal()['tag'], 'baseer_end_of_day.print_invoice')
-        self.assertIn(report._end_day_print_values(line)['invoice_number'], line.get_invoice_print_html())
+        confirmed_html = line.get_invoice_print_html()
+        self.assertIn(report._end_day_print_values(line)['invoice_number'], confirmed_html)
+        for pos_session in sessions:
+            self.assertIn(pos_session.name, confirmed_html)
         self.assertEqual(jobs.search_count(domain), 1)
         with patch.object(type(reports), '_end_day_image') as raster:
             line.enqueue_invoice_image(image)
             raster.assert_not_called()
         confirmed_job = jobs.search(domain).filtered(lambda job: job.payload['end_day_line_id'] == line.id)
         self.assertEqual(confirmed_job.ensure_one().receipt_image_sha256, digest)
+
+    def test_purchase_invoice_sequences_are_yearly_and_dont_reuse_reserved_numbers(self):
+        reservations = self._as_cashier(self.env['baseer.end.day.invoice.number'])
+        year_end = date(2042, 12, 31)
+        next_year = date(2043, 1, 1)
+        key = str(uuid4())
+        first = reservations._reserve_for_expense(self.company, key, year_end)
+        retry = reservations._reserve_for_expense(self.company, key, next_year)
+        second = reservations._reserve_for_expense(self.other_company, key, year_end)
+        new_year = reservations._reserve_for_expense(self.company, str(uuid4()), next_year)
+        self.assertEqual(retry, first)
+        self.assertEqual(retry.issue_date, year_end)
+        self.assertEqual((first.number, second.number, new_year.number), (1, 2, 1))
+        with self.assertRaises(AccessError):
+            reservations.search([])
 
     def test_draft_print_rejects_foreign_inputs_and_users_without_reporting_access(self):
         session, printer = self._register_printer()

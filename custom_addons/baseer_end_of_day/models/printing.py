@@ -89,7 +89,7 @@ class EndDayPrint(models.Model):
             line.check_access('read')
             if line.report_id != self:
                 raise AccessError(_('The line does not belong to this report.'))
-            data.update(self._end_day_purchase_invoice(line))
+            data.update(self._end_day_purchase_invoice(line, issue_date=self.business_date))
             return data
         skewer_deposit = self.skewer_deposit if self.show_skewer_deposit else 0
         data.update({
@@ -165,21 +165,30 @@ class EndDayPrint(models.Model):
             'weight_kg': _amount_text(line.weight_kg) if line.weight_kg else False,
         }
 
-    def _end_day_purchase_invoice(self, line, *, saved_line=None, entry_key=None):
+    def _end_day_purchase_invoice(self, line, *, issue_date, saved_line=None, entry_key=None):
         source = saved_line or line
-        company_id = self.env.company.id
-        if source.client_entry_key or not source.id:
-            identifier = UUID(source.client_entry_key or entry_key)
+        company = self.env.company
+        reservations = self.env['baseer.end.day.invoice.number']
+        if source.id:
+            reservation = reservations._for_expense(company, source._invoice_origin_key())
+        else:
+            reservation = reservations._reserve_for_expense(company, entry_key, issue_date)
+        if reservation:
+            number = f'{reservation.number:05d}'
+            issue_date = reservation.issue_date
+        elif source.client_entry_key:
+            identifier = UUID(source.client_entry_key)
             token = base64.b32encode(identifier.bytes).decode('ascii').rstrip('=')
             token = '-'.join(token[index:index + 7] for index in range(0, len(token), 7))
-            number = f'P{company_id}-{token}'
+            number = f'P{company.id}-{token}'
         else:
             # Existing lines created without a browser entry key still have a stable number.
-            number = f'P{company_id}-L{source.id:06d}'
+            number = f'P{company.id}-L{source.id:06d}'
         return {
-            'title_ar': 'فاتورة شراء',
-            'title_en': 'Purchase Invoice',
+            'title_ar': 'فاتورة',
+            'title_en': 'Invoice',
             'invoice_number': number,
+            'date': str(issue_date),
             'line': self._end_day_print_line(line),
             'custody': line.type == 'custody',
         }
@@ -253,6 +262,13 @@ class EndDayPrint(models.Model):
                     raise AccessError(_('Select a supplier or employee available to the active company.'))
                 record.check_access('read')
         line_model = reports.env['baseer.end.day.line']
+        origin_key = entry_key or request_key
+        if not original:
+            line_model.check_access('create')
+            if line_model.sudo().search_count([
+                ('company_id', '=', company.id), ('client_entry_key', '=', origin_key),
+            ], limit=1):
+                raise UserError(_('This expense is already saved. Open the saved expense to print its invoice.'))
         if weight and (original.item_id != item or _decimal(original.weight_kg) != weight):
             line_model._check_tracked_weight(item)
         line = line_model.new(dict(values, report_id=report or reports.new({'company_id': company.id})))
@@ -260,10 +276,10 @@ class EndDayPrint(models.Model):
 
         if preview or image is None:
             document = {
-                'company': company.name, 'date': str(date), 'currency': company.currency_id.name,
+                'company': company.name, 'currency': company.currency_id.name,
                 'sessions': ', '.join(sessions.sorted('id').mapped('name')),
                 'prepared_by': self.env.user.name,
-                **reports._end_day_purchase_invoice(line, saved_line=original, entry_key=entry_key or request_key),
+                **reports._end_day_purchase_invoice(line, issue_date=date, saved_line=original, entry_key=origin_key),
             }
             if preview:
                 return reports._end_day_invoice_html(document)
@@ -278,6 +294,8 @@ class EndDayPrint(models.Model):
                 raw = _normalize_kitchen_jpeg_density(raw)
                 digest = hashlib.sha256(raw).hexdigest()
             else:
+                if not original and not reports.env['baseer.end.day.invoice.number']._for_expense(company, origin_key):
+                    raise UserError(_('Prepare the purchase invoice before sending it to the printer.'))
                 raw, width, height, digest = reports._read_end_day_invoice_image(image)
             job = reports._create_end_day_print_job(
                 jobs, printer, raw, width, height, digest, key,

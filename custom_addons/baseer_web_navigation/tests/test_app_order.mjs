@@ -20,4 +20,12 @@ assert.deepEqual(APP_ORDER.slice(invoicingIndex + 1, invoicingIndex + 4), [
     'hr.menu_hr_root',
     'om_hr_payroll.menu_hr_payroll_root',
 ]);
+const inventoryIndex = APP_ORDER.indexOf('stock.menu_stock_root');
+assert.notEqual(inventoryIndex, -1);
+assert.deepEqual(APP_ORDER.slice(inventoryIndex + 1, inventoryIndex + 5), [
+    'contacts.menu_contacts',
+    'dms.main_menu_dms',
+    'baseer_core.menu_google',
+    'project.menu_main_pm',
+]);
 console.log('PASS: exact order, visibility subset, stable remainder, immutable input, empty, idempotent');

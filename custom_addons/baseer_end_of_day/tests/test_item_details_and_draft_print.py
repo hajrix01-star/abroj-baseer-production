@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import io
 from datetime import date, datetime, time, timedelta
@@ -167,7 +168,8 @@ class TestEndDayItemDetailsAndDraftPrint(TransactionCase):
             duplicate = reports.action_print_draft_item(self.business_date.isoformat(), session.ids, values, key)
             render.assert_called_once()
             document = render.call_args.args[0]
-            self.assertTrue(document['draft_item'])
+            self.assertEqual(document['title_ar'], 'فاتورة شراء')
+            self.assertTrue(document['invoice_number'].startswith(f'P{self.company.id}-'))
             self.assertEqual(document['line']['weight_kg'], '1.25')
         self.assertEqual(result['tag'], 'display_notification')
         self.assertEqual(duplicate['tag'], 'display_notification')
@@ -185,6 +187,82 @@ class TestEndDayItemDetailsAndDraftPrint(TransactionCase):
         self.assertEqual(claim['payload']['document_kind'], 'end_of_day_item')
         self.assertEqual(reports.search_count([]), original_reports)
         self.assertEqual(self._as_cashier(self.env['baseer.end.day.line']).search_count([]), original_lines)
+
+    def test_purchase_invoice_number_is_preserved_from_draft_to_saved_line(self):
+        session, _printer = self._register_printer()
+        reports = self._as_cashier(self.env['baseer.end.day.report'])
+        entry_key = str(uuid4())
+        values = self._line_values(supplier_id=self.supplier.id, invoice_reference='SUP-55')
+        with patch.object(type(reports), '_end_day_image', return_value=self._raster()) as render:
+            for _attempt in range(2):
+                reports.action_print_draft_item(
+                    self.business_date.isoformat(), session.ids, values, str(uuid4()), entry_key=entry_key,
+                )
+            draft_invoice, reprint = [call.args[0] for call in render.call_args_list]
+        self.assertEqual(draft_invoice['invoice_number'], reprint['invoice_number'])
+
+        report = self._new_report()
+        lines = self._as_cashier(self.env['baseer.end.day.line'])
+        saved_line, legacy_line = lines.create([
+            dict(values, report_id=report.id, client_entry_key=entry_key),
+            dict(values, report_id=report.id),
+        ])
+        report.session_ids = [Command.set(session.ids)]
+        report.action_confirm()
+        final_invoice = report._end_day_print_values(saved_line)
+        self.assertEqual(final_invoice['invoice_number'], draft_invoice['invoice_number'])
+        self.assertNotEqual(report._end_day_print_values(legacy_line)['invoice_number'], final_invoice['invoice_number'])
+        self.assertNotIn('invoice_number', report._end_day_print_values())
+
+        html = str(self.env['ir.qweb']._render('baseer_end_of_day.end_of_day_thermal', {
+            'document': final_invoice, 'single_line': True,
+        }))
+        self.assertIn('فاتورة شراء', html)
+        self.assertIn(final_invoice['invoice_number'], html)
+        self.assertIn('مرجع المورد / Supplier ref.', html)
+        self.assertEqual(html.count(self.supplier.name), 1)
+        self.assertNotIn(self.company.name, html)
+        self.assertNotIn('الجلسة / Session', html)
+        self.assertNotIn('نسخة قبل الحفظ', html)
+
+    def test_browser_invoice_preview_never_queues_and_only_prints_a_valid_raster(self):
+        session, printer = self._register_printer()
+        reports = self._as_cashier(self.env['baseer.end.day.report'])
+        values = self._line_values(supplier_id=self.supplier.id, note='<b>Sample</b>')
+        request_key, entry_key = str(uuid4()), str(uuid4())
+        args = (self.business_date.isoformat(), session.ids, values, request_key)
+        jobs = self.env['baseer.print.job'].sudo()
+        domain = [('ticket_type', '=', 'end_of_day'), ('printer_id', '=', printer.id)]
+        html = reports.action_print_draft_item(*args, entry_key=entry_key, preview=True)
+        self.assertIn('end-day-browser-invoice', html)
+        self.assertIn('&lt;b&gt;Sample&lt;/b&gt;', html)
+        self.assertFalse(jobs.search(domain))
+        with self.assertRaises(ValidationError):
+            reports.action_print_draft_item(*args, entry_key=entry_key, image='invalid')
+        self.assertFalse(jobs.search(domain))
+
+        raw, _width, _height, digest = self._raster()
+        image = base64.b64encode(raw).decode()
+        with patch.object(type(reports), '_end_day_image') as raster:
+            for _attempt in range(2):
+                reports.action_print_draft_item(*args, entry_key=entry_key, image=image)
+            raster.assert_not_called()
+        self.assertEqual(jobs.search(domain).ensure_one().receipt_image_sha256, digest)
+
+        report = self._new_report()
+        line = self._as_cashier(self.env['baseer.end.day.line']).create(
+            dict(values, report_id=report.id, client_entry_key=entry_key),
+        )
+        report.session_ids = [Command.set(session.ids)]
+        report.action_confirm()
+        self.assertEqual(line.action_print_thermal()['tag'], 'baseer_end_of_day.print_invoice')
+        self.assertIn(report._end_day_print_values(line)['invoice_number'], line.get_invoice_print_html())
+        self.assertEqual(jobs.search_count(domain), 1)
+        with patch.object(type(reports), '_end_day_image') as raster:
+            line.enqueue_invoice_image(image)
+            raster.assert_not_called()
+        confirmed_job = jobs.search(domain).filtered(lambda job: job.payload['end_day_line_id'] == line.id)
+        self.assertEqual(confirmed_job.ensure_one().receipt_image_sha256, digest)
 
     def test_draft_print_rejects_foreign_inputs_and_users_without_reporting_access(self):
         session, printer = self._register_printer()

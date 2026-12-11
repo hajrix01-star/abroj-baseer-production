@@ -5,7 +5,7 @@ from collections import defaultdict
 from datetime import timedelta
 from decimal import Decimal
 from subprocess import SubprocessError
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from PIL import Image, ImageOps
 
@@ -89,12 +89,7 @@ class EndDayPrint(models.Model):
             line.check_access('read')
             if line.report_id != self:
                 raise AccessError(_('The line does not belong to this report.'))
-            data.update({
-                'title_ar': 'فاتورة نقدية داخلية',
-                'title_en': 'Internal Cash Receipt',
-                'line': self._end_day_print_line(line),
-                'custody': line.type == 'custody',
-            })
+            data.update(self._end_day_purchase_invoice(line))
             return data
         skewer_deposit = self.skewer_deposit if self.show_skewer_deposit else 0
         data.update({
@@ -170,6 +165,25 @@ class EndDayPrint(models.Model):
             'weight_kg': _amount_text(line.weight_kg) if line.weight_kg else False,
         }
 
+    def _end_day_purchase_invoice(self, line, *, saved_line=None, entry_key=None):
+        source = saved_line or line
+        company_id = self.env.company.id
+        if source.client_entry_key or not source.id:
+            identifier = UUID(source.client_entry_key or entry_key)
+            token = base64.b32encode(identifier.bytes).decode('ascii').rstrip('=')
+            token = '-'.join(token[index:index + 7] for index in range(0, len(token), 7))
+            number = f'P{company_id}-{token}'
+        else:
+            # Existing lines created without a browser entry key still have a stable number.
+            number = f'P{company_id}-L{source.id:06d}'
+        return {
+            'title_ar': 'فاتورة شراء',
+            'title_en': 'Purchase Invoice',
+            'invoice_number': number,
+            'line': self._end_day_print_line(line),
+            'custody': line.type == 'custody',
+        }
+
     def action_print_a4(self):
         self._assert_print_access()
         return self.env.ref('baseer_end_of_day.action_end_of_day_a4').report_action(self)
@@ -178,9 +192,14 @@ class EndDayPrint(models.Model):
         return self._queue_end_day_thermal()
 
     @api.model
-    def action_print_draft_item(self, business_date, session_ids, values, request_key, report_id=False, line_id=False):
+    def action_print_draft_item(
+        self, business_date, session_ids, values, request_key, report_id=False, line_id=False, entry_key=False,
+        preview=False, image=None,
+    ):
         self.check_access('create' if report_id is False else 'write')
         _check_entry_key(request_key)
+        if entry_key is not False:
+            _check_entry_key(entry_key)
         if not business_date or not session_ids:
             raise UserError(_('Choose the business date and a POS session before printing the item.'))
         if (not isinstance(session_ids, list) or len(session_ids) > MAX_RECONCILIATION_INPUTS
@@ -239,22 +258,29 @@ class EndDayPrint(models.Model):
         line = line_model.new(dict(values, report_id=report or reports.new({'company_id': company.id})))
         line._check_party()
 
+        if preview or image is None:
+            document = {
+                'company': company.name, 'date': str(date), 'currency': company.currency_id.name,
+                'sessions': ', '.join(sessions.sorted('id').mapped('name')),
+                'prepared_by': self.env.user.name,
+                **reports._end_day_purchase_invoice(line, saved_line=original, entry_key=entry_key or request_key),
+            }
+            if preview:
+                return reports._end_day_invoice_html(document)
+
         jobs = reports.env['baseer.print.job']
         key = jobs._canonical_key('end_of_day_unsaved_item', company.id, self.env.uid, request_key)
         job = jobs.sudo().search([('idempotency_key', '=', key)], limit=1)
         if not job:
             printer = reports._end_day_session_printer(sessions)
-            document = {
-                'title_ar': 'سند صرف داخلي', 'title_en': 'Internal Cash Voucher',
-                'draft_item': True, 'company': company.name, 'date': str(date), 'currency': company.currency_id.name,
-                'sessions': ', '.join(sessions.sorted('id').mapped('name')),
-                'prepared_by': self.env.user.name, 'line': reports._end_day_print_line(line),
-                'custody': line.type == 'custody',
-            }
-            raw, width, height, _digest = reports._end_day_image(document, single_line=True)
-            raw = _normalize_kitchen_jpeg_density(raw)
+            if image is None:
+                raw, width, height, _digest = reports._end_day_image(document, single_line=True)
+                raw = _normalize_kitchen_jpeg_density(raw)
+                digest = hashlib.sha256(raw).hexdigest()
+            else:
+                raw, width, height, digest = reports._read_end_day_invoice_image(image)
             job = reports._create_end_day_print_job(
-                jobs, printer, raw, width, height, hashlib.sha256(raw).hexdigest(), key,
+                jobs, printer, raw, width, height, digest, key,
                 'end_of_day_item', report.id or False, original.id or False,
             )
         return self._end_day_print_notification(job)
@@ -297,13 +323,27 @@ class EndDayPrint(models.Model):
         except (OSError, SubprocessError, ValidationError) as error:
             raise UserError(_('The report image could not be prepared. Check the report length and try again.')) from error
 
-    def _queue_end_day_thermal(self, line=None):
+    def _end_day_invoice_html(self, document):
+        return str(self.env['ir.qweb']._render('baseer_end_of_day.end_of_day_browser_invoice', {
+            'document': document,
+        }))
+
+    def _read_end_day_invoice_image(self, image):
+        result = self.env['baseer.print.job']._validated_native_receipt_image(image)
+        if result[1] != 576:
+            raise ValidationError(_('The invoice image must use the 80 mm receipt width.'))
+        return result
+
+    def _queue_end_day_thermal(self, line=None, image=None):
         values = self._end_day_print_values(line)
         printer = self._end_day_printer()
         jobs = self.env['baseer.print.job'].with_context({'allowed_company_ids': [self.company_id.id]})
-        raw, width, height, _digest = self._end_day_image(values, single_line=bool(line))
-        raw = _normalize_kitchen_jpeg_density(raw)
-        digest = hashlib.sha256(raw).hexdigest()
+        if image is None:
+            raw, width, height, _digest = self._end_day_image(values, single_line=bool(line))
+            raw = _normalize_kitchen_jpeg_density(raw)
+            digest = hashlib.sha256(raw).hexdigest()
+        else:
+            raw, width, height, digest = self._read_end_day_invoice_image(image)
         variant = 'end_of_day_item' if line else 'end_of_day'
         # Record-level locking serializes repeat clicks without taking a POS lock.
         self.env.cr.execute('SELECT id FROM baseer_end_day_report WHERE id = %s FOR UPDATE', [self.id])
@@ -355,8 +395,21 @@ class EndDayLinePrint(models.Model):
 
     def action_print_thermal(self):
         self.ensure_one()
-        self.check_access('read')
-        return self.report_id._queue_end_day_thermal(self)
+        self.report_id._end_day_print_values(self)
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'baseer_end_of_day.print_invoice',
+            'params': {'line_id': self.id},
+        }
+
+    def get_invoice_print_html(self):
+        self.ensure_one()
+        report = self.report_id
+        return report._end_day_invoice_html(report._end_day_print_values(self))
+
+    def enqueue_invoice_image(self, image):
+        self.ensure_one()
+        return self.report_id._queue_end_day_thermal(self, image=image)
 
 
 class EndDayA4(models.AbstractModel):

@@ -294,6 +294,19 @@
         white-space: nowrap;
     }
 
+    .o_eod_vendor_bill {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        color: var(--eod-muted);
+        font-size: .875em;
+
+        .o_eod_row_button {
+            min-height: 2.75rem;
+            color: var(--eod-primary);
+        }
+    }
+
     .o_eod_icon_button {
         min-width: 2.25rem;
         min-height: 2.25rem;

@@ -47,7 +47,8 @@
                     <t t-else="">
                         <div class="o_end_day_entry_field">
                             <label t-att-for="fieldIds.item">Item</label>
-                            <div class="o_end_day_entry_picker">
+                            <span t-if="hasLinkedVendorBill" t-esc="state.item?.name"/>
+                            <div t-else="" class="o_end_day_entry_picker">
                                 <i class="fa fa-search" aria-hidden="true"/>
                                 <AutoComplete id="fieldIds.item" value="state.item?.name || ''"
                                               sources="itemSources" placeholder="itemPlaceholder"
@@ -73,7 +74,8 @@
                         </div>
                         <div t-else="" class="o_end_day_entry_field">
                             <label t-att-for="fieldIds.supplier">Supplier</label>
-                            <div class="o_end_day_supplier_picker" t-ref="supplierPicker">
+                            <span t-if="hasLinkedVendorBill" t-esc="state.supplier?.name"/>
+                            <div t-else="" class="o_end_day_supplier_picker" t-ref="supplierPicker">
                                 <AutoComplete id="fieldIds.supplier" value="state.supplier?.name || ''"
                                               sources="supplierSources" menuPositionOptions="{ position: 'bottom-fit' }"
                                               onBlur="(event) => this.onLookupBlur('supplier', event)"/>
@@ -93,28 +95,33 @@
                             </span>
                             <input type="text" class="form-control o_end_day_entry_number" t-att-id="fieldIds.amount"
                                    inputmode="decimal" autocomplete="off" placeholder="0.00" dir="ltr" t-model="state.amount"
-                                   t-on-blur="showAmountPlaceholder"/>
+                                   t-att-readonly="hasLinkedVendorBill"
+                                   t-on-blur="() => !hasLinkedVendorBill &amp;&amp; this.showAmountPlaceholder()"/>
                         </label>
                         <label t-if="!isTerminal and showWeight" class="o_end_day_entry_field" t-att-for="fieldIds.weight">
                             <span>Weight (kg) <small t-if="state.trackWeightKg">Optional</small></span>
                             <input type="text" class="form-control o_end_day_entry_number" t-att-id="fieldIds.weight"
                                    inputmode="decimal" autocomplete="off" placeholder="0.00" dir="ltr"
-                                   t-model="state.weightKg" t-att-readonly="!state.trackWeightKg"/>
+                                   t-model="state.weightKg" t-att-readonly="hasLinkedVendorBill || !state.trackWeightKg"/>
                         </label>
                         <label t-if="!isTerminal" class="o_end_day_entry_field" t-att-for="fieldIds.invoice"
                                t-att-class="{ 'o_end_day_entry_full_width': showWeight }">
                             <span>Supplier invoice reference</span>
                             <input type="text" class="form-control" t-att-id="fieldIds.invoice"
-                                   autocomplete="off" t-model="state.invoiceReference"/>
+                                   autocomplete="off" t-model="state.invoiceReference" t-att-readonly="hasLinkedVendorBill"/>
                         </label>
                     </div>
+                    <small t-if="hasLinkedVendorBill" class="text-muted d-block">
+                        <t t-if="receiptOnly">A supplier bill is linked. You can still update its photos while it is a draft.</t>
+                        <t t-else="">A supplier bill is linked. This entry is read-only.</t>
+                    </small>
                     <section t-if="!isTerminal" class="o_end_day_receipt_section">
                         <h5>Invoice photos <small>Optional</small></h5>
                         <input class="d-none" type="file" accept="image/*" capture="environment" t-ref="receiptCameraInput"
                                t-on-change="addPhoto"/>
                         <input class="d-none" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
                                t-ref="receiptFileInput" t-on-change="addPhoto"/>
-                        <div class="o_end_day_receipt_buttons">
+                        <div t-if="!entryReadOnly" class="o_end_day_receipt_buttons">
                             <button type="button" class="btn btn-outline-secondary" t-att-disabled="!canAddPhoto"
                                     t-on-click="() => this.selectPhoto('camera')">
                                 <i class="fa fa-camera me-1" aria-hidden="true"/> Take photo
@@ -125,7 +132,7 @@
                             </button>
                         </div>
                         <p t-if="state.preparingPhotos" role="status" class="o_end_day_receipt_status">Preparing photo…</p>
-                        <p t-elif="photoLimitReached" class="o_end_day_receipt_status">Up to 3 photos per item.</p>
+                        <p t-elif="photoLimitReached and !entryReadOnly" class="o_end_day_receipt_status">Up to 3 photos per item.</p>
                         <ul t-if="state.photos.length" class="o_end_day_receipt_list">
                             <li t-foreach="state.photos" t-as="photo" t-key="photo.key">
                                 <button type="button" class="o_end_day_receipt_thumb" t-att-aria-label="this.photoLabel(photo_index)"
@@ -134,7 +141,7 @@
                                     <i t-else="" class="fa fa-file-image-o" aria-hidden="true"/>
                                     <span t-esc="this.photoLabel(photo_index)"/>
                                 </button>
-                                <button type="button" class="btn btn-link text-danger" aria-label="Remove photo"
+                                <button t-if="!entryReadOnly" type="button" class="btn btn-link text-danger" aria-label="Remove photo"
                                         t-on-click="() => this.removePhoto(photo_index)">
                                     <i class="fa fa-times" aria-hidden="true"/>
                                 </button>
@@ -143,7 +150,8 @@
                     </section>
                     <label t-if="!isTerminal" class="o_end_day_entry_field" t-att-for="fieldIds.note">
                         <span>Notes</span>
-                        <textarea class="form-control" t-att-id="fieldIds.note" rows="2" t-model="state.note"/>
+                        <textarea class="form-control" t-att-id="fieldIds.note" rows="2" t-model="state.note"
+                                  t-att-readonly="hasLinkedVendorBill"/>
                     </label>
                     <button type="submit" class="d-none" tabindex="-1" aria-hidden="true"/>
                 </fieldset>
@@ -164,7 +172,7 @@
                                 t-att-disabled="state.pending">Cancel</button>
                     </t>
                     <t t-else="">
-                        <button t-if="props.entry?.id and props.onRemove" type="button" class="btn btn-link text-danger o_end_day_entry_remove"
+                        <button t-if="props.entry?.id and props.onRemove and !hasLinkedVendorBill" type="button" class="btn btn-link text-danger o_end_day_entry_remove"
                                 t-on-click="askRemove" t-att-disabled="state.pending || state.retryRequired">Remove entry</button>
                         <button t-if="props.onPrint" type="button" class="btn btn-outline-secondary"
                                 t-on-click="printItem" t-att-disabled="state.pending || state.retryRequired || state.preparingPhotos">
@@ -174,8 +182,8 @@
                             <t t-else="">Print item</t>
                         </button>
                         <button type="button" class="btn btn-outline-secondary" t-on-click="props.close"
-                                t-att-disabled="state.pending">Cancel</button>
-                        <button type="button" class="btn btn-primary" t-on-click="save"
+                                t-att-disabled="state.pending"><t t-if="entryReadOnly">Close</t><t t-else="">Cancel</t></button>
+                        <button t-if="!entryReadOnly" type="button" class="btn btn-primary" t-on-click="save"
                                 t-att-disabled="state.pending || state.preparingPhotos">
                             <i t-if="state.pending and !state.printing" class="fa fa-spin fa-circle-o-notch" aria-hidden="true"/>
                             <t t-if="isTerminal">Save terminal</t>

@@ -210,6 +210,18 @@ export class EndDayEntryDialog extends Component {
         return this.state.trackWeightKg || Boolean(this.state.weightKg);
     }
 
+    get hasLinkedVendorBill() {
+        return ["draft", "posted", "cancel"].includes(this.props.entry?.vendor_bill_status);
+    }
+
+    get receiptOnly() {
+        return this.props.entry?.vendor_bill_status === "draft";
+    }
+
+    get entryReadOnly() {
+        return this.hasLinkedVendorBill && !this.receiptOnly;
+    }
+
     get heading() {
         if (this.isTerminal) {
             return this.props.entry?.id ? _t("Edit terminal") : _t("Add terminal");
@@ -229,7 +241,7 @@ export class EndDayEntryDialog extends Component {
     }
 
     get canAddPhoto() {
-        return !this.photoLimitReached && !this.state.preparingPhotos;
+        return !this.entryReadOnly && !this.photoLimitReached && !this.state.preparingPhotos;
     }
 
     get photoLimitReached() {
@@ -471,14 +483,14 @@ export class EndDayEntryDialog extends Component {
     }
 
     async save() {
-        if (this.state.creator || this.state.confirmRemove || this.state.pending || this.state.preparingPhotos) {
+        if (this.entryReadOnly || this.state.creator || this.state.confirmRemove || this.state.pending || this.state.preparingPhotos) {
             return;
         }
         const fallback = _t("Could not save the entry.");
         if (this.state.retryRequired) {
             return this.run(() => this.submit(this.retryValues), fallback);
         }
-        const values = this.entryValues();
+        const values = this.receiptOnly ? {} : this.entryValues();
         if (!values) {
             return;
         }

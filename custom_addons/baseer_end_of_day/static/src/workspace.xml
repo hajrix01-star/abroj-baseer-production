@@ -228,6 +228,16 @@
                                                     <i class="fa fa-paperclip" aria-hidden="true"/>
                                                 </button>
                                             </div>
+                                            <div t-if="row.vendor_bill_status and row.vendor_bill_status !== 'none'"
+                                                 class="o_eod_vendor_bill">
+                                                <small t-esc="vendorBillStatus(row.vendor_bill_status)"/>
+                                                <button t-if="row.vendor_bill_can_open" type="button"
+                                                        class="o_eod_row_button" t-att-disabled="state.busy"
+                                                        t-on-click="() => this.openVendorBill(row)">Open bill</button>
+                                                <button t-elif="row.vendor_bill_can_prepare" type="button"
+                                                        class="o_eod_row_button" t-att-disabled="state.busy || hasPendingChanges"
+                                                        t-on-click="() => this.prepareVendorBill(row)">Prepare bill</button>
+                                            </div>
                                         </td>
                                         <td t-esc="(row.employee_id || row.supplier_id || [false, '—'])[1]"/>
                                         <td class="o_eod_value"><bdi t-esc="money(row.amount)"/></td>

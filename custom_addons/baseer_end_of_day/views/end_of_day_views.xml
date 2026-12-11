@@ -234,4 +234,44 @@
               groups="point_of_sale.group_pos_user,account.group_account_invoice,base.group_system"/>
     <menuitem id="menu_end_day_reports" name="Saved Reports" parent="menu_end_day_root"
               action="action_end_day_report" sequence="10"/>
+
+    <record id="view_end_day_deletion_log_list" model="ir.ui.view">
+        <field name="name">baseer.end.day.deletion.log.list</field>
+        <field name="model">baseer.end.day.deletion.log</field>
+        <field name="arch" type="xml">
+            <list string="Report Deletion Log" create="0" edit="0" delete="0">
+                <field name="business_date" string="Report date"/>
+                <field name="deleted_at"/>
+                <field name="deleted_by_name"/>
+                <field name="reason" string="Reason for deletion"/>
+                <field name="deleted_report_id" optional="hide"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_end_day_deletion_log_form" model="ir.ui.view">
+        <field name="name">baseer.end.day.deletion.log.form</field>
+        <field name="model">baseer.end.day.deletion.log</field>
+        <field name="arch" type="xml">
+            <form string="Report Deletion Log" create="0" edit="0" delete="0">
+                <sheet>
+                    <group>
+                        <field name="company_id"/>
+                        <field name="business_date" string="Report date"/>
+                        <field name="deleted_report_id"/>
+                        <field name="deleted_at"/>
+                        <field name="deleted_by_name"/>
+                        <field name="reason" string="Reason for deletion"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="action_end_day_deletion_log" model="ir.actions.act_window">
+        <field name="name">Report Deletion Log</field>
+        <field name="res_model">baseer.end.day.deletion.log</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <menuitem id="menu_end_day_deletion_log" name="Report Deletion Log" parent="menu_end_day_root"
+              action="action_end_day_deletion_log" sequence="20"
+              groups="account.group_account_invoice,base.group_system"/>
 </odoo>

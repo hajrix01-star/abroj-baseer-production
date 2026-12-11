@@ -109,6 +109,7 @@ class EndDayReport(models.Model):
     state = fields.Selection([('draft', 'Draft'), ('confirmed', 'Confirmed')],
                              default='draft', required=True, readonly=True, copy=False)
     can_delete_draft = fields.Boolean(compute='_compute_can_delete_draft')
+    can_delete_confirmed = fields.Boolean(compute='_compute_can_delete_confirmed')
     prepared_by_id = fields.Many2one('res.users', required=True, readonly=True,
                                      default=lambda self: self.env.user, copy=False)
     sales_refreshed_at = fields.Datetime(readonly=True, copy=False)
@@ -178,6 +179,13 @@ class EndDayReport(models.Model):
         for report in self:
             report.can_delete_draft = (report.state == 'draft' and report.company_id == self.env.company
                                        and report.has_access('unlink'))
+
+    @api.depends('state', 'company_id')
+    @api.depends_context('company', 'uid')
+    def _compute_can_delete_confirmed(self):
+        for report in self:
+            report.can_delete_confirmed = (report.state == 'confirmed' and report.company_id == self.env.company
+                                           and report.has_access('write'))
 
     @api.depends('session_ids')
     def _compute_session_choices(self):
@@ -405,15 +413,20 @@ class EndDayReport(models.Model):
         if not set(selected).issubset(actual):
             raise ValidationError(_('Assign each terminal to a payment method used in the selected sessions.'))
 
-    def _lock_for_edit(self):
+    def _lock_report_rows(self):
         self.check_access('write')
         self._check_active_company()
-        # Child edits and final confirmation use the same row lock.
         if self:
             self.env.cr.execute('''
                 SELECT id FROM baseer_end_day_report WHERE id IN %s ORDER BY id FOR UPDATE
             ''', [tuple(self.ids)])
+            if len(self.env.cr.fetchall()) != len(self.ids):
+                raise UserError(_('This report is no longer available.'))
             self.invalidate_recordset(['state'])
+
+    def _lock_for_edit(self):
+        # Child edits, confirmation and deletion share the same row lock.
+        self._lock_report_rows()
         if any(report.state != 'draft' for report in self):
             raise UserError(_('A confirmed end-of-day report cannot be changed.'))
 
@@ -501,10 +514,38 @@ class EndDayReport(models.Model):
         with self.env.cr.savepoint():
             self.check_access('unlink')
             self._lock_for_edit()
-            self.line_ids._remove_receipt_photos()
-            result = super().unlink()
-            self._invalidate_month_totals()
-            return result
+            return self._unlink_with_receipt_photos()
+
+    def _unlink_with_receipt_photos(self):
+        self.line_ids._remove_receipt_photos()
+        result = super().unlink()
+        self._invalidate_month_totals()
+        return result
+
+    def action_delete_confirmed(self, reason):
+        self.ensure_one()
+        if not isinstance(reason, str) or len(reason) > 400 or not reason.strip():
+            raise ValidationError(_('Enter a deletion reason of 1 to 400 characters.'))
+        with self.env.cr.savepoint():
+            if not self.exists():
+                raise UserError(_('This report is no longer available.'))
+            self._lock_report_rows()
+            if self.state != 'confirmed':
+                raise UserError(_('Only an approved report can be deleted using this action.'))
+            actor = self.env.user
+            company = self.company_id
+            authorized = self.with_context({'allowed_company_ids': [company.id]}).sudo()
+            authorized.env['baseer.end.day.deletion.log'].create({
+                'company_id': company.id,
+                'business_date': self.business_date,
+                'deleted_report_id': self.id,
+                'deleted_by_id': actor.id,
+                'deleted_by_name': actor.name,
+                'deleted_at': fields.Datetime.now(),
+                'reason': reason.strip(),
+            })
+            authorized._unlink_with_receipt_photos()
+        return True
 
     @api.model
     def _read_pos_totals(self, sessions):

@@ -212,6 +212,8 @@ class EndDayPrint(models.Model):
         variant = 'end_of_day_item' if line else 'end_of_day'
         # Record-level locking serializes repeat clicks without taking a POS lock.
         self.env.cr.execute('SELECT id FROM baseer_end_day_report WHERE id = %s FOR UPDATE', [self.id])
+        if not self.env.cr.fetchone():
+            raise UserError(_('This report is no longer available.'))
         recent_jobs = jobs.sudo().search([
             ('ticket_type', '=', 'end_of_day'), ('company_id', '=', self.company_id.id),
             ('receipt_image_sha256', '=', digest), ('state', 'in', ['pending', 'leased']),

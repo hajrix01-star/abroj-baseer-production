@@ -157,7 +157,7 @@ class BasserWorkspaceCase(TransactionCase):
         accountant = self._user('accountant')
         self.assertIn(report_menu.id, menus.with_user(accountant)._visible_menu_ids())
         reports = self.env['baseer.end.day.report']
-        self.assertTrue(reports.with_user(accountant).can_view_management_summary())
+        self.assertFalse(reports.with_user(accountant).can_view_management_summary())
         self.assertTrue(reports.with_user(self._user('owner')).can_view_management_summary())
         self.assertFalse(reports.with_user(cashier).can_view_management_summary())
         self.assertFalse(reports.with_user(manager).can_view_management_summary())

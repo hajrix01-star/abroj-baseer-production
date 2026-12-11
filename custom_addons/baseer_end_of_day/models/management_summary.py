@@ -6,10 +6,7 @@ from odoo.exceptions import AccessError, ValidationError
 from odoo.tools.date_utils import end_of, start_of
 
 
-SUMMARY_GROUPS = (
-    'baseer_access_roles.group_owner',
-    'baseer_access_roles.group_accountant',
-)
+SUMMARY_ACCOUNTING_MANAGER_PARAM = 'baseer_end_of_day.summary_accounting_manager_user_id'
 REPORT_PAGE_SIZE = 31
 DETAIL_PAGE_SIZE = 50
 BILL_STATES = ('draft', 'posted', 'cancel')
@@ -20,12 +17,21 @@ class EndDayManagementSummary(models.Model):
 
     @api.model
     def can_view_management_summary(self):
-        return any(self.env.user.has_group(group) for group in SUMMARY_GROUPS) and self.has_access('read')
+        user = self.env.user
+        if user.has_group('baseer_access_roles.group_owner'):
+            return self.has_access('read')
+        if (user.has_group('baseer_access_roles.group_accountant')
+                or not user.has_group('account.group_account_manager')):
+            return False
+        selected_manager = self.env['ir.config_parameter'].sudo().get_param(
+            SUMMARY_ACCOUNTING_MANAGER_PARAM, '',
+        )
+        return selected_manager == str(user.id) and self.has_access('read')
 
     @api.model
     def _check_management_summary_access(self):
         if not self.can_view_management_summary():
-            raise AccessError(_('Only the General Manager and accountants can open this summary.'))
+            raise AccessError(_('You do not have access to the end-of-day summary.'))
 
     @api.model
     def _summary_date(self, value, default):

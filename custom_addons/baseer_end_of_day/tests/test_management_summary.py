@@ -5,6 +5,7 @@ from odoo import Command, fields
 from odoo.exceptions import AccessError, ValidationError
 from odoo.tests.common import TransactionCase, tagged
 
+from ..models.management_summary import SUMMARY_ACCOUNTING_MANAGER_PARAM
 from .receipt_fixture import receipt_uploads
 
 
@@ -17,7 +18,12 @@ class TestEndDayManagementSummary(TransactionCase):
         super().setUpClass()
         cls.company = cls.env.company
         cls.other_company = cls.env['res.company'].create({'name': 'Other management summary company'})
-        cls.owner, cls.accountant, cls.cashier, cls.branch_manager, cls.generic_user = cls.env[
+        managers = {'group_ids': [Command.set([
+            cls.env.ref('base.group_user').id,
+            cls.env.ref('account.group_account_manager').id,
+        ])]}
+        (cls.owner, cls.accountant, cls.accounting_manager, cls.other_accounting_manager,
+         cls.cashier, cls.branch_manager, cls.generic_user) = cls.env[
             'res.users'
         ].with_context(no_reset_password=True).create([
             {
@@ -30,6 +36,8 @@ class TestEndDayManagementSummary(TransactionCase):
             for kind, roles in (
                 ('owner', {'baseer_access_role': 'owner'}),
                 ('accountant', {'baseer_access_role': 'accountant'}),
+                ('selected-accounting-manager', managers),
+                ('other-accounting-manager', managers),
                 ('cashier', {'baseer_access_role': 'pos_cashier'}),
                 ('branch-manager', {'baseer_access_role': 'cashier'}),
                 ('generic', {'group_ids': [Command.set([cls.env.ref(xmlid).id for xmlid in (
@@ -38,6 +46,7 @@ class TestEndDayManagementSummary(TransactionCase):
                 )])]}),
             )
         ])
+        cls.env['ir.config_parameter'].set_param(SUMMARY_ACCOUNTING_MANAGER_PARAM, str(cls.accounting_manager.id))
         cls.reports = cls.env['baseer.end.day.report']
         cls.item, cls.advance_item = cls.env['baseer.end.day.item'].create([
             {'name': 'Summary purchase item'},
@@ -50,7 +59,7 @@ class TestEndDayManagementSummary(TransactionCase):
     def _as_role(self, user=None, company=None):
         company = company or self.company
         other = self.other_company if company == self.company else self.company
-        return self.reports.with_user(user or self.accountant).with_context(
+        return self.reports.with_user(user or self.accounting_manager).with_context(
             allowed_company_ids=[company.id, other.id],
         )
 
@@ -110,7 +119,7 @@ class TestEndDayManagementSummary(TransactionCase):
             'receipt_uploads': receipt_uploads(),
         })
 
-        for user in (self.owner, self.accountant):
+        for user in (self.owner, self.accounting_manager):
             with self.subTest(user=user.login):
                 summary = self._as_role(user)
                 result = summary.get_management_summary(self.day.isoformat(), self.day.isoformat(), 'draft')
@@ -129,13 +138,27 @@ class TestEndDayManagementSummary(TransactionCase):
         self.assertEqual(result['cards']['cash_expenses'], 275)
         self.assertEqual(switched.get_management_report_details(foreign.id)['lines'][0]['id'], foreign_line.id)
 
-        for user in (self.cashier, self.branch_manager, self.generic_user):
+        for user in (self.accountant, self.other_accounting_manager, self.cashier,
+                     self.branch_manager, self.generic_user):
             with self.subTest(user=user.login):
                 summary = self._as_role(user)
                 with self.assertRaises(AccessError):
                     summary.get_management_summary()
                 with self.assertRaises(AccessError):
                     summary.get_management_report_details(local.id)
+
+    def test_accounting_manager_needs_both_the_setting_and_the_native_group(self):
+        parameters = self.env['ir.config_parameter']
+        manager = self._as_role()
+        self.assertTrue(manager.can_view_management_summary())
+        parameters.set_param(SUMMARY_ACCOUNTING_MANAGER_PARAM, False)
+        self.assertFalse(manager.can_view_management_summary())
+        self.assertTrue(self._as_role(self.owner).can_view_management_summary())
+        parameters.set_param(SUMMARY_ACCOUNTING_MANAGER_PARAM, str(self.accountant.id))
+        self.assertFalse(self._as_role(self.accountant).can_view_management_summary())
+        parameters.set_param(SUMMARY_ACCOUNTING_MANAGER_PARAM, str(self.accounting_manager.id))
+        self.accounting_manager.write({'group_ids': [Command.unlink(self.env.ref('account.group_account_manager').id)]})
+        self.assertFalse(manager.can_view_management_summary())
 
     def test_defaults_pagination_and_invalid_filters(self):
         draft = self._report()

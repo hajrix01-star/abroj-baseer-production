@@ -1864,8 +1864,8 @@ msgstr "ملخص التقارير"
 #. module: baseer_end_of_day
 #. odoo-python
 #: code:addons/baseer_end_of_day/models/management_summary.py:0
-msgid "Only the General Manager and accountants can open this summary."
-msgstr "يتاح هذا الملخص للمدير العام والمحاسبين."
+msgid "You do not have access to the end-of-day summary."
+msgstr "ليس لديك صلاحية لفتح ملخص تقارير نهاية اليوم."
 
 #. module: baseer_end_of_day
 #. odoo-python

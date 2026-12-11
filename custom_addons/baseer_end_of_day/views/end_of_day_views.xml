@@ -231,6 +231,7 @@
         <field name="search_view_id" ref="view_end_day_report_search"/>
     </record>
     <menuitem id="menu_end_day_root" name="End-of-Day Report" sequence="38"
+              web_icon="baseer_end_of_day,static/description/icon.png"
               groups="point_of_sale.group_pos_user,account.group_account_invoice,base.group_system"/>
     <menuitem id="menu_end_day_reports" name="Saved Reports" parent="menu_end_day_root"
               action="action_end_day_report" sequence="10"/>

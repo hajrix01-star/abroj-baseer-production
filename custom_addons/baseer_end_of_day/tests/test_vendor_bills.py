@@ -1,0 +1,346 @@
+import base64
+import io
+from datetime import date, datetime, time
+from unittest.mock import patch
+from uuid import uuid4
+
+from PIL import Image
+
+from odoo import Command
+from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.tests.common import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestEndDayVendorBills(TransactionCase):
+    business_date = date(2026, 6, 19)
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.company = cls.env.company
+        cls.other_company = cls.env['res.company'].create({'name': 'Other end-day bill company'})
+        cls.cashier, cls.accountant = cls.env['res.users'].create([
+            {
+                'name': f'End-day bill {role}',
+                'login': f'eod-vendor-bill-test-{role}',
+                'company_id': cls.company.id,
+                'company_ids': [Command.set((cls.company | cls.other_company).ids)],
+                'group_ids': [Command.set([cls.env.ref('base.group_user').id, cls.env.ref(group).id])],
+            }
+            for role, group in (
+                ('cashier', 'point_of_sale.group_pos_user'),
+                ('accountant', 'account.group_account_invoice'),
+            )
+        ])
+        cls.expense, payable = cls.env['account.account'].create([
+            {
+                'name': name,
+                'code': code,
+                'account_type': account_type,
+                'company_ids': [Command.set(cls.company.ids)],
+                'reconcile': account_type == 'liability_payable',
+            }
+            for name, code, account_type in (
+                ('End-day bill expense', '979841', 'expense'),
+                ('End-day bill payable', '979842', 'liability_payable'),
+            )
+        ])
+        cls.journal = cls.env['account.journal'].create({
+            'name': 'End-day test purchases',
+            'code': 'EDVBT',
+            'type': 'purchase',
+            'company_id': cls.company.id,
+        })
+        cls.supplier = cls.env['res.partner'].create({
+            'name': 'End-day bill supplier',
+            'company_id': cls.company.id,
+            'supplier_rank': 1,
+            'property_account_payable_id': payable.id,
+        })
+        cls.foreign_supplier = cls.env['res.partner'].create({
+            'name': 'End-day bill foreign supplier',
+            'company_id': cls.other_company.id,
+            'supplier_rank': 1,
+        })
+        cls.item = cls.env['baseer.end.day.item'].create({
+            'name': 'End-day bill expense item',
+            'vendor_bill_account_id': cls.expense.id,
+        })
+
+    def _as_user(self, record, user, company=None):
+        company = company or self.company
+        other = self.other_company if company == self.company else self.company
+        return record.with_user(user).with_context(allowed_company_ids=[company.id, other.id])
+
+    def _report_model(self):
+        return self._as_user(self.env['baseer.end.day.report'], self.cashier)
+
+    @staticmethod
+    def _upload(color):
+        with Image.new('RGB', (32, 24), color) as image, io.BytesIO() as buffer:
+            image.save(buffer, format='PNG')
+            return {'image': base64.b64encode(buffer.getvalue()).decode('ascii')}
+
+    def _line_values(self, **overrides):
+        return {
+            'item_id': self.item.id,
+            'supplier_id': self.supplier.id,
+            'amount': 57.50,
+            'invoice_reference': 'EOD-TEST-SUP-57',
+            'create_vendor_bill': True,
+            **overrides,
+        }
+
+    def _save(self, line_values, report_id=False, relation='cash_line_ids'):
+        return self._report_model().save_reconciliation_report({
+            'business_date': self.business_date.isoformat(),
+            relation: [Command.create(line_values)],
+        }, report_id, confirm=False)
+
+    def _bills(self, line):
+        return self.env['account.move'].sudo().search([('baseer_eod_line_id', '=', line.id)])
+
+    def _bill_images(self, bill):
+        return self._as_user(self.env['ir.attachment'], self.accountant).search([
+            ('res_model', '=', 'account.move'), ('res_id', '=', bill.id),
+        ])
+
+    def _assert_bill_photos(self, line, bill):
+        attachments = self._bill_images(bill)
+        self.assertEqual(len(attachments), len(line.receipt_photo_ids))
+        self.assertFalse(any(attachments.mapped('public')))
+        self.assertFalse(any(attachments.mapped('access_token')))
+        self.assertCountEqual(
+            attachments.with_context(bin_size=False).mapped('datas'),
+            [photo.get_image() for photo in line.receipt_photo_ids],
+        )
+
+    def test_cashier_saves_one_draft_and_two_private_photos_on_retry(self):
+        values = self._line_values(
+            client_entry_key=str(uuid4()),
+            receipt_uploads=[self._upload('red'), self._upload('blue')],
+        )
+        payments = self.env['account.payment'].sudo()
+        initial_payments = payments.search_count([('company_id', '=', self.company.id)])
+        report = self._report_model().browse(self._save(values))
+        line = report.cash_line_ids.ensure_one()
+        bill = self._bills(line).ensure_one()
+
+        self.assertEqual(self._save(values), report.id)
+        self.assertEqual(self._save(values, report.id), report.id)
+        self.assertEqual(report.cash_line_ids, line)
+        self.assertEqual(self._bills(line), bill)
+        self.assertEqual(line.vendor_bill_status, 'draft')
+        self.assertEqual(bill.move_type, 'in_invoice')
+        self.assertEqual(bill.state, 'draft')
+        self.assertEqual(bill.auto_post, 'no')
+        self.assertEqual(bill.company_id, self.company)
+        self.assertEqual(bill.partner_id, self.supplier)
+        self.assertEqual(bill.baseer_eod_report_id, report)
+        self.assertEqual(bill.invoice_date, self.business_date)
+        self.assertEqual(bill.ref, values['invoice_reference'])
+        self.assertEqual(bill.amount_total, values['amount'])
+        invoice_line = bill.invoice_line_ids.ensure_one()
+        self.assertEqual(invoice_line.account_id, self.expense)
+        self.assertFalse(invoice_line.tax_ids)
+        self.assertEqual(payments.search_count([('company_id', '=', self.company.id)]), initial_payments)
+        self.assertEqual(len(line.receipt_photo_ids), 2)
+        self._assert_bill_photos(line, bill)
+
+        accountant_line = self._as_user(line, self.accountant)
+        action = accountant_line.action_open_vendor_bill()
+        self.assertEqual((action['res_model'], action['res_id']), ('account.move', bill.id))
+        report_action = self._as_user(bill, self.accountant).action_open_baseer_eod_report()
+        self.assertEqual((report_action['res_model'], report_action['res_id']), (report._name, report.id))
+        with self.assertRaises(AccessError):
+            line.action_open_vendor_bill()
+
+    def test_cashier_confirms_with_pos_sales_and_keeps_vendor_bill_as_draft(self):
+        config = self.env['pos.config'].create({'name': 'End-day vendor bill test POS'})
+        config.open_ui()
+        session = config.current_session_id.ensure_one()
+        session.start_at = datetime.combine(self.business_date, time(12))
+        method = config.payment_method_ids[:1].ensure_one()
+        product = self.env['product.product'].create({'name': 'End-day fixture sale'})
+        sale = self.env['pos.order'].create({
+            'company_id': self.company.id, 'session_id': session.id,
+            'amount_tax': 0, 'amount_total': 125, 'amount_paid': 0, 'amount_return': 0,
+            'lines': [Command.create({
+                'product_id': product.id, 'qty': 1, 'price_unit': 125,
+                'price_subtotal': 125, 'price_subtotal_incl': 125, 'full_product_name': product.display_name,
+            })],
+        })
+        payment = self.env['pos.payment'].create({
+            'pos_order_id': sale.id, 'payment_method_id': method.id, 'amount': 125,
+        })
+        sale.write({'state': 'done', 'amount_paid': 125})
+        initial_session_state = session.read(['state', 'stop_at'])
+
+        reports = self._report_model()
+        report = reports.browse(reports.save_reconciliation_report({
+            'business_date': self.business_date.isoformat(),
+            'session_ids': [Command.set(session.ids)],
+            'card_method_ids': [Command.set(method.ids)],
+            'terminal_ids': [Command.create({'name': 'Terminal 1', 'amount': 120})],
+            'cash_line_ids': [Command.create(self._line_values())],
+        }, confirm=True))
+        line = report.cash_line_ids.ensure_one()
+        bill = self._bills(line).ensure_one()
+
+        self.assertEqual(report.state, 'confirmed')
+        self.assertEqual(report.session_labels, session.name)
+        self.assertEqual((report.sales_total, report.card_total, report.card_difference), (125, 125, -5))
+        self.assertEqual(report.payment_line_ids.ensure_one().amount, 125)
+        self.assertEqual(session.read(['state', 'stop_at']), initial_session_state)
+        self.assertEqual(payment.amount, 125)
+        self.assertEqual(line.vendor_bill_status, 'draft')
+        self.assertEqual((bill.state, bill.amount_total), ('draft', line.amount))
+        self.assertEqual(bill.baseer_eod_sessions, session.name)
+
+    def test_pending_custody_line_is_prepared_once_after_configuration(self):
+        self.item.vendor_bill_account_id = False
+        invoice_date = date(2026, 6, 18)
+        report = self._report_model().browse(self._save(
+            self._line_values(vendor_bill_date=invoice_date.isoformat()), relation='custody_line_ids',
+        ))
+        line = report.custody_line_ids.ensure_one()
+        self.assertEqual(report.custody_total, line.amount)
+        self.assertEqual(line.vendor_bill_status, 'pending')
+        self.assertFalse(self._bills(line))
+        with self.assertRaises(AccessError):
+            line.action_prepare_vendor_bill()
+
+        self.item.vendor_bill_account_id = self.expense
+        accountant_line = self._as_user(line, self.accountant)
+        action = accountant_line.action_prepare_vendor_bill()
+        bill = self._bills(line).ensure_one()
+        self.assertEqual((action['res_model'], action['res_id']), ('account.move', bill.id))
+        self.assertEqual(bill.invoice_date, invoice_date)
+        self.assertEqual(line.vendor_bill_status, 'draft')
+        accountant_line.action_prepare_vendor_bill()
+        self.assertEqual(self._bills(line), bill)
+
+    def test_native_invoice_error_saves_the_expense_and_photos_for_retry(self):
+        values = self._line_values(receipt_uploads=[self._upload('red'), self._upload('blue')])
+        move_model = type(self.env['account.move'])
+        with patch.object(move_model, 'create', side_effect=UserError('Test invoice creation error')) as create:
+            report = self._report_model().browse(self._save(values))
+        create.assert_called_once()
+
+        line = report.cash_line_ids.ensure_one()
+        self.assertEqual(report.cash_total, values['amount'])
+        self.assertEqual(line.vendor_bill_status, 'pending')
+        self.assertFalse(self._bills(line))
+        original_photos = line.receipt_photo_ids
+        self.assertEqual(len(original_photos), 2)
+
+        accountant_line = self._as_user(line, self.accountant)
+        action = accountant_line.action_prepare_vendor_bill()
+        bill = self._bills(line).ensure_one()
+        self.assertEqual(action['res_id'], bill.id)
+        self.assertEqual(line.vendor_bill_status, 'draft')
+        self.assertEqual(line.receipt_photo_ids, original_photos)
+        self._assert_bill_photos(line, bill)
+        self.assertEqual(accountant_line.action_prepare_vendor_bill()['res_id'], bill.id)
+        self.assertEqual(self._bills(line), bill)
+
+    def test_linked_financial_data_and_origin_are_protected(self):
+        report = self._report_model().browse(self._save(
+            self._line_values(receipt_uploads=[self._upload('red')]),
+        ))
+        line = report.cash_line_ids.ensure_one()
+        bill = self._bills(line).ensure_one()
+        with self.assertRaises(UserError):
+            line.write({'amount': 99})
+        with self.assertRaises(UserError):
+            line.unlink()
+        with self.assertRaisesRegex(UserError, 'The business date cannot change'):
+            report.with_context(lang='en_US').write({'business_date': date(2026, 6, 20)})
+        self.assertEqual(report.business_date, self.business_date)
+        with self.assertRaisesRegex(UserError, 'An expense linked to a vendor bill'):
+            report.sudo().with_context(lang='en_US').unlink()
+        with self.assertRaises(AccessError):
+            self._as_user(bill, self.accountant).write({'baseer_eod_line_id': False})
+        moves = self._as_user(self.env['account.move'], self.accountant)
+        with self.assertRaises(AccessError):
+            moves.with_context(default_baseer_eod_line_id=line.id).create({'move_type': 'in_invoice'})
+
+        old_photo = line.receipt_photo_ids.ensure_one()
+        self._report_model().save_reconciliation_report({
+            'cash_line_ids': [Command.update(line.id, {
+                'receipt_remove_ids': old_photo.ids,
+                'receipt_uploads': [self._upload('blue'), self._upload('green')],
+            })],
+        }, report.id, confirm=False)
+        self.assertEqual(len(line.receipt_photo_ids), 2)
+        self.assertNotIn(old_photo, line.receipt_photo_ids)
+        self._assert_bill_photos(line, bill)
+        self.assertEqual(self._bills(line), bill)
+        self.assertEqual(bill.amount_total, 57.50)
+
+    def test_accounting_cancels_linked_bill_without_allowing_deletion_or_recreation(self):
+        values = self._line_values(client_entry_key=str(uuid4()))
+        report = self._report_model().browse(self._save(values))
+        line = report.cash_line_ids.ensure_one()
+        bill = self._bills(line).ensure_one()
+        accountant_bill = self._as_user(bill, self.accountant)
+        with self.assertRaises(UserError) as deletion:
+            accountant_bill.unlink()
+        self.assertNotIsInstance(deletion.exception, AccessError)
+        self.assertTrue(bill.exists())
+
+        accountant_bill.button_cancel()
+        self.assertEqual(bill.state, 'cancel')
+        self.assertEqual(bill.baseer_eod_line_id, line)
+        self.assertEqual(line.vendor_bill_status, 'cancel')
+        self.assertEqual(self._save(values, report.id), report.id)
+        self.assertEqual(report.cash_line_ids, line)
+        self.assertEqual(self._bills(line), bill)
+        self.assertEqual(bill.state, 'cancel')
+        self.assertEqual(self.env['account.move'].sudo().search([
+            ('company_id', '=', self.company.id), ('move_type', '=', 'in_invoice'),
+            ('partner_id', '=', self.supplier.id), ('ref', '=', values['invoice_reference']),
+        ]), bill)
+
+    def test_active_company_and_optional_creation(self):
+        with self.assertRaises(UserError):
+            self._save(self._line_values(supplier_id=self.foreign_supplier.id))
+
+        report = self._report_model().browse(self._save(self._line_values()))
+        line = report.cash_line_ids.ensure_one()
+        bill = self._bills(line).ensure_one()
+        with self.assertRaises(AccessError):
+            self._as_user(line, self.accountant, self.other_company).action_open_vendor_bill()
+
+        self._save(self._line_values(create_vendor_bill=False), report.id)
+        unlinked = (report.cash_line_ids - line).ensure_one()
+        self.assertEqual(unlinked.vendor_bill_status, 'none')
+        self.assertFalse(self._bills(unlinked))
+        unlinked.unlink()
+        self.assertFalse(unlinked.exists())
+        self.assertEqual(self._bills(line), bill)
+
+    def test_duplicate_supplier_reference_keeps_second_expense_pending(self):
+        report = self._report_model().browse(self._save(self._line_values()))
+        self._save(self._line_values(amount=12.25, invoice_reference=' EOD-TEST-SUP-57 '), report.id)
+        linked, pending = report.cash_line_ids
+        self.assertEqual(report.cash_total, 69.75)
+        self.assertEqual(linked.vendor_bill_status, 'draft')
+        self.assertEqual(pending.vendor_bill_status, 'pending')
+        self.assertFalse(self._bills(pending))
+        with self.assertRaises(UserError):
+            self._as_user(pending, self.accountant).action_prepare_vendor_bill()
+
+    def test_employee_advances_do_not_generate_vendor_bills(self):
+        item = self.env['baseer.end.day.item'].create({'name': 'End-day advance', 'is_advance': True})
+        employee = self.env['hr.employee'].create({'name': 'EOD vendor test employee', 'company_id': self.company.id})
+        values = self._line_values(item_id=item.id, employee_id=employee.id, supplier_id=False)
+        with self.assertRaises(ValidationError):
+            self._save(values)
+
+        report = self._report_model().browse(self._save(dict(values, create_vendor_bill=False)))
+        line = report.cash_line_ids.ensure_one()
+        self.assertEqual(line.employee_id.id, employee.id)
+        self.assertEqual(line.vendor_bill_status, 'none')
+        self.assertFalse(self._bills(line))

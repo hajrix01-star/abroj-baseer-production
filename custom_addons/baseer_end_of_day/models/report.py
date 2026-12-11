@@ -33,6 +33,7 @@ REPORT_INPUT_FIELDS = frozenset({
 TERMINAL_INPUT_FIELDS = frozenset({'name', 'amount', 'method_choice_id'})
 EXPENSE_INPUT_FIELDS = frozenset({'type', 'item_id', 'supplier_id', 'employee_id', 'amount',
                                   'weight_kg', 'invoice_reference', 'note', 'client_entry_key', 'receipt_uploads',
+                                  'create_vendor_bill', 'vendor_bill_date',
                                   'receipt_remove_ids'})
 REPORT_ENTRY_FIELDS = {
     'terminal_ids': (TERMINAL_INPUT_FIELDS, None),

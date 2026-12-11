@@ -33,6 +33,8 @@ const REPORT_FIELDS = [
 const LINE_FIELDS = [
     "type", "item_id", "supplier_id", "employee_id", "is_advance", "amount",
     "weight_kg", "track_weight_kg", "invoice_reference", "note", "receipt_photo_ids",
+    "create_vendor_bill", "vendor_bill_date", "vendor_bill_status", "vendor_bill_can_open",
+    "vendor_bill_can_prepare",
 ];
 const numberFormat = new Intl.NumberFormat("en", {
     minimumFractionDigits: 2,
@@ -647,6 +649,7 @@ class EndDayWorkspace extends Component {
         this.dialog.add(EndDayEntryDialog, {
             kind,
             companyId: this.company.id,
+            businessDate: this.state.input.date || undefined,
             currencyLabel: this.state.report.currency_id?.[1] || "",
             entry,
             onSave: (values) => this.run(async () => {
@@ -688,6 +691,29 @@ class EndDayWorkspace extends Component {
     openReceiptPhotos(row) {
         this.dialog.add(EndDayReceiptViewer, {
             photos: row.receipt_photo_ids.map((id) => ({ id })),
+        });
+    }
+
+    vendorBillStatus(status) {
+        return {
+            pending: _t("Bill needs review"),
+            draft: _t("Draft supplier bill"),
+            posted: _t("Posted supplier bill"),
+            cancel: _t("Cancelled supplier bill"),
+        }[status];
+    }
+
+    openVendorBill(row) {
+        return this.sendAction(LINE, "action_open_vendor_bill", row.id);
+    }
+
+    async prepareVendorBill(row) {
+        await this.run(async () => {
+            const result = await this.orm.call(LINE, "action_prepare_vendor_bill", [[row.id]]);
+            await this.load(this.state.id);
+            if (result) {
+                await this.action.doAction(result);
+            }
         });
     }
 

@@ -303,6 +303,10 @@
                                domain="[('company_id', 'in', [False, company_id])]"
                                options="{'no_create': True, 'no_open': True}"/>
                         <field name="track_weight_kg" invisible="is_advance"/>
+                        <field name="vendor_bill_account_id" string="Supplier bill expense account"
+                               groups="account.group_account_invoice,base.group_system" invisible="is_advance"
+                               options="{'no_create': True}"
+                               domain="[('company_ids', 'in', [company_id]), ('account_type', 'in', ['expense', 'expense_direct_cost', 'expense_other']), ('active', '=', True)]"/>
                     </group>
                 </sheet>
             </form>

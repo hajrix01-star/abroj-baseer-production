@@ -32,7 +32,7 @@ REPORT_INPUT_FIELDS = frozenset({
 })
 TERMINAL_INPUT_FIELDS = frozenset({'name', 'amount', 'method_choice_id'})
 EXPENSE_INPUT_FIELDS = frozenset({'type', 'item_id', 'supplier_id', 'employee_id', 'amount',
-                                  'invoice_reference', 'note', 'client_entry_key', 'receipt_uploads',
+                                  'weight_kg', 'invoice_reference', 'note', 'client_entry_key', 'receipt_uploads',
                                   'receipt_remove_ids'})
 REPORT_ENTRY_FIELDS = {
     'terminal_ids': (TERMINAL_INPUT_FIELDS, None),
@@ -53,6 +53,16 @@ def _validate_money(amount, translate, *, positive=False):
     if (not number.is_finite() or number < ZERO or (positive and not number)
             or number.as_tuple().exponent < -2):
         raise ValidationError(translate('Enter a valid amount with no more than two decimal places.'))
+
+
+def _validated_weight(value, translate):
+    try:
+        weight = _decimal(value)
+    except (InvalidOperation, ValueError):
+        raise ValidationError(translate('Enter a valid weight with no more than two decimal places.')) from None
+    if not weight.is_finite() or weight < ZERO or weight >= 10_000_000 or weight.as_tuple().exponent < -2:
+        raise ValidationError(translate('Enter a valid weight with no more than two decimal places.'))
+    return weight
 
 
 def _reconciliation_amount(amount, translate):
@@ -773,6 +783,8 @@ class EndDayItem(models.Model):
                                  default=lambda self: self.env.company, ondelete='restrict')
     is_advance = fields.Boolean(string='Employee Advance')
     active = fields.Boolean(default=True)
+    default_supplier_id = fields.Many2one('res.partner', string='Default supplier', ondelete='set null')
+    track_weight_kg = fields.Boolean(string='Record weight in kg')
 
     _name_unique = models.Constraint('UNIQUE(company_id, name)',
                                       'An item with this name already exists in this company.')
@@ -788,12 +800,31 @@ class EndDayItem(models.Model):
         company_id = self.env.company.id
         if any(vals.get('company_id', company_id) != company_id for vals in vals_list):
             raise AccessError(_('Select the active company.'))
-        return super().create([dict(vals, company_id=company_id) for vals in vals_list])
+        values = [dict(vals, company_id=company_id) for vals in vals_list]
+        if not self.has_access('write'):
+            if any(vals.get('default_supplier_id') or vals.get('track_weight_kg') for vals in values):
+                raise AccessError(_('Only authorized users can configure expense items.'))
+            for vals in values:
+                vals.update(default_supplier_id=False, track_weight_kg=False)
+        return super().create(values)
 
     def write(self, vals):
         if 'company_id' in vals or 'is_advance' in vals:
             raise UserError(_('The company and advance type of an item cannot be changed.'))
         return super().write(vals)
+
+    @api.constrains('default_supplier_id', 'track_weight_kg', 'is_advance')
+    def _check_item_defaults(self):
+        for item in self:
+            if item.is_advance and (item.default_supplier_id or item.track_weight_kg):
+                raise ValidationError(_('Employee advances do not use a supplier or weight.'))
+            supplier = item.default_supplier_id
+            if supplier:
+                supplier.check_access('read')
+                if not supplier.exists() or not supplier.active or (
+                    supplier.company_id and supplier.company_id != item.company_id
+                ):
+                    raise ValidationError(_('Select an active supplier available to the company.'))
 
 
 class EndDayEntry(models.AbstractModel):
@@ -855,6 +886,8 @@ class EndDayLine(models.Model):
     item_id = fields.Many2one('baseer.end.day.item', required=True, check_company=True,
                               ondelete='restrict')
     is_advance = fields.Boolean(related='item_id.is_advance')
+    track_weight_kg = fields.Boolean(related='item_id.track_weight_kg')
+    weight_kg = fields.Float(string='Weight (kg)', digits=(12, 2))
     supplier_id = fields.Many2one('res.partner', check_company=True, ondelete='restrict')
     employee_id = fields.Many2one('hr.employee.public', check_company=True, ondelete='restrict')
     invoice_reference = fields.Char()
@@ -863,14 +896,39 @@ class EndDayLine(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        prepared = []
         for vals in vals_list:
             _validate_money(vals.get('amount', self.env.context.get('default_amount', 0)), self.env._, positive=True)
-        return super().create(vals_list)
+            weight = _validated_weight(vals.get('weight_kg', self.env.context.get('default_weight_kg', 0)), self.env._)
+            item = self.env['baseer.end.day.item'].browse(vals.get('item_id') or self.env.context.get('default_item_id'))
+            if weight:
+                self._check_tracked_weight(item)
+            if 'supplier_id' not in vals and item:
+                supplier = item.default_supplier_id
+                if supplier and supplier.has_access('read') and supplier.active and (
+                    not supplier.company_id or supplier.company_id == self.env.company
+                ):
+                    vals = dict(vals, supplier_id=supplier.id)
+            prepared.append(vals)
+        return super().create(prepared)
 
     def write(self, vals):
         if 'amount' in vals:
             _validate_money(vals['amount'], self.env._, positive=True)
+        if 'weight_kg' in vals or 'item_id' in vals:
+            weight = _validated_weight(vals.get('weight_kg'), self.env._) if 'weight_kg' in vals else None
+            for line in self:
+                item = self.env['baseer.end.day.item'].browse(vals['item_id']) if 'item_id' in vals else line.item_id
+                previous = _decimal(line.weight_kg)
+                updated = previous if weight is None else weight
+                if updated and (item != line.item_id or previous != updated):
+                    self._check_tracked_weight(item)
         return super().write(vals)
+
+    @api.model
+    def _check_tracked_weight(self, item):
+        if not item or not item.track_weight_kg or item.is_advance:
+            raise ValidationError(_('This item is not configured to record a weight.'))
 
     @api.constrains('type', 'item_id', 'employee_id', 'supplier_id')
     def _check_party(self):

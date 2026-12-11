@@ -219,6 +219,9 @@
                                                 <button t-if="!confirmed" type="button" class="o_eod_row_button" t-att-disabled="state.busy"
                                                         t-on-click="() => this.openEntry(panel.kind, row)" t-esc="row.item_id[1]"/>
                                                 <span t-else="" t-esc="row.item_id[1]"/>
+                                                <small t-if="row.weight_kg &gt; 0" class="o_eod_expense_weight">
+                                                    <bdi t-esc="money(row.weight_kg)"/> kg
+                                                </small>
                                                 <button t-if="row.receipt_photo_ids.length" type="button" class="o_eod_button o_eod_icon_button"
                                                         aria-label="View invoice photos" title="View invoice photos"
                                                         t-on-click="() => this.openReceiptPhotos(row)">

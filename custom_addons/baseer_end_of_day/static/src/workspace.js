@@ -31,7 +31,7 @@ const REPORT_FIELDS = [
 ];
 const LINE_FIELDS = [
     "type", "item_id", "supplier_id", "employee_id", "is_advance", "amount",
-    "invoice_reference", "note", "receipt_photo_ids",
+    "weight_kg", "track_weight_kg", "invoice_reference", "note", "receipt_photo_ids",
 ];
 const numberFormat = new Intl.NumberFormat("en", {
     minimumFractionDigits: 2,
@@ -642,6 +642,7 @@ class EndDayWorkspace extends Component {
     openEntry(kind, entry = null) {
         const field = { terminal: "terminal_ids", cash: "cash_line_ids", custody: "custody_line_ids" }[kind];
         const entryKey = !entry && kind !== "terminal" ? expenseEntryKey() : null;
+        let printRequest;
         this.dialog.add(EndDayEntryDialog, {
             kind,
             companyId: this.company.id,
@@ -655,6 +656,26 @@ class EndDayWorkspace extends Component {
             onRemove: entry ? () => this.run(async () => {
                 await this.load(await this.persistDraft({ field, command: [2, entry.id, 0] }));
             }, true) : undefined,
+            onPrint: kind === "terminal" ? undefined : async (values) => {
+                const { date, sessionIds } = this.state.input;
+                if (!date || !sessionIds.length) {
+                    return _t("Select the business date and at least one session.");
+                }
+                const itemValues = { ...values, type: kind };
+                const reportId = this.state.id || false;
+                const lineId = entry?.id || false;
+                const signature = JSON.stringify([date, sessionIds, itemValues, reportId, lineId]);
+                if (printRequest?.signature !== signature) {
+                    printRequest = { signature, key: expenseEntryKey() };
+                }
+                const result = await this.orm.call(REPORT, "action_print_draft_item", [
+                    date, sessionIds, itemValues, printRequest.key, reportId, lineId,
+                ]);
+                if (result) {
+                    await this.action.doAction(result);
+                }
+                printRequest = undefined;
+            },
         });
     }
 

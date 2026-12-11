@@ -1,3 +1,4 @@
 from . import test_report
 from . import test_receipt_photos
 from . import test_confirmed_deletion
+from . import test_item_details_and_draft_print

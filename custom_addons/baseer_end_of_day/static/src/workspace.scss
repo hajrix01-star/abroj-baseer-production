@@ -289,6 +289,11 @@
         }
     }
 
+    .o_eod_expense_weight {
+        color: var(--eod-muted);
+        white-space: nowrap;
+    }
+
     .o_eod_icon_button {
         min-width: 2.25rem;
         min-height: 2.25rem;

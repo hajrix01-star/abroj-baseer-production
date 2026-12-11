@@ -1,7 +1,7 @@
 {
     "name": "Baseer Web Navigation",
     "summary": "Native application icons and a quick interface language selector",
-    "version": "19.0.1.1.2",
+    "version": "19.0.1.1.3",
     "author": "Baseer",
     "license": "LGPL-3",
     "depends": ["web"],

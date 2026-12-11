@@ -12,5 +12,12 @@ assert.deepEqual(orderApps([]), []);
 assert.deepEqual(orderApps([other[0], requested[7], other[1], requested[1]]), [requested[1], requested[7], ...other]);
 assert.deepEqual(orderApps(other), other);
 assert.deepEqual(orderApps(orderApps(input)), orderApps(input));
-assert.equal(new Set(APP_ORDER).size, 10);
+assert.equal(new Set(APP_ORDER).size, APP_ORDER.length);
+const invoicingIndex = APP_ORDER.indexOf('account.menu_finance');
+assert.notEqual(invoicingIndex, -1);
+assert.deepEqual(APP_ORDER.slice(invoicingIndex + 1, invoicingIndex + 4), [
+    'baseer_end_of_day.menu_end_day_root',
+    'hr.menu_hr_root',
+    'om_hr_payroll.menu_hr_payroll_root',
+]);
 console.log('PASS: exact order, visibility subset, stable remainder, immutable input, empty, idempotent');

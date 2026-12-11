@@ -12,6 +12,7 @@ import { listView } from "@web/views/list/list_view";
 import { formView } from "@web/views/form/form_view";
 import { EndDayArchive } from "./archive";
 import { EndDayEntryDialog, EndDayReceiptViewer, normalizeEndDayAmount } from "./entry_dialogs";
+import { renderPurchaseInvoice } from "./print_invoice";
 
 const REPORT = "baseer.end.day.report";
 const SESSION = "baseer.end.day.session.choice";
@@ -668,9 +669,14 @@ class EndDayWorkspace extends Component {
                 if (printRequest?.signature !== signature) {
                     printRequest = { signature, key: expenseEntryKey() };
                 }
-                const result = await this.orm.call(REPORT, "action_print_draft_item", [
-                    date, sessionIds, itemValues, printRequest.key, reportId, lineId,
-                ]);
+                const args = [date, sessionIds, itemValues, printRequest.key, reportId, lineId, entryKey || false];
+                if (!printRequest.image) {
+                    const html = await this.orm.call(REPORT, "action_print_draft_item", [...args, true]);
+                    printRequest.image = await renderPurchaseInvoice(html);
+                }
+                const result = await this.orm.call(
+                    REPORT, "action_print_draft_item", [...args, false, printRequest.image]
+                );
                 if (result) {
                     await this.action.doAction(result);
                 }

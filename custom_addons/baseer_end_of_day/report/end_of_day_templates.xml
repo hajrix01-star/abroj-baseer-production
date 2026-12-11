@@ -2,14 +2,24 @@
 <odoo>
     <template id="end_of_day_print_heading">
         <header>
-            <div class="end-day-company" t-out="document['company']"/>
+            <t t-if="document.get('invoice_number')">
+                <div t-if="not document['line']['advance'] and document['line']['counterparty']"
+                     class="end-day-company" t-out="document['line']['counterparty']"/>
+            </t>
+            <div t-else="" class="end-day-company" t-out="document['company']"/>
             <h1>
                 <span dir="rtl" lang="ar" t-out="document['title_ar']"/>
                 <span dir="ltr" lang="en" t-out="document['title_en']"/>
             </h1>
+            <div t-if="document.get('invoice_number')" class="end-day-invoice-number">
+                <div>رقم الفاتورة / Invoice number</div>
+                <bdi dir="ltr" t-out="document['invoice_number']"/>
+            </div>
             <dl class="end-day-summary">
                 <div><dt>التاريخ / Date</dt><dd><bdi t-out="document['date']"/></dd></div>
-                <div t-if="document['sessions']"><dt>الجلسة / Session</dt><dd><bdi t-out="document['sessions']"/></dd></div>
+                <div t-if="not document.get('invoice_number') and document['sessions']">
+                    <dt>الجلسة / Session</dt><dd><bdi t-out="document['sessions']"/></dd>
+                </div>
             </dl>
         </header>
     </template>
@@ -169,14 +179,17 @@
 
     <template id="end_of_day_print_signature">
         <footer class="end-day-foot">
-            <div>معدّ التقرير / Prepared by <bdi t-out="document['prepared_by']"/></div>
+            <div>
+                <t t-if="document.get('invoice_number')">أعدّها / Prepared by </t>
+                <t t-else="">معدّ التقرير / Prepared by </t>
+                <bdi t-out="document['prepared_by']"/>
+            </div>
             <div>التوقيع / Signature <span class="end-day-signature"/></div>
         </footer>
     </template>
 
     <template id="end_of_day_print_item">
         <t t-call="baseer_end_of_day.end_of_day_print_heading"/>
-        <p t-if="document.get('draft_item')" class="end-day-detail">نسخة قبل الحفظ / Before saving</p>
         <t t-set="line" t-value="document['line']"/>
         <h2 t-if="line['advance']">سلفية موظف / Employee advance</h2>
         <table class="end-day-totals">
@@ -188,13 +201,12 @@
                         <div t-if="line['english_name']" dir="ltr" t-out="line['english_name']"/>
                     </td>
                 </tr>
-                <tr t-if="line['counterparty']">
-                    <th scope="row" t-if="line['advance']">الموظف / Employee</th>
-                    <th scope="row" t-else="">المورد / Supplier</th>
+                <tr t-if="line['advance'] and line['counterparty']">
+                    <th scope="row">الموظف / Employee</th>
                     <td><bdi t-out="line['counterparty']"/></td>
                 </tr>
                 <tr t-if="line['reference']">
-                    <th scope="row">رقم الفاتورة / Invoice reference</th>
+                    <th scope="row">مرجع المورد / Supplier ref.</th>
                     <td><bdi t-out="line['reference']"/></td>
                 </tr>
                 <tr t-if="line.get('weight_kg')">
@@ -259,6 +271,8 @@
                     html, body { width: 576px; margin: 0; padding: 0; background: #fff; }
                     .end-day-print { box-sizing: border-box; width: 576px; padding: 20px 24px; font-size: 23px; line-height: 1.38; }
                     .end-day-print header { border-bottom: 2px solid #000; padding-bottom: 14px; }
+                    .end-day-invoice-number { margin: 10px 0; font-size: .8em; }
+                    .end-day-invoice-number bdi { font: bold 21px 'DejaVu Sans Mono', monospace; }
                     .end-day-print h2 { margin-top: 20px; border-width: 2px; }
                     .end-day-totals th, .end-day-totals td { border-bottom: 1px dashed #000; padding: 5px 0; }
                     .end-day-value { font-weight: bold; }
@@ -273,6 +287,30 @@
                 <t t-else="" t-call="baseer_end_of_day.end_of_day_print_body"/>
             </body>
         </html>
+    </template>
+
+    <template id="end_of_day_browser_invoice">
+        <t t-call="baseer_end_of_day.end_of_day_print_styles"/>
+        <style>
+            .end-day-browser-invoice {
+                box-sizing: border-box; width: 576px; padding: 26px 24px 30px;
+                font-family: inherit; font-size: 24px; line-height: 1.5; background: #fff;
+            }
+            .end-day-browser-invoice header { border-width: 2px; padding-bottom: 16px; margin-bottom: 14px; }
+            .end-day-browser-invoice .end-day-totals th { width: 53%; }
+            .end-day-browser-invoice .end-day-totals th, .end-day-browser-invoice .end-day-totals td {
+                border-bottom: 1px dashed #000; padding: 8px 0;
+            }
+            .end-day-browser-invoice .end-day-invoice-number { margin: 12px 0; font-size: .8em; }
+            .end-day-browser-invoice .end-day-invoice-number bdi { font-size: 22px; font-weight: bold; }
+            .end-day-browser-invoice .end-day-item-total th, .end-day-browser-invoice .end-day-item-total td {
+                padding: 12px 0; border-block: 2px solid #000;
+            }
+            .end-day-browser-invoice footer { border-top: 2px solid #000; padding-top: 12px; margin-top: 18px; }
+        </style>
+        <div class="end-day-print end-day-browser-invoice" dir="rtl" lang="ar">
+            <t t-call="baseer_end_of_day.end_of_day_print_item"/>
+        </div>
     </template>
 
     <template id="end_of_day_a4_heading">

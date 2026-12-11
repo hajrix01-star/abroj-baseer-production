@@ -11,8 +11,10 @@ export const APP_ORDER = Object.freeze([
     "hr.menu_hr_root",
     "om_hr_payroll.menu_hr_payroll_root",
     "stock.menu_stock_root",
-    "baseer_google_business.menu_gbp_root",
-    "baseer_google_ads.menu_gads_root",
+    "contacts.menu_contacts",
+    "dms.main_menu_dms",
+    "baseer_core.menu_google",
+    "project.menu_main_pm",
     "baseer_employee_followup.followup_root",
     "baseer_pos_suite.menu_baseer_pos_suite",
 ]);

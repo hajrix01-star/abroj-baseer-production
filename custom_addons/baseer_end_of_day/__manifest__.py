@@ -1,7 +1,7 @@
 {
     "name": "Baseer End-of-Day Report",
     "summary": "Save, reconcile, and print the daily restaurant report",
-    "version": "19.0.1.8.0",
+    "version": "19.0.1.8.1",
     "category": "Point of Sale",
     "license": "LGPL-3",
     "author": "Baseer",

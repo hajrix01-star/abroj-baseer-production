@@ -22,6 +22,9 @@
                         <button t-if="state.report.can_delete_draft" type="button" class="o_eod_button" t-att-disabled="state.busy" t-on-click="deleteDraft">
                             <i class="fa fa-trash-o" aria-hidden="true"/><span>Delete draft</span>
                         </button>
+                        <button t-if="state.report.can_delete_confirmed" type="button" class="o_eod_button" t-att-disabled="state.busy" t-on-click="deleteConfirmed">
+                            <i class="fa fa-trash-o" aria-hidden="true"/><span>Delete saved report</span>
+                        </button>
                         <button type="button" class="o_eod_button" t-att-disabled="!confirmed || state.busy" t-on-click="printThermal">
                             <i class="fa fa-print" aria-hidden="true"/><span>Thermal print</span>
                         </button>
@@ -267,5 +270,32 @@
                 </div>
             </main>
         </div>
+    </t>
+    <t t-name="baseer_end_of_day.EndDayDeleteConfirmedDialog">
+        <EndDayPendingDeleteModal title="title" pending="state.pending" size="'md'" technical="false">
+            <t t-set-slot="header">
+                <h4 class="modal-title text-break" t-esc="title"/>
+                <button type="button" class="btn-close" aria-label="Close" t-on-click="props.close"
+                        t-att-disabled="state.pending"/>
+            </t>
+            <p class="alert alert-warning">This permanently deletes the report and its attached photos. Monthly totals are updated. POS orders and sessions stay as they are.</p>
+            <div t-if="state.error" class="alert alert-danger" role="alert">
+                <p class="mb-1" t-esc="state.error"/>
+                <button type="button" class="btn btn-link p-0" t-on-click="openArchive">Open saved reports</button>
+            </div>
+            <form t-on-submit.prevent.stop="confirm">
+                <label class="form-label" t-att-for="reasonId">Reason for deletion</label>
+                <textarea class="form-control" t-ref="deleteReason" t-att-id="reasonId" rows="3"
+                          required="required" t-att-maxlength="maxReasonLength" t-model="state.reason"
+                          t-att-disabled="state.pending"/>
+            </form>
+            <t t-set-slot="footer">
+                <button type="button" class="btn btn-secondary" t-on-click="props.close" t-att-disabled="state.pending">Cancel</button>
+                <button type="button" class="btn btn-danger" t-on-click="confirm" t-att-disabled="!canDelete">
+                    <t t-if="state.pending">Deleting…</t>
+                    <t t-else="">Delete saved report</t>
+                </button>
+            </t>
+        </EndDayPendingDeleteModal>
     </t>
 </templates>

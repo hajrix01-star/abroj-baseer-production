@@ -2,10 +2,11 @@
 
 import { Component, onWillDestroy, onWillStart, onWillUpdateProps, useExternalListener, useRef, useState } from "@odoo/owl";
 import { ConfirmationDialog } from "@web/core/confirmation_dialog/confirmation_dialog";
+import { Dialog } from "@web/core/dialog/dialog";
 import { _t } from "@web/core/l10n/translation";
 import { registry } from "@web/core/registry";
 import { user } from "@web/core/user";
-import { useService } from "@web/core/utils/hooks";
+import { useAutofocus, useService } from "@web/core/utils/hooks";
 import { useSetupAction } from "@web/search/action_hook";
 import { listView } from "@web/views/list/list_view";
 import { formView } from "@web/views/form/form_view";
@@ -17,9 +18,10 @@ const SESSION = "baseer.end.day.session.choice";
 const LINE = "baseer.end.day.line";
 const TERMINAL = "baseer.end.day.terminal";
 const PAYMENT_REFRESH_MS = 15000;
+const MAX_DELETE_REASON_LENGTH = 400;
 const DEVICE_AMOUNT_PATTERN = /^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/;
 const REPORT_FIELDS = [
-    "business_date", "state", "can_delete_draft", "session_choice_ids", "card_method_choice_ids", "note",
+    "business_date", "state", "can_delete_draft", "can_delete_confirmed", "session_choice_ids", "card_method_choice_ids", "note",
     "prepared_by_id", "currency_id", "deposit_amount", "skewer_deposit", "show_skewer_deposit",
     "sales_total", "card_total", "terminal_total", "card_difference", "cash_total",
     "custody_total", "custody_remaining", "purchases_total", "purchases_ratio",
@@ -49,6 +51,65 @@ function expenseEntryKey() {
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
     const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
     return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+}
+
+class EndDayPendingDeleteModal extends Dialog {
+    static props = { ...Dialog.props, pending: Boolean };
+
+    onEscape() {
+        if (!this.props.pending) {
+            return super.onEscape();
+        }
+    }
+}
+
+class EndDayDeleteConfirmedDialog extends Component {
+    static template = "baseer_end_of_day.EndDayDeleteConfirmedDialog";
+    static components = { EndDayPendingDeleteModal };
+    static props = { close: Function, onDelete: Function, onDeleted: Function, onOpenArchive: Function };
+
+    setup() {
+        this.state = useState({ reason: "", pending: false, error: "" });
+        this.reasonId = `end-day-delete-reason-${this.env.dialogData.id}`;
+        this.maxReasonLength = MAX_DELETE_REASON_LENGTH;
+        useAutofocus({ refName: "deleteReason" });
+    }
+
+    get title() {
+        return _t("Delete saved report");
+    }
+
+    get canDelete() {
+        const reason = this.state.reason.trim();
+        return reason.length > 0 && reason.length <= this.maxReasonLength && !this.state.pending;
+    }
+
+    async confirm() {
+        if (!this.canDelete) {
+            return;
+        }
+        this.state.pending = true;
+        this.state.error = "";
+        try {
+            const deleted = await this.props.onDelete(this.state.reason.trim());
+            if (deleted !== true) {
+                this.state.error = _t("Could not confirm deletion. Try again or reopen the archive.");
+                return;
+            }
+        } catch (error) {
+            this.state.error = error?.data?.message || _t("Could not confirm deletion. Try again or reopen the archive.");
+            return;
+        } finally {
+            this.state.pending = false;
+        }
+        this.props.close();
+        await this.props.onDeleted();
+    }
+
+    async openArchive() {
+        this.props.close();
+        await this.props.onOpenArchive();
+    }
 }
 
 class EndDayWorkspace extends Component {
@@ -557,6 +618,24 @@ class EndDayWorkspace extends Component {
                 await this.showArchive();
                 this.notification.add(_t("Draft deleted."), { type: "success" });
             }, true),
+        });
+    }
+
+    deleteConfirmed() {
+        if (!this.state.report.can_delete_confirmed || this.state.busy) {
+            return;
+        }
+        const reportId = this.state.id;
+        this.dialog.add(EndDayDeleteConfirmedDialog, {
+            onDelete: (reason) => this.orm.call(REPORT, "action_delete_confirmed", [[reportId], reason]),
+            onOpenArchive: () => this.showArchive(),
+            onDeleted: async () => {
+                this.savedInput = null;
+                this.state.report.can_delete_confirmed = false;
+                this.invalidateReconciliation();
+                this.notification.add(_t("Saved report deleted."), { type: "success" });
+                await this.showArchive();
+            },
         });
     }
 

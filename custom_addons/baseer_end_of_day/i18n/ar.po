@@ -67,6 +67,8 @@ msgstr "الحالة"
 #. module: baseer_end_of_day
 #. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_search
+#: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_deletion_log_form
+#: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_deletion_log_list
 #: code:addons/baseer_end_of_day/static/src/archive.xml:0
 msgid "Report date"
 msgstr "تاريخ التقرير"
@@ -1042,6 +1044,51 @@ msgstr "لطرق الدفع التي أُدخل مبلغها فقط"
 
 #. module: baseer_end_of_day
 #. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.js:0
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Delete saved report"
+msgstr "حذف التقرير المحفوظ"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "This permanently deletes the report and its attached photos. Monthly totals are updated. POS orders and sessions stay as they are."
+msgstr "يُحذف التقرير وصوره المرفقة نهائيًا وتُحدَّث إجماليات الشهر. تبقى طلبات وجلسات نقاط البيع كما هي."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_deletion_log_form
+#: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_deletion_log_list
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Reason for deletion"
+msgstr "سبب الحذف"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Deleting…"
+msgstr "جارٍ الحذف…"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.js:0
+msgid "Could not confirm deletion. Try again or reopen the archive."
+msgstr "تعذر التأكد من الحذف. أعد المحاولة أو افتح التقارير المحفوظة."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Open saved reports"
+msgstr "فتح التقارير المحفوظة"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.js:0
+msgid "Saved report deleted."
+msgstr "حُذف التقرير المحفوظ."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
 #: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
 #: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
 msgid "Invoice photos"
@@ -1203,3 +1250,40 @@ msgstr "يمكن إزالة الصور المرتبطة بهذا البند فق
 #: code:addons/baseer_end_of_day/models/receipt_photo.py:0
 msgid "An expense can have up to 3 receipt photos."
 msgstr "يمكن إرفاق حتى 3 صور فاتورة لكل بند."
+
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "Enter a deletion reason of 1 to 400 characters."
+msgstr "أدخل سبب الحذف من 1 إلى 400 حرف."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "Only an approved report can be deleted using this action."
+msgstr "هذا الإجراء متاح للتقارير المعتمدة فقط."
+
+#. module: baseer_end_of_day
+#: model:ir.actions.act_window,name:baseer_end_of_day.action_end_day_deletion_log
+#: model:ir.ui.menu,name:baseer_end_of_day.menu_end_day_deletion_log
+#: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_deletion_log_form
+#: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_deletion_log_list
+msgid "Report Deletion Log"
+msgstr "سجل حذف التقارير"
+
+#. module: baseer_end_of_day
+#: model:ir.model.fields,field_description:baseer_end_of_day.field_baseer_end_day_deletion_log__deleted_report_id
+msgid "Deleted report ID"
+msgstr "رقم التقرير المحذوف"
+
+#. module: baseer_end_of_day
+#: model:ir.model.fields,field_description:baseer_end_of_day.field_baseer_end_day_deletion_log__deleted_by_id
+#: model:ir.model.fields,field_description:baseer_end_of_day.field_baseer_end_day_deletion_log__deleted_by_name
+msgid "Deleted by"
+msgstr "حذفه"
+
+#. module: baseer_end_of_day
+#: model:ir.model.fields,field_description:baseer_end_of_day.field_baseer_end_day_deletion_log__deleted_at
+msgid "Deleted at"
+msgstr "وقت الحذف"

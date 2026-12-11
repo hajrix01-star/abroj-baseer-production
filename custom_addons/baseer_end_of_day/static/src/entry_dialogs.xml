@@ -14,6 +14,9 @@
                 <div t-if="state.error" class="alert alert-danger o_end_day_entry_alert" role="alert">
                     <t t-esc="state.error"/>
                 </div>
+                <div t-if="state.retryRequired" class="alert alert-warning o_end_day_entry_alert" role="alert">
+                    The save could not be confirmed. Retry with the same details, or reopen the draft from the archive before editing.
+                </div>
                 <div t-if="state.confirmRemove" class="o_end_day_entry_remove_notice" role="alert">
                     Remove this entry from the report?
                 </div>
@@ -35,7 +38,7 @@
                         <span>Employee advance</span>
                     </label>
                 </fieldset>
-                <fieldset t-else="" t-att-disabled="state.pending">
+                <fieldset t-else="" t-att-disabled="state.pending || state.retryRequired">
                     <label t-if="isTerminal" class="o_end_day_entry_field" t-att-for="fieldIds.name">
                         <span>Terminal</span>
                         <input type="text" class="form-control" t-att-id="fieldIds.name"
@@ -92,6 +95,39 @@
                                    autocomplete="off" t-model="state.invoiceReference"/>
                         </label>
                     </div>
+                    <section t-if="!isTerminal" class="o_end_day_receipt_section">
+                        <h5>Invoice photos <small>Optional</small></h5>
+                        <input class="d-none" type="file" accept="image/*" capture="environment" t-ref="receiptCameraInput"
+                               t-on-change="addPhoto"/>
+                        <input class="d-none" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
+                               t-ref="receiptFileInput" t-on-change="addPhoto"/>
+                        <div class="o_end_day_receipt_buttons">
+                            <button type="button" class="btn btn-outline-secondary" t-att-disabled="!canAddPhoto"
+                                    t-on-click="() => this.selectPhoto('camera')">
+                                <i class="fa fa-camera me-1" aria-hidden="true"/> Take photo
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary" t-att-disabled="!canAddPhoto"
+                                    t-on-click="() => this.selectPhoto('file')">
+                                <i class="fa fa-paperclip me-1" aria-hidden="true"/> Choose photo
+                            </button>
+                        </div>
+                        <p t-if="state.preparingPhotos" role="status" class="o_end_day_receipt_status">Preparing photo…</p>
+                        <p t-elif="photoLimitReached" class="o_end_day_receipt_status">Up to 3 photos per item.</p>
+                        <ul t-if="state.photos.length" class="o_end_day_receipt_list">
+                            <li t-foreach="state.photos" t-as="photo" t-key="photo.key">
+                                <button type="button" class="o_end_day_receipt_thumb" t-att-aria-label="this.photoLabel(photo_index)"
+                                        t-on-click="() => this.showPhoto(photo_index)">
+                                    <img t-if="photo.url" t-att-src="photo.url" alt=""/>
+                                    <i t-else="" class="fa fa-file-image-o" aria-hidden="true"/>
+                                    <span t-esc="this.photoLabel(photo_index)"/>
+                                </button>
+                                <button type="button" class="btn btn-link text-danger" aria-label="Remove photo"
+                                        t-on-click="() => this.removePhoto(photo_index)">
+                                    <i class="fa fa-times" aria-hidden="true"/>
+                                </button>
+                            </li>
+                        </ul>
+                    </section>
                     <label t-if="!isTerminal" class="o_end_day_entry_field" t-att-for="fieldIds.note">
                         <span>Notes</span>
                         <textarea class="form-control" t-att-id="fieldIds.note" rows="2" t-model="state.note"/>
@@ -116,16 +152,42 @@
                     </t>
                     <t t-else="">
                         <button t-if="props.entry?.id and props.onRemove" type="button" class="btn btn-link text-danger o_end_day_entry_remove"
-                                t-on-click="askRemove" t-att-disabled="state.pending">Remove entry</button>
+                                t-on-click="askRemove" t-att-disabled="state.pending || state.retryRequired">Remove entry</button>
                         <button type="button" class="btn btn-outline-secondary" t-on-click="props.close"
                                 t-att-disabled="state.pending">Cancel</button>
-                        <button type="button" class="btn btn-primary" t-on-click="save" t-att-disabled="state.pending">
+                        <button type="button" class="btn btn-primary" t-on-click="save"
+                                t-att-disabled="state.pending || state.preparingPhotos">
                             <i t-if="state.pending" class="fa fa-spin fa-circle-o-notch" aria-hidden="true"/>
                             <t t-if="isTerminal">Save terminal</t>
+                            <t t-elif="state.pending and hasNewPhotos">Saving item and photos…</t>
+                            <t t-elif="state.retryRequired">Retry</t>
                             <t t-else="">Save item</t>
                         </button>
                     </t>
                 </div>
+            </t>
+        </Dialog>
+    </t>
+
+    <t t-name="baseer_end_of_day.EndDayReceiptViewer">
+        <Dialog title="title" size="'lg'" technical="false">
+            <div class="o_end_day_receipt_view">
+                <nav t-if="props.photos.length &gt; 1" class="o_end_day_receipt_buttons" aria-label="Invoice photos">
+                    <button type="button" t-foreach="props.photos" t-as="photo" t-key="photo_index"
+                            class="btn btn-outline-secondary" t-att-aria-pressed="photo_index === state.index ? 'true' : 'false'"
+                            t-on-click="() => this.open(photo_index)">
+                        <t t-esc="photo_index + 1"/>
+                    </button>
+                </nav>
+                <p t-if="state.loading" role="status" class="o_end_day_receipt_status">Loading photo…</p>
+                <div t-elif="state.error" class="alert alert-danger" role="alert">
+                    <t t-esc="state.error"/>
+                    <button type="button" class="btn btn-link" t-on-click="() => this.open(state.index)">Retry</button>
+                </div>
+                <img t-elif="state.url" t-att-src="state.url" t-att-alt="photoLabel"/>
+            </div>
+            <t t-set-slot="footer">
+                <button type="button" class="btn btn-secondary" t-on-click="props.close">Close</button>
             </t>
         </Dialog>
     </t>

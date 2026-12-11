@@ -15,6 +15,11 @@
         <field name="model_id" ref="model_baseer_end_day_line"/>
         <field name="domain_force">[('company_id', '=', company_id)]</field>
     </record>
+    <record id="rule_end_day_receipt_photo_company" model="ir.rule">
+        <field name="name">End-of-day receipt photos in the active company</field>
+        <field name="model_id" ref="model_baseer_end_day_receipt_photo"/>
+        <field name="domain_force">[('company_id', '=', company_id)]</field>
+    </record>
     <record id="rule_end_day_terminal_company" model="ir.rule">
         <field name="name">End-of-day terminals in the active company</field>
         <field name="model_id" ref="model_baseer_end_day_terminal"/>

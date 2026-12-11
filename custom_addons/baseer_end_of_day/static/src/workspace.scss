@@ -277,6 +277,18 @@
         text-underline-offset: .17em;
     }
 
+    .o_eod_expense_item {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .2rem;
+
+        .o_eod_icon_button {
+            min-width: 2.75rem;
+            min-height: 2.75rem;
+        }
+    }
+
     .o_eod_icon_button {
         min-width: 2.25rem;
         min-height: 2.25rem;

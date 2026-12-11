@@ -1039,3 +1039,167 @@ msgstr "إجمالي فرق اليوم"
 #: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 msgid "Only methods with an entered amount"
 msgstr "لطرق الدفع التي أُدخل مبلغها فقط"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
+msgid "Invoice photos"
+msgstr "صور الفاتورة"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
+msgid "Photo %s"
+msgstr "الصورة %s"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
+msgid "Could not open the photo."
+msgstr "تعذر فتح الصورة."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
+msgid "Each photo must be 8 MB or smaller."
+msgstr "الحد الأقصى لكل صورة هو 8 ميجابايت."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
+msgid "Choose a JPEG, PNG or WebP photo."
+msgstr "اختر صورة بصيغة JPEG أو PNG أو WebP."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
+msgid "Could not open this photo. Try a JPEG, PNG or WebP file."
+msgstr "تعذر فتح هذه الصورة. جرّب ملفًا بصيغة JPEG أو PNG أو WebP."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
+msgid "Optional"
+msgstr "اختياري"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
+msgid "Take photo"
+msgstr "التقاط صورة"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
+msgid "Choose photo"
+msgstr "اختيار صورة"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
+msgid "Preparing photo…"
+msgstr "جارٍ تجهيز الصورة…"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
+msgid "Up to 3 photos per item."
+msgstr "يسمح بإرفاق 3 صور لكل بند."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
+msgid "Saving item and photos…"
+msgstr "جارٍ حفظ البند والصور…"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
+msgid "The save could not be confirmed. Retry with the same details, or reopen the draft from the archive before editing."
+msgstr "تعذر التأكد من الحفظ. أعد المحاولة بنفس البيانات، أو افتح المسودة من الأرشيف قبل التعديل."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
+msgid "Remove photo"
+msgstr "إزالة الصورة"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
+msgid "Loading photo…"
+msgstr "جارٍ تحميل الصورة…"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "View invoice photos"
+msgstr "عرض صور الفاتورة"
+
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/receipt_photo.py:0
+msgid "Each receipt image must be 8 MB or smaller."
+msgstr "الحد الأقصى لكل صورة فاتورة هو 8 ميجابايت."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/receipt_photo.py:0
+msgid "The receipt image resolution is too large."
+msgstr "دقة صورة الفاتورة أعلى من الحد المسموح."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/receipt_photo.py:0
+msgid "Choose a single JPEG, PNG, or WebP receipt image."
+msgstr "اختر صورة واحدة بصيغة JPEG أو PNG أو WebP."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/receipt_photo.py:0
+msgid "Choose a readable JPEG, PNG, or WebP receipt image."
+msgstr "اختر صورة قابلة للقراءة بصيغة JPEG أو PNG أو WebP."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/receipt_photo.py:0
+msgid "The receipt image is too large after compression."
+msgstr "حجم صورة الفاتورة أكبر من الحد المسموح بعد ضغطها."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/receipt_photo.py:0
+msgid "The expense submission identifier is invalid."
+msgstr "تعذّر التحقق من طلب حفظ البند."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/receipt_photo.py:0
+msgid "The expense submission belongs to a different report."
+msgstr "طلب حفظ هذا البند مرتبط بتقرير آخر."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/receipt_photo.py:0
+msgid "The expense submission identifier cannot be changed."
+msgstr "معرّف حفظ هذا البند ثابت."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/receipt_photo.py:0
+msgid "Provide up to 3 valid photos for this expense."
+msgstr "أرفق حتى 3 صور صالحة لهذا البند."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/receipt_photo.py:0
+msgid "Remove photos from this expense only."
+msgstr "يمكن إزالة الصور المرتبطة بهذا البند فقط."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/receipt_photo.py:0
+msgid "An expense can have up to 3 receipt photos."
+msgstr "يمكن إرفاق حتى 3 صور فاتورة لكل بند."

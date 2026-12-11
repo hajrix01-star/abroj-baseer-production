@@ -1,11 +1,11 @@
 {
     "name": "Baseer End-of-Day Report",
     "summary": "Save, reconcile, and print the daily restaurant report",
-    "version": "19.0.1.6.2",
+    "version": "19.0.1.7.0",
     "category": "Point of Sale",
     "license": "LGPL-3",
     "author": "Baseer",
-    "depends": ["account", "baseer_pos_print_bridge", "hr", "web"],
+    "depends": ["account", "baseer_access_roles", "baseer_pos_print_bridge", "hr", "web"],
     "data": [
         "security/security.xml",
         "security/ir.model.access.csv",
@@ -31,6 +31,9 @@
             "baseer_end_of_day/static/src/archive.scss",
             "baseer_end_of_day/static/src/share_a4.js",
             "baseer_end_of_day/static/src/share_a4.xml",
+            "baseer_end_of_day/static/src/summary.js",
+            "baseer_end_of_day/static/src/summary.xml",
+            "baseer_end_of_day/static/src/summary.scss",
         ],
     },
     "installable": True,

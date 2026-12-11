@@ -30,8 +30,10 @@ msgid "Sessions"
 msgstr "الجلسات"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_list
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
+#: code:addons/baseer_end_of_day/static/src/summary.js:0
 msgid "Session sales"
 msgstr "مبيعات الجلسة"
 
@@ -61,7 +63,9 @@ msgid "Prepared by"
 msgstr "معدّ التقرير"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_list
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
 msgid "Status"
 msgstr "الحالة"
 
@@ -71,6 +75,7 @@ msgstr "الحالة"
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_deletion_log_form
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_deletion_log_list
 #: code:addons/baseer_end_of_day/static/src/archive.xml:0
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
 msgid "Report date"
 msgstr "تاريخ التقرير"
 
@@ -79,6 +84,8 @@ msgstr "تاريخ التقرير"
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_search
 #: model:ir.model.fields.selection,name:baseer_end_of_day.selection__baseer_end_day_report__state__draft
 #: code:addons/baseer_end_of_day/static/src/archive.xml:0
+#: code:addons/baseer_end_of_day/static/src/summary.js:0
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
 msgid "Draft"
 msgstr "مسودة"
 
@@ -91,6 +98,7 @@ msgstr "محفوظ"
 #. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_search
 #: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
 msgid "Saved"
 msgstr "محفوظ"
 
@@ -105,6 +113,7 @@ msgstr "بند صرف"
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 #: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 #: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
 msgid "Item"
 msgstr "البند"
 
@@ -134,6 +143,7 @@ msgstr "الموظف"
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 #: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 #: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
 msgid "Amount"
 msgstr "المبلغ"
 
@@ -562,6 +572,7 @@ msgstr "لم تُضف تسويات أجهزة الشبكة."
 #. module: baseer_end_of_day
 #. odoo-javascript
 #: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
 msgid "Supplier / employee"
 msgstr "المورد / الموظف"
 
@@ -622,18 +633,21 @@ msgstr "تم حفظ التقرير."
 #. module: baseer_end_of_day
 #. odoo-javascript
 #: code:addons/baseer_end_of_day/static/src/archive.xml:0
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
 msgid "From"
 msgstr "من"
 
 #. module: baseer_end_of_day
 #. odoo-javascript
 #: code:addons/baseer_end_of_day/static/src/archive.xml:0
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
 msgid "To"
 msgstr "إلى"
 
 #. module: baseer_end_of_day
 #. odoo-javascript
 #: code:addons/baseer_end_of_day/static/src/archive.xml:0
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
 msgid "Loading reports…"
 msgstr "جارٍ تحميل التقارير…"
 
@@ -646,6 +660,7 @@ msgstr "تعذّر تحميل التقارير المحفوظة."
 #. module: baseer_end_of_day
 #. odoo-javascript
 #: code:addons/baseer_end_of_day/static/src/archive.xml:0
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
 msgid "Retry"
 msgstr "إعادة المحاولة"
 
@@ -658,30 +673,35 @@ msgstr "إجمالي المبيعات"
 #. module: baseer_end_of_day
 #. odoo-javascript
 #: code:addons/baseer_end_of_day/static/src/archive.xml:0
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
 msgid "No reports in this date range."
 msgstr "لا توجد تقارير في الفترة المحددة."
 
 #. module: baseer_end_of_day
 #. odoo-javascript
 #: code:addons/baseer_end_of_day/static/src/archive.xml:0
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
 msgid "Report pages"
 msgstr "صفحات التقارير"
 
 #. module: baseer_end_of_day
 #. odoo-javascript
 #: code:addons/baseer_end_of_day/static/src/archive.xml:0
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
 msgid "Previous"
 msgstr "السابق"
 
 #. module: baseer_end_of_day
 #. odoo-javascript
 #: code:addons/baseer_end_of_day/static/src/archive.xml:0
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
 msgid "Next"
 msgstr "التالي"
 
 #. module: baseer_end_of_day
 #. odoo-javascript
 #: code:addons/baseer_end_of_day/static/src/archive.xml:0
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
 msgid "Open report"
 msgstr "فتح التقرير"
 
@@ -1446,6 +1466,7 @@ msgstr "يُطبّق عند حفظ بند مشتريات مرتبط بمورد �
 #. module: baseer_end_of_day
 #. odoo-javascript
 #: code:addons/baseer_end_of_day/static/src/workspace.js:0
+#: code:addons/baseer_end_of_day/static/src/summary.js:0
 msgid "Bill needs review"
 msgstr "الفاتورة تحتاج مراجعة"
 
@@ -1470,6 +1491,7 @@ msgstr "فاتورة مورد ملغاة"
 #. module: baseer_end_of_day
 #. odoo-javascript
 #: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
 msgid "Open bill"
 msgstr "فتح الفاتورة"
 
@@ -1490,12 +1512,16 @@ msgid "Payment source"
 msgstr "مصدر الدفع"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model:ir.model.fields.selection,name:baseer_end_of_day.selection__baseer_end_day_line__type__cash
+#: code:addons/baseer_end_of_day/static/src/summary.js:0
 msgid "Cash"
 msgstr "نقدي"
 
 #. module: baseer_end_of_day
+#. odoo-javascript
 #: model:ir.model.fields.selection,name:baseer_end_of_day.selection__baseer_end_day_line__type__custody
+#: code:addons/baseer_end_of_day/static/src/summary.js:0
 msgid "Custody"
 msgstr "العهدة"
 
@@ -1616,3 +1642,275 @@ msgstr "لا توجد مسودة فاتورة مورد معلّقة لهذا ا�
 #: code:addons/baseer_end_of_day/models/vendor_bill.py:0
 msgid "The business date cannot change after a vendor bill has been created."
 msgstr "لا يمكن تغيير يوم العمل بعد إنشاء فاتورة مورد مرتبطة بالتقرير."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.js:0
+msgid "No bill"
+msgstr "بلا فاتورة"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.js:0
+msgid "Posted"
+msgstr "مرحّلة"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.js:0
+msgid "Cancelled"
+msgstr "ملغاة"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.js:0
+msgid "Reports"
+msgstr "التقارير"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.js:0
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
+msgid "Cash expenses"
+msgstr "مصروفات النقد"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.js:0
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
+msgid "Custody expenses"
+msgstr "مصروفات العهدة"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.js:0
+msgid "Remaining custody"
+msgstr "متبقي العهدة"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.js:0
+msgid "Remaining cash"
+msgstr "متبقي النقد"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.js:0
+msgid "Could not open the supplier bill."
+msgstr "تعذّر فتح فاتورة المورد."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
+msgid "End-of-Day Reports Summary"
+msgstr "ملخص تقارير نهاية اليوم"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
+msgid "Report status"
+msgstr "حالة التقرير"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
+msgid "Saved reports"
+msgstr "التقارير المحفوظة"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
+msgid "Draft reports"
+msgstr "مسودات التقارير"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
+msgid "All reports"
+msgstr "كل التقارير"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
+msgid "Could not load the report summary."
+msgstr "تعذّر تحميل ملخص التقارير."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
+msgid "Saved reports, month to date"
+msgstr "من التقارير المحفوظة خلال الشهر، حتى"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
+msgid "Cash receipts minus cash expenses"
+msgstr "المقبوضات النقدية ناقص مصروفات النقد"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
+msgid "Missing cash totals"
+msgstr "تقارير بلا إجمالي نقدي"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
+msgid "Cash receipts"
+msgstr "المقبوضات النقدية"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
+msgid "Supplier bills"
+msgstr "فواتير الموردين"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
+msgid "Daily reports"
+msgstr "التقارير اليومية"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
+msgid "Sales"
+msgstr "المبيعات"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
+msgid "Draft bills"
+msgstr "الفواتير المسودة"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
+msgid "Posted bills"
+msgstr "الفواتير المرحّلة"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
+msgid "View details"
+msgstr "عرض التفاصيل"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
+msgid "Items and supplier bills"
+msgstr "البنود وفواتير الموردين"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
+msgid "Expense source"
+msgstr "مصدر المصروف"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
+msgid "All sources"
+msgstr "كل المصادر"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
+msgid "Bill status"
+msgstr "حالة الفاتورة"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
+msgid "All bill statuses"
+msgstr "كل حالات الفاتورة"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
+msgid "Loading items…"
+msgstr "جارٍ تحميل البنود…"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
+msgid "Could not load report items."
+msgstr "تعذّر تحميل بنود التقرير."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
+msgid "No items match these filters."
+msgstr "لا توجد بنود مطابقة للفلاتر."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
+msgid "Item pages"
+msgstr "صفحات البنود"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/summary.xml:0
+msgid "Start date must be before or equal to end date."
+msgstr "يجب أن يكون تاريخ البداية قبل تاريخ النهاية أو يطابقه."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Report Summary"
+msgstr "ملخص التقارير"
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/management_summary.py:0
+msgid "Only the General Manager and accountants can open this summary."
+msgstr "يتاح هذا الملخص للمدير العام والمحاسبين."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/management_summary.py:0
+msgid "Choose a valid date."
+msgstr "اختر تاريخًا صالحًا."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/management_summary.py:0
+msgid "Choose a valid page."
+msgstr "اختر صفحة صالحة."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/management_summary.py:0
+msgid "Choose a valid report status."
+msgstr "اختر حالة صالحة للتقرير."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/management_summary.py:0
+msgid "The start date must be on or before the end date."
+msgstr "يجب أن يكون تاريخ البداية قبل تاريخ النهاية أو يطابقه."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/management_summary.py:0
+msgid "Choose a valid expense source."
+msgstr "اختر مصدرًا صالحًا للمصروف."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/management_summary.py:0
+msgid "Choose a valid vendor bill status."
+msgstr "اختر حالة صالحة لفاتورة المورد."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/management_summary.py:0
+msgid "Choose a saved end-of-day report."
+msgstr "اختر تقرير نهاية يوم محفوظًا."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/management_summary.py:0
+msgid "This report is not available in the active company."
+msgstr "هذا التقرير غير متاح في الشركة النشطة."

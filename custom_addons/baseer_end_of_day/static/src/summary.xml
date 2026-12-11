@@ -1,0 +1,220 @@
+<?xml version="1.0" encoding="utf-8"?>
+<templates xml:space="preserve">
+    <t t-name="baseer_end_of_day.EndDayManagementSummary">
+        <main class="o_eod_summary">
+            <header class="o_eod_summary_header">
+                <h1>End-of-Day Reports Summary</h1>
+                <p t-if="state.summary" class="o_eod_summary_company" t-esc="state.summary.company.name"/>
+                <div class="o_eod_summary_filters">
+                    <div class="o_eod_summary_dates">
+                        <label>
+                            <span>From</span>
+                            <input type="date" class="form-control" t-att-value="state.from"
+                                   t-on-change="(event) => this.setSummaryFilter('from', event)"/>
+                        </label>
+                        <label>
+                            <span>To</span>
+                            <input type="date" class="form-control" t-att-value="state.to"
+                                   t-on-change="(event) => this.setSummaryFilter('to', event)"/>
+                        </label>
+                    </div>
+                    <label>
+                        <span>Report status</span>
+                        <select class="form-select" t-on-change="(event) => this.setSummaryFilter('reportState', event)">
+                            <option value="confirmed" t-att-selected="state.reportState === 'confirmed'">Saved reports</option>
+                            <option value="draft" t-att-selected="state.reportState === 'draft'">Draft reports</option>
+                            <option value="all" t-att-selected="state.reportState === 'all'">All reports</option>
+                        </select>
+                    </label>
+                </div>
+            </header>
+
+            <p t-if="rangeError" class="alert alert-warning" role="alert">
+                Start date must be before or equal to end date.
+            </p>
+            <div t-elif="state.summaryError" class="alert alert-danger o_eod_summary_message" role="alert">
+                <span>Could not load the report summary.</span>
+                <button type="button" class="btn btn-outline-secondary" t-on-click="() => this.loadSummary()">Retry</button>
+            </div>
+            <div t-else="" t-att-aria-busy="state.summaryLoading ? 'true' : 'false'">
+                <p t-if="state.summaryLoading" class="o_eod_summary_progress" role="status">Loading reports…</p>
+                <t t-if="state.summary">
+                    <div class="o_eod_summary_cards" t-att-class="{'o_eod_summary_updating': state.summaryLoading}">
+                        <section t-foreach="cards" t-as="card" t-key="card.key" class="o_eod_summary_card">
+                            <h2 t-esc="card.label"/>
+                            <div class="o_eod_summary_value">
+                                <bdi t-esc="card.count ? card.value : this.money(card.value)"/>
+                                <span t-if="!card.count and card.value != null" t-esc="state.summary.company.currency"/>
+                            </div>
+                            <p t-if="card.key === 'remaining_custody'" class="o_eod_summary_note">
+                                <t>Saved reports, month to date</t>
+                                <bdi t-esc="this.dateLabel(state.summary.cards.custody_as_of)"/>
+                            </p>
+                            <t t-elif="card.key === 'remaining_cash'">
+                                <p class="o_eod_summary_note">Cash receipts minus cash expenses</p>
+                                <p t-if="state.summary.cards.missing_snapshots" class="o_eod_summary_note">
+                                    <t>Missing cash totals</t>
+                                    <bdi t-esc="state.summary.cards.missing_snapshots"/>
+                                </p>
+                                <p t-elif="state.summary.cards.cash_receipts != null" class="o_eod_summary_note">
+                                    <t>Cash receipts</t>
+                                    <bdi t-esc="this.money(state.summary.cards.cash_receipts)"/>
+                                </p>
+                            </t>
+                        </section>
+                        <section class="o_eod_summary_card">
+                            <h2>Supplier bills</h2>
+                            <div class="o_eod_summary_bill_counts">
+                                <span t-foreach="['draft', 'posted', 'cancel']" t-as="status" t-key="status"
+                                      class="o_eod_summary_badge" t-att-data-status="status">
+                                    <bdi t-esc="state.summary.cards.bills[status]"/>
+                                    <span t-esc="billLabels[status]"/>
+                                </span>
+                            </div>
+                        </section>
+                    </div>
+
+                    <section class="o_eod_summary_reports" aria-labelledby="eod-summary-daily">
+                        <h2 id="eod-summary-daily">Daily reports</h2>
+                        <p t-if="!state.summary.reports.length" class="o_eod_summary_empty">No reports in this date range.</p>
+                        <div t-else="" class="o_eod_summary_table" role="region" aria-labelledby="eod-summary-daily" tabindex="0">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Report date</th>
+                                        <th scope="col">Status</th>
+                                        <th scope="col" class="o_eod_summary_number">Sales</th>
+                                        <th scope="col" class="o_eod_summary_number">Cash expenses</th>
+                                        <th scope="col" class="o_eod_summary_number">Custody expenses</th>
+                                        <th scope="col" class="o_eod_summary_number">Draft bills</th>
+                                        <th scope="col" class="o_eod_summary_number">Posted bills</th>
+                                        <th scope="col" class="o_eod_summary_report_action"><span class="visually-hidden">View details</span></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr t-foreach="state.summary.reports" t-as="row" t-key="row.id"
+                                        t-att-class="{'o_eod_summary_selected': state.selected?.id === row.id}">
+                                        <td>
+                                            <bdi class="o_eod_summary_full_date" t-esc="this.dateLabel(row.date)"/>
+                                            <button type="button" class="btn btn-link o_eod_summary_date_action"
+                                                    t-att-disabled="state.summaryLoading"
+                                                    t-att-aria-pressed="state.selected?.id === row.id ? 'true' : 'false'"
+                                                    t-on-click="() => this.selectReport(row, true)">
+                                                <bdi t-esc="this.dateLabel(row.date)"/>
+                                            </button>
+                                        </td>
+                                        <td>
+                                            <span class="o_eod_summary_badge" t-att-data-status="row.state">
+                                                <t t-if="row.state === 'confirmed'">Saved</t>
+                                                <t t-else="">Draft</t>
+                                            </span>
+                                        </td>
+                                        <td class="o_eod_summary_number"><bdi t-esc="this.money(row.sales)"/></td>
+                                        <td class="o_eod_summary_number"><bdi t-esc="this.money(row.cash)"/></td>
+                                        <td class="o_eod_summary_number"><bdi t-esc="this.money(row.custody)"/></td>
+                                        <td class="o_eod_summary_number"><bdi t-esc="row.draft_bills"/></td>
+                                        <td class="o_eod_summary_number"><bdi t-esc="row.posted_bills"/></td>
+                                        <td class="o_eod_summary_report_action">
+                                            <button type="button" class="btn btn-primary btn-sm" t-att-disabled="state.summaryLoading"
+                                                    t-att-aria-pressed="state.selected?.id === row.id ? 'true' : 'false'"
+                                                    t-on-click="() => this.selectReport(row, true)">View details</button>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <nav t-if="this.pageCount(state.summary) &gt; 1" class="o_eod_summary_pager" aria-label="Report pages">
+                            <button type="button" class="btn btn-outline-secondary" t-att-disabled="!state.summary.page || state.summaryLoading"
+                                    t-on-click="() => this.loadSummary(state.summary.page - 1)">Previous</button>
+                            <bdi t-esc="(state.summary.page + 1) + ' / ' + this.pageCount(state.summary)"/>
+                            <button type="button" class="btn btn-outline-secondary"
+                                    t-att-disabled="state.summary.page + 1 &gt;= this.pageCount(state.summary) || state.summaryLoading"
+                                    t-on-click="() => this.loadSummary(state.summary.page + 1)">Next</button>
+                        </nav>
+                    </section>
+                    <section t-if="state.selected" class="o_eod_summary_details" aria-labelledby="eod-summary-details">
+                        <header>
+                            <div>
+                                <h2 id="eod-summary-details" tabindex="-1" t-ref="detailsHeading">
+                                    <t>Items and supplier bills</t>
+                                    <bdi t-esc="this.dateLabel(state.selected.date)"/>
+                                </h2>
+                                <button type="button" class="btn btn-link p-0" t-att-disabled="state.summaryLoading" t-on-click="openReport">Open report</button>
+                            </div>
+                            <div class="o_eod_summary_filters">
+                                <label>
+                                    <span>Expense source</span>
+                                    <select class="form-select" t-att-disabled="state.summaryLoading"
+                                            t-on-change="(event) => this.setDetailsFilter('source', event)">
+                                        <option value="all" t-att-selected="state.source === 'all'">All sources</option>
+                                        <option value="cash" t-att-selected="state.source === 'cash'" t-esc="sourceLabels.cash"/>
+                                        <option value="custody" t-att-selected="state.source === 'custody'" t-esc="sourceLabels.custody"/>
+                                    </select>
+                                </label>
+                                <label>
+                                    <span>Bill status</span>
+                                    <select class="form-select" t-att-disabled="state.summaryLoading"
+                                            t-on-change="(event) => this.setDetailsFilter('billStatus', event)">
+                                        <option value="all" t-att-selected="state.billStatus === 'all'">All bill statuses</option>
+                                        <option t-foreach="billStatuses" t-as="status" t-key="status"
+                                                t-att-value="status" t-att-selected="state.billStatus === status" t-esc="billLabels[status]"/>
+                                    </select>
+                                </label>
+                            </div>
+                        </header>
+                        <div t-att-aria-busy="state.detailsLoading ? 'true' : 'false'">
+                            <p t-if="state.detailsLoading" class="o_eod_summary_progress" role="status">Loading items…</p>
+                            <div t-elif="state.detailsError" class="alert alert-danger o_eod_summary_message" role="alert">
+                                <span>Could not load report items.</span>
+                                <button type="button" class="btn btn-outline-secondary" t-on-click="() => this.loadDetails()">Retry</button>
+                            </div>
+                            <t t-if="state.details and !state.detailsError">
+                                <p t-if="!state.details.lines.length" class="o_eod_summary_empty">No items match these filters.</p>
+                                <div t-else="" class="o_eod_summary_table o_eod_summary_items"
+                                     role="region" aria-labelledby="eod-summary-details" tabindex="0"
+                                     t-att-class="{'o_eod_summary_updating': state.detailsLoading}">
+                                    <table class="table">
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Item</th>
+                                                <th scope="col">Expense source</th>
+                                                <th scope="col">Supplier / employee</th>
+                                                <th scope="col" class="o_eod_summary_number">Amount</th>
+                                                <th scope="col">Bill status</th>
+                                                <th scope="col"><span class="visually-hidden">Open bill</span></th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr t-foreach="state.details.lines" t-as="line" t-key="line.id">
+                                                <td t-esc="line.item"/>
+                                                <td t-esc="sourceLabels[line.source]"/>
+                                                <td t-esc="line.employee || line.supplier || '—'"/>
+                                                <td class="o_eod_summary_number"><bdi t-esc="this.money(line.amount)"/></td>
+                                                <td><span class="o_eod_summary_badge" t-att-data-status="line.bill_status"
+                                                          t-esc="billLabels[line.bill_status]"/></td>
+                                                <td>
+                                                    <button t-if="line.bill_can_open" class="btn btn-primary btn-sm" type="button"
+                                                            t-att-disabled="state.summaryLoading || state.detailsLoading || state.openingBill"
+                                                            t-on-click="() => this.openBill(line)">Open bill</button>
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <nav t-if="this.pageCount(state.details) &gt; 1" class="o_eod_summary_pager" aria-label="Item pages">
+                                    <button type="button" class="btn btn-outline-secondary"
+                                            t-att-disabled="!state.details.page || state.detailsLoading || state.summaryLoading"
+                                            t-on-click="() => this.loadDetails(state.details.page - 1)">Previous</button>
+                                    <bdi t-esc="(state.details.page + 1) + ' / ' + this.pageCount(state.details)"/>
+                                    <button type="button" class="btn btn-outline-secondary"
+                                            t-att-disabled="state.details.page + 1 &gt;= this.pageCount(state.details) || state.detailsLoading || state.summaryLoading"
+                                            t-on-click="() => this.loadDetails(state.details.page + 1)">Next</button>
+                                </nav>
+                            </t>
+                        </div>
+                    </section>
+                </t>
+            </div>
+        </main>
+    </t>
+</templates>

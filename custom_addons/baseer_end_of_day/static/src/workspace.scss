@@ -25,7 +25,8 @@
         min-height: 3.125rem;
         display: flex;
         align-items: center;
-        gap: 1rem;
+        flex-wrap: wrap;
+        gap: 0 clamp(.65rem, 2vw, 1rem);
         padding-inline: clamp(.75rem, 2.5vw, 2rem);
         background: var(--eod-surface);
         border-block-end: 1px solid var(--eod-border);
@@ -48,6 +49,11 @@
         display: inline-flex;
         align-items: center;
         padding: 0;
+    }
+
+    .o_eod_archive_link[aria-pressed="true"] {
+        color: var(--eod-primary);
+        box-shadow: inset 0 -2px 0 var(--eod-primary);
     }
 
     .o_eod_page {

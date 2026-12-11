@@ -4,10 +4,22 @@
         <div class="o_baseer_end_day">
             <nav class="o_eod_brandbar" aria-label="End-of-day navigation">
                 <span class="o_eod_brand">Baseer</span>
-                <button t-if="!props.archive" type="button" class="o_eod_archive_link" t-on-click="showArchive">Saved Reports</button>
+                <t t-if="state.canViewManagementSummary">
+                    <button type="button" class="o_eod_archive_link"
+                            t-att-aria-pressed="!props.archive &amp;&amp; !state.managementSummary ? 'true' : 'false'"
+                            t-on-click="showEntry">End-of-Day Report</button>
+                    <button type="button" class="o_eod_archive_link"
+                            t-att-aria-pressed="props.archive &amp;&amp; !state.managementSummary ? 'true' : 'false'"
+                            t-on-click="showArchive">Saved Reports</button>
+                    <button type="button" class="o_eod_archive_link"
+                            t-att-aria-pressed="state.managementSummary ? 'true' : 'false'"
+                            t-on-click="showManagementSummary">Report Summary</button>
+                </t>
+                <button t-elif="!props.archive" type="button" class="o_eod_archive_link" t-on-click="showArchive">Saved Reports</button>
                 <span t-else="" class="o_eod_archive_link">Saved Reports</span>
             </nav>
-            <EndDayArchive t-if="props.archive" companyId="company.id" companyName="company.name"
+            <EndDayManagementSummary t-if="state.managementSummary" onOpenReport.bind="openReport"/>
+            <EndDayArchive t-elif="props.archive" companyId="company.id" companyName="company.name"
                            onOpen.bind="openReport" onNew.bind="newReport"/>
             <main t-else="" class="o_eod_page">
                 <div class="o_eod_toolbar">

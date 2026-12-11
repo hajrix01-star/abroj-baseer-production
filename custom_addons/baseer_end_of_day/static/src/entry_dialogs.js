@@ -154,7 +154,6 @@ export class EndDayEntryDialog extends Component {
         this.dialog = useService("dialog");
         const entry = this.props.entry || {};
         this.supplierOverridden = Boolean(entry.id);
-        this.billChoiceChanged = Boolean(entry.id || entry.create_vendor_bill);
         this.savedPhotoIds = entry.receipt_photo_ids || [];
         this.photoCounter = 0;
         this.photoUrls = new Set();
@@ -178,7 +177,6 @@ export class EndDayEntryDialog extends Component {
             weightKg: Number(entry.weight_kg) > 0 ? Number(entry.weight_kg).toFixed(2) : "",
             name: entry.name || "",
             invoiceReference: entry.invoice_reference || "",
-            createVendorBill: Boolean(entry.create_vendor_bill || (!entry.id && entry.supplier_id && !entry.is_advance)),
             note: entry.note || "",
             creator: null,
             confirmRemove: false,
@@ -191,7 +189,7 @@ export class EndDayEntryDialog extends Component {
         });
         const prefix = `baseer-end-day-entry-${this.env.dialogData.id}`;
         this.fieldIds = Object.fromEntries(
-            ["item", "supplier", "employee", "name", "amount", "weight", "invoice", "note", "itemName", "itemEnglish", "advance", "createBill"].map(
+            ["item", "supplier", "employee", "name", "amount", "weight", "invoice", "note", "itemName", "itemEnglish", "advance"].map(
                 (key) => [key, `${prefix}-${key}`]
             )
         );
@@ -210,10 +208,6 @@ export class EndDayEntryDialog extends Component {
 
     get showWeight() {
         return this.state.trackWeightKg || Boolean(this.state.weightKg);
-    }
-
-    get canRequestVendorBill() {
-        return !this.isTerminal && !this.state.isAdvance && Boolean(this.state.supplier);
     }
 
     get hasLinkedVendorBill() {
@@ -390,14 +384,6 @@ export class EndDayEntryDialog extends Component {
                 }
             }
         }
-        if (!this.billChoiceChanged) {
-            this.state.createVendorBill = this.canRequestVendorBill;
-        }
-    }
-
-    changeVendorBillRequest(event) {
-        this.billChoiceChanged = true;
-        this.state.createVendorBill = event.target.checked;
     }
 
     onLookupBlur(key, { inputValue }) {
@@ -507,9 +493,6 @@ export class EndDayEntryDialog extends Component {
         const values = this.receiptOnly ? {} : this.entryValues();
         if (!values) {
             return;
-        }
-        if (!this.isTerminal && !this.receiptOnly) {
-            values.create_vendor_bill = this.canRequestVendorBill && this.state.createVendorBill;
         }
         await this.run(async () => {
             if (!this.isTerminal) {

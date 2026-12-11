@@ -194,6 +194,7 @@ msgstr "سلفية موظف"
 #: model:ir.ui.menu,name:baseer_end_of_day.menu_end_day_root
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_account_move_end_day_source
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_account_bill_filter_end_day_source
+#: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_company_form_end_day_vendor_bill
 #: code:addons/baseer_end_of_day/static/src/workspace.xml:0
 msgid "End-of-Day Report"
 msgstr "تقرير نهاية اليوم"
@@ -1433,10 +1434,14 @@ msgid "A supplier bill is linked. This entry is read-only."
 msgstr "البند مرتبط بفاتورة مورد ويمكن عرضه فقط."
 
 #. module: baseer_end_of_day
-#. odoo-javascript
-#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
-msgid "Prepare draft supplier bill"
-msgstr "إنشاء مسودة فاتورة مورد"
+#: model:ir.model.fields,field_description:baseer_end_of_day.field_res_company__baseer_eod_auto_vendor_bill
+msgid "Automatically create draft vendor bills"
+msgstr "إنشاء مسودات فواتير الموردين تلقائيًا"
+
+#. module: baseer_end_of_day
+#: model:ir.model.fields,help:baseer_end_of_day.field_res_company__baseer_eod_auto_vendor_bill
+msgid "Applies when you save a purchase item with a supplier in this company's end-of-day report."
+msgstr "يُطبّق عند حفظ بند مشتريات مرتبط بمورد في تقرير نهاية اليوم لهذه الشركة."
 
 #. module: baseer_end_of_day
 #. odoo-javascript
@@ -1531,8 +1536,8 @@ msgstr "انتقل إلى شركة التقرير لفتح تقرير نهاية
 #. module: baseer_end_of_day
 #. odoo-python
 #: code:addons/baseer_end_of_day/models/vendor_bill.py:0
-msgid "Employee advances cannot create vendor bills."
-msgstr "لا تُنشأ فواتير موردين لسلف الموظفين."
+msgid "Automatic vendor bill drafts are disabled or this expense has no active supplier."
+msgstr "الإنشاء التلقائي لمسودات فواتير الموردين متوقف أو أن البند بلا مورد نشط."
 
 #. module: baseer_end_of_day
 #. odoo-python
@@ -1603,8 +1608,8 @@ msgstr "لم تُنشأ فاتورة مورد لهذا المصروف بعد."
 #. module: baseer_end_of_day
 #. odoo-python
 #: code:addons/baseer_end_of_day/models/vendor_bill.py:0
-msgid "Request a vendor bill from the expense first."
-msgstr "فعّل إنشاء مسودة فاتورة المورد في البند أولًا."
+msgid "This expense has no pending vendor bill."
+msgstr "لا توجد مسودة فاتورة مورد معلّقة لهذا البند."
 
 #. module: baseer_end_of_day
 #. odoo-python

@@ -21,6 +21,8 @@ class TestEndDayItemDetailsAndDraftPrint(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.company = cls.env.company
+        # These tests exercise editable purchases and printing with automatic bills off.
+        cls.company.baseer_eod_auto_vendor_bill = False
         cls.other_company = cls.env['res.company'].create({'name': 'Other end-day expense company'})
         cls.cashier, cls.accountant, cls.other_user = cls.env['res.users'].create([
             {

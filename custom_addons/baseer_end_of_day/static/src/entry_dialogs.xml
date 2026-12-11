@@ -115,11 +115,6 @@
                         <t t-if="receiptOnly">A supplier bill is linked. You can still update its photos while it is a draft.</t>
                         <t t-else="">A supplier bill is linked. This entry is read-only.</t>
                     </small>
-                    <label t-elif="canRequestVendorBill" class="o_end_day_entry_check" t-att-for="fieldIds.createBill">
-                        <input type="checkbox" class="form-check-input" t-att-id="fieldIds.createBill"
-                               t-att-checked="state.createVendorBill" t-on-change="changeVendorBillRequest"/>
-                        <span>Prepare draft supplier bill</span>
-                    </label>
                     <section t-if="!isTerminal" class="o_end_day_receipt_section">
                         <h5>Invoice photos <small>Optional</small></h5>
                         <input class="d-none" type="file" accept="image/*" capture="environment" t-ref="receiptCameraInput"

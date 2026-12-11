@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_end_day_management_summary" model="ir.actions.client">
+        <field name="name">End-of-Day Summary</field>
+        <field name="tag">baseer_end_of_day.management_summary</field>
+        <field name="path">end-of-day-summary</field>
+    </record>
+    <menuitem id="menu_end_day_management_summary" name="End-of-Day Summary"
+              parent="menu_end_day_root" action="action_end_day_management_summary"
+              sequence="30" groups="baseer_access_roles.group_owner,baseer_access_roles.group_accountant"/>
+</odoo>

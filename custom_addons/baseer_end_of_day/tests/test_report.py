@@ -331,6 +331,7 @@ class TestEndDayReport(TransactionCase):
         document = report._end_day_print_values()
         for template in ('end_of_day_a4_content', 'end_of_day_share_image'):
             rendered = self.env['ir.qweb']._render(f'baseer_end_of_day.{template}', {'document': document})
+            self.assertNotIn('تأمين الأسياخ المسترد', rendered)
             sheet = html.fromstring(rendered)
             rows = sheet.xpath('//tr[@class="end-day-a4-payment-method"]')
             self.assertEqual([row.xpath('./th/bdi/text()')[0] for row in rows],
@@ -384,7 +385,33 @@ class TestEndDayReport(TransactionCase):
         with self.assertRaises(UserError):
             confirmed.unlink()
 
+    def test_skewer_deposit_is_available_only_for_the_shami_company(self):
+        self.company.company_registry = '2052101254'
+        Reports = self.env['baseer.end.day.report'].with_user(self.cashier)
+        shami = Reports.with_context(allowed_company_ids=[self.company.id, self.other.id])
+        other = Reports.with_context(allowed_company_ids=[self.other.id, self.company.id])
+        self.assertTrue(shami.default_get(['show_skewer_deposit'])['show_skewer_deposit'])
+        self.assertFalse(other.default_get(['show_skewer_deposit'])['show_skewer_deposit'])
+
+        day = date(2026, 2, 3)
+        report = shami.create({'business_date': day, 'skewer_deposit': 42})
+        with self.assertRaisesRegex(ValidationError, 'unavailable for this company'):
+            other.create({'business_date': day, 'skewer_deposit': 42})
+        other_report = other.create({'business_date': day, 'note': 'Normal report'})
+        self.assertFalse(other_report.show_skewer_deposit)
+        with self.assertRaisesRegex(ValidationError, 'unavailable for this company'):
+            other_report.write({'skewer_deposit': 42})
+        other_report.write({'note': 'Saved without a skewer deposit'})
+
+        self._confirm_day(report.with_env(self.env))
+        document = report._end_day_print_values()
+        for template in ('end_of_day_a4_content', 'end_of_day_share_image', 'end_of_day_thermal'):
+            rendered = self.env['ir.qweb']._render(f'baseer_end_of_day.{template}', {'document': document})
+            self.assertIn('تأمين الأسياخ المسترد', rendered)
+        self.assertEqual(document['skewer_deposit'], '42.00')
+
     def test_purchase_ratios_exclude_advances_and_reset_each_month(self):
+        self.company.company_registry = '2052101254'
         previous = self._day(1, 31, deposit=200)
         self._expense(previous, 100)
         self._confirm_day(previous)

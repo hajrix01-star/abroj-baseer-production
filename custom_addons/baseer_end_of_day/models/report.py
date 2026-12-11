@@ -12,6 +12,7 @@ ZERO = Decimal(0)
 CENT = Decimal('0.01')
 MAX_RECONCILIATION_INPUTS = 100
 SESSION_INDEX = 'baseer_end_day_report_session_once'
+SHAMI_COMPANY_REGISTRY = '2052101254'
 SOURCE_CHOICES = {
     'pos.session': 'baseer.end.day.session.choice',
     'pos.payment.method': 'baseer.end.day.method.choice',
@@ -113,6 +114,7 @@ class EndDayReport(models.Model):
     note = fields.Text()
     deposit_amount = fields.Monetary(string='Custody Deposit')
     skewer_deposit = fields.Monetary(string='Refundable Skewer Deposit')
+    show_skewer_deposit = fields.Boolean(compute='_compute_show_skewer_deposit')
     line_ids = fields.One2many('baseer.end.day.line', 'report_id', readonly=True)
     cash_line_ids = fields.One2many('baseer.end.day.line', 'report_id',
                                    domain=[('type', '=', 'cash')], string='Cash Purchases')
@@ -152,6 +154,22 @@ class EndDayReport(models.Model):
     def _compute_name(self):
         for report in self:
             report.name = fields.Date.to_string(report.business_date) if report.business_date else False
+
+    @api.model
+    def _allows_skewer_deposit(self, company):
+        return company.company_registry == SHAMI_COMPANY_REGISTRY
+
+    @api.depends('company_id.company_registry')
+    def _compute_show_skewer_deposit(self):
+        for report in self:
+            report.show_skewer_deposit = self._allows_skewer_deposit(report.company_id)
+
+    @api.model
+    def default_get(self, fields_list):
+        defaults = super().default_get(fields_list)
+        if 'show_skewer_deposit' in fields_list:
+            defaults['show_skewer_deposit'] = self._allows_skewer_deposit(self.env.company)
+        return defaults
 
     @api.depends('state', 'company_id')
     @api.depends_context('company', 'uid')
@@ -260,6 +278,8 @@ class EndDayReport(models.Model):
         for field in ('deposit_amount', 'skewer_deposit'):
             if field in values:
                 _validate_money(values[field], self.env._)
+        if _decimal(values.get('skewer_deposit')) and not self._allows_skewer_deposit(self.env.company):
+            raise ValidationError(_('Refundable skewer deposit is unavailable for this company.'))
 
     def _normalize_choice_inputs(self, values):
         result = dict(values)

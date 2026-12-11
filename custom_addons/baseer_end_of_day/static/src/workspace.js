@@ -20,7 +20,7 @@ const PAYMENT_REFRESH_MS = 15000;
 const DEVICE_AMOUNT_PATTERN = /^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/;
 const REPORT_FIELDS = [
     "business_date", "state", "can_delete_draft", "session_choice_ids", "card_method_choice_ids", "note",
-    "prepared_by_id", "currency_id", "deposit_amount", "skewer_deposit",
+    "prepared_by_id", "currency_id", "deposit_amount", "skewer_deposit", "show_skewer_deposit",
     "sales_total", "card_total", "terminal_total", "card_difference", "cash_total",
     "custody_total", "custody_remaining", "purchases_total", "purchases_ratio",
     "has_purchases_ratio", "purchases_month_total", "sales_month_total",
@@ -126,7 +126,7 @@ class EndDayWorkspace extends Component {
         this.state.id = id || null;
         if (!id) {
             const defaults = await this.orm.call(REPORT, "default_get", [[
-                "business_date", "deposit_amount", "skewer_deposit", "prepared_by_id",
+                "business_date", "deposit_amount", "skewer_deposit", "show_skewer_deposit", "prepared_by_id",
             ]]);
             this.state.report = { ...defaults, state: "draft" };
             this.state.terminals = [];
@@ -493,7 +493,7 @@ class EndDayWorkspace extends Component {
             session_choice_ids: [[6, 0, input.sessionIds]],
             card_method_choice_ids: [[6, 0, input.methodIds]],
             deposit_amount: Number(input.deposit) || 0,
-            skewer_deposit: Number(input.skewer) || 0,
+            ...(this.state.report.show_skewer_deposit ? { skewer_deposit: Number(input.skewer) || 0 } : {}),
             note: input.note,
         };
     }

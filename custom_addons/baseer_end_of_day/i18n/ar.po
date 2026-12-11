@@ -397,6 +397,12 @@ msgid "Refundable skewer deposit"
 msgstr "تأمين الأسياخ المسترد"
 
 #. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "Refundable skewer deposit is unavailable for this company."
+msgstr "تأمين الأسياخ المسترد غير متاح لهذه الشركة."
+
+#. module: baseer_end_of_day
 #. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 #: code:addons/baseer_end_of_day/static/src/workspace.xml:0

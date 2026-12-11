@@ -338,7 +338,7 @@
                         <td class="end-day-a4-number"><bdi dir="ltr" t-out="document['sales_total']"/></td>
                         <td colspan="2"/>
                     </tr>
-                    <tr>
+                    <tr t-if="document['show_skewer_deposit']">
                         <th scope="row">تأمين الأسياخ المسترد</th>
                         <td class="end-day-a4-number"><bdi dir="ltr" t-out="document['skewer_deposit'] or '0.00'"/></td>
                         <td colspan="2"/>

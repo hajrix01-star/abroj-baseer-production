@@ -84,6 +84,7 @@ class EndDayPrint(models.Model):
                 'custody': line.type == 'custody',
             })
             return data
+        skewer_deposit = self.skewer_deposit if self.show_skewer_deposit else 0
         data.update({
             'payments': [(line.payment_method_label, _amount_text(line.amount))
                          for line in self.payment_line_ids],
@@ -92,7 +93,8 @@ class EndDayPrint(models.Model):
             'cash_lines': [self._end_day_print_line(line) for line in self.cash_line_ids],
             'custody_lines': [self._end_day_print_line(line) for line in self.custody_line_ids],
             'sales_total': _amount_text(self.sales_total),
-            'skewer_deposit': _amount_text(self.skewer_deposit) if self.skewer_deposit else False,
+            'show_skewer_deposit': self.show_skewer_deposit,
+            'skewer_deposit': _amount_text(skewer_deposit) if skewer_deposit else False,
             'card_total': _amount_text(self.card_total),
             'terminal_total': _amount_text(self.terminal_total),
             'card_difference': _amount_text(self.card_difference),

@@ -166,7 +166,7 @@
                                 <dd dir="ltr"><t t-esc="state.reconciliation ? money(state.reconciliation.sales_total) : '—'"/>
                                     <small t-esc="state.reconciliation?.currency || state.report.currency_id?.[1] || ''"/></dd>
                             </div>
-                            <div class="o_eod_editable_total">
+                            <div t-if="state.report.show_skewer_deposit" class="o_eod_editable_total">
                                 <dt><label for="o_eod_skewer">Refundable skewer deposit</label></dt>
                                 <dd t-if="confirmed" t-esc="money(state.report.skewer_deposit)" dir="ltr"/>
                                 <dd t-else=""><input id="o_eod_skewer" class="o_eod_money_input" type="number" inputmode="decimal"

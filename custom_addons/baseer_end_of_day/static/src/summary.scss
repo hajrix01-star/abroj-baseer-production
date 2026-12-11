@@ -7,8 +7,8 @@
     --summary-heading: #eeeff2;
 
     min-width: 0;
-    height: 100%;
-    overflow: auto;
+    max-width: 100rem;
+    margin-inline: auto;
     padding: clamp(.75rem, 2vw, 1.75rem);
     background: var(--summary-background);
 
@@ -105,6 +105,8 @@
 
     .o_eod_summary_note {
         margin-block: .25rem 0;
+
+        bdi { margin-inline-start: .25em; }
         line-height: 1.4;
         font-size: .82rem;
     }
@@ -194,7 +196,11 @@
             margin-block-end: .75rem;
         }
 
-        h2 { margin-block-end: .3rem; }
+        h2 {
+            margin-block-end: .3rem;
+
+            bdi { margin-inline-start: .35em; }
+        }
     }
 
     .o_eod_summary_empty,
@@ -211,7 +217,7 @@
     .o_eod_summary_updating { opacity: .68; }
 }
 
-@media (max-width: 767.98px) {
+@media (max-width: 991.98px) {
     .o_eod_summary {
         .o_eod_summary_filters > label,
         .o_eod_summary_dates > label { flex: 1; }

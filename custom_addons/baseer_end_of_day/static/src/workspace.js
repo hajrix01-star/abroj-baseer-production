@@ -11,6 +11,7 @@ import { useSetupAction } from "@web/search/action_hook";
 import { listView } from "@web/views/list/list_view";
 import { formView } from "@web/views/form/form_view";
 import { EndDayArchive } from "./archive";
+import { EndDayManagementSummary } from "./summary";
 import { EndDayEntryDialog, EndDayReceiptViewer, normalizeEndDayAmount } from "./entry_dialogs";
 import { renderPurchaseInvoice } from "./print_invoice";
 
@@ -116,7 +117,7 @@ class EndDayDeleteConfirmedDialog extends Component {
 
 class EndDayWorkspace extends Component {
     static template = "baseer_end_of_day.Workspace";
-    static components = { EndDayArchive };
+    static components = { EndDayArchive, EndDayManagementSummary };
     static props = ["archive?", "resId?", "updateActionState?", "*"];
 
     setup() {
@@ -138,6 +139,8 @@ class EndDayWorkspace extends Component {
             custody: [],
             busy: false,
             sessionSearch: "",
+            canViewManagementSummary: false,
+            managementSummary: false,
         });
         this.sessionSearchIndex = 0;
         this.sessionsPicker = useRef("sessionsPicker");
@@ -160,9 +163,13 @@ class EndDayWorkspace extends Component {
                 }
             },
         });
-        onWillStart(() => this.props.archive ? undefined : this.load(this.props.resId));
+        onWillStart(() => Promise.all([
+            this.loadManagementAccess(),
+            this.props.archive ? undefined : this.load(this.props.resId),
+        ]));
         onWillUpdateProps((props) => {
             if (!props.archive && props.resId !== this.props.resId && props.resId !== this.state.id) {
+                this.state.managementSummary = false;
                 return this.load(props.resId);
             }
         });
@@ -736,11 +743,38 @@ class EndDayWorkspace extends Component {
         return this.sendAction(REPORT, "action_share_a4", this.state.id);
     }
 
+    async loadManagementAccess() {
+        try {
+            this.state.canViewManagementSummary = await this.orm.call(REPORT, "can_view_management_summary", []);
+        } catch {
+            this.state.canViewManagementSummary = false;
+        }
+    }
+
+    showManagementSummary() {
+        this.state.managementSummary = true;
+    }
+
+    showEntry() {
+        if (this.props.archive) {
+            return this.newReport();
+        }
+        this.state.managementSummary = false;
+    }
+
     showArchive() {
+        if (this.props.archive) {
+            this.state.managementSummary = false;
+            return;
+        }
         return this.action.switchView("list");
     }
 
     openReport(id) {
+        if (!this.props.archive && id && id === this.state.id) {
+            this.state.managementSummary = false;
+            return;
+        }
         return this.action.switchView("form", { resId: id });
     }
 

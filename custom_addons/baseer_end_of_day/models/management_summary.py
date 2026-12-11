@@ -19,10 +19,13 @@ class EndDayManagementSummary(models.Model):
     _inherit = 'baseer.end.day.report'
 
     @api.model
+    def can_view_management_summary(self):
+        return any(self.env.user.has_group(group) for group in SUMMARY_GROUPS) and self.has_access('read')
+
+    @api.model
     def _check_management_summary_access(self):
-        if not any(self.env.user.has_group(group) for group in SUMMARY_GROUPS):
+        if not self.can_view_management_summary():
             raise AccessError(_('Only the General Manager and accountants can open this summary.'))
-        self.check_access('read')
 
     @api.model
     def _summary_date(self, value, default):

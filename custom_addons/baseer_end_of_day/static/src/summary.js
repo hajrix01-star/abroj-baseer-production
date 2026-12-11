@@ -2,7 +2,6 @@
 
 import { Component, onMounted, onPatched, onWillDestroy, useRef, useState } from "@odoo/owl";
 import { _t } from "@web/core/l10n/translation";
-import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 
 const REPORT = "baseer.end.day.report";
@@ -14,7 +13,7 @@ const NUMBER_FORMAT = new Intl.NumberFormat("en-US", {
 
 export class EndDayManagementSummary extends Component {
     static template = "baseer_end_of_day.EndDayManagementSummary";
-    static props = ["*"];
+    static props = { onOpenReport: Function };
 
     setup() {
         this.orm = useService("orm");
@@ -192,15 +191,6 @@ export class EndDayManagementSummary extends Component {
     }
 
     openReport() {
-        return this.action.doAction({
-            type: "ir.actions.act_window",
-            name: _t("End-of-Day Report"),
-            res_model: REPORT,
-            res_id: this.state.selected.id,
-            views: [[false, "form"]],
-            target: "current",
-        });
+        return this.props.onOpenReport(this.state.selected.id);
     }
 }
-
-registry.category("actions").add("baseer_end_of_day.management_summary", EndDayManagementSummary);

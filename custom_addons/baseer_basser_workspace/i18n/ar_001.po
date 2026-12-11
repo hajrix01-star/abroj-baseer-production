@@ -392,8 +392,3 @@ msgstr "تقرير المشتريات اليومي"
 #: model:baseer.basser.workspace.item,description:baseer_basser_workspace.workspace_item_accountant_daily_purchase_report
 msgid "Review daily supplier bills and payment status."
 msgstr "استعرض فواتير الموردين اليومية وحالة سدادها."
-
-#. module: baseer_basser_workspace
-#: model:ir.ui.menu,name:baseer_basser_workspace.menu_basser_end_day_summary
-msgid "End-of-Day Summary"
-msgstr "ملخص تقارير نهاية اليوم"

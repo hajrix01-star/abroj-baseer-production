@@ -13,7 +13,6 @@
         "report/end_of_day_actions.xml",
         "views/end_of_day_views.xml",
         "views/vendor_bill_views.xml",
-        "views/management_summary_views.xml",
     ],
     "assets": {
         "web.assets_backend": [

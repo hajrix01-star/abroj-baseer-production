@@ -206,7 +206,6 @@ msgstr "سلفية موظف"
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_account_bill_filter_end_day_source
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_company_form_end_day_vendor_bill
 #: code:addons/baseer_end_of_day/static/src/workspace.xml:0
-#: code:addons/baseer_end_of_day/static/src/summary.js:0
 msgid "End-of-Day Report"
 msgstr "تقرير نهاية اليوم"
 
@@ -1857,10 +1856,10 @@ msgid "Start date must be before or equal to end date."
 msgstr "يجب أن يكون تاريخ البداية قبل تاريخ النهاية أو يطابقه."
 
 #. module: baseer_end_of_day
-#: model:ir.actions.client,name:baseer_end_of_day.action_end_day_management_summary
-#: model:ir.ui.menu,name:baseer_end_of_day.menu_end_day_management_summary
-msgid "End-of-Day Summary"
-msgstr "ملخص نهاية اليوم"
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Report Summary"
+msgstr "ملخص التقارير"
 
 #. module: baseer_end_of_day
 #. odoo-python

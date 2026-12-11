@@ -1440,18 +1440,6 @@ msgstr "إنشاء مسودة فاتورة مورد"
 
 #. module: baseer_end_of_day
 #. odoo-javascript
-#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
-msgid "Supplier bill date"
-msgstr "تاريخ فاتورة المورد"
-
-#. module: baseer_end_of_day
-#. odoo-javascript
-#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
-msgid "Enter the supplier bill date."
-msgstr "أدخل تاريخ فاتورة المورد."
-
-#. module: baseer_end_of_day
-#. odoo-javascript
 #: code:addons/baseer_end_of_day/static/src/workspace.js:0
 msgid "Bill needs review"
 msgstr "الفاتورة تحتاج مراجعة"
@@ -1487,19 +1475,24 @@ msgid "Prepare bill"
 msgstr "إنشاء المسودة"
 
 #. module: baseer_end_of_day
-#: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_catalog_form
-msgid "Supplier bill expense account"
-msgstr "حساب مصروف فاتورة المورد"
-
-#. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_account_move_end_day_source
 msgid "Report item"
 msgstr "بند التقرير"
 
 #. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_account_move_end_day_source
-msgid "Expense source"
-msgstr "مصدر المصروف"
+msgid "Payment source"
+msgstr "مصدر الدفع"
+
+#. module: baseer_end_of_day
+#: model:ir.model.fields.selection,name:baseer_end_of_day.selection__baseer_end_day_line__type__cash
+msgid "Cash"
+msgstr "نقدي"
+
+#. module: baseer_end_of_day
+#: model:ir.model.fields.selection,name:baseer_end_of_day.selection__baseer_end_day_line__type__custody
+msgid "Custody"
+msgstr "العهدة"
 
 #. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_account_move_end_day_source
@@ -1508,8 +1501,8 @@ msgstr "فتح تقرير نهاية اليوم"
 
 #. module: baseer_end_of_day
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_account_move_end_day_source
-msgid "Check the supplier document and review the gross total and taxes before posting."
-msgstr "طابق المستند المرفق وراجع الإجمالي والضريبة قبل الترحيل."
+msgid "Add the items from the attached receipt and review the bill before posting."
+msgstr "أضف بنود المستند المرفق وراجع الفاتورة قبل الترحيل."
 
 #. module: baseer_end_of_day
 #. odoo-python
@@ -1534,12 +1527,6 @@ msgstr "ألغِ فاتورة المورد المرتبطة بتقرير نها�
 #: code:addons/baseer_end_of_day/models/vendor_bill.py:0
 msgid "Open the end-of-day report in its active company."
 msgstr "انتقل إلى شركة التقرير لفتح تقرير نهاية اليوم."
-
-#. module: baseer_end_of_day
-#. odoo-python
-#: code:addons/baseer_end_of_day/models/vendor_bill.py:0
-msgid "Choose an active expense account of this company for a purchase item."
-msgstr "اختر لبند المشتريات حساب مصروف نشطًا تابعًا لهذه الشركة."
 
 #. module: baseer_end_of_day
 #. odoo-python
@@ -1574,18 +1561,6 @@ msgstr "اختر موردًا نشطًا لهذا المصروف."
 #. module: baseer_end_of_day
 #. odoo-python
 #: code:addons/baseer_end_of_day/models/vendor_bill.py:0
-msgid "Configure an active payable account for this supplier in this company."
-msgstr "اضبط حسابًا دائنًا نشطًا لهذا المورد في هذه الشركة."
-
-#. module: baseer_end_of_day
-#. odoo-python
-#: code:addons/baseer_end_of_day/models/vendor_bill.py:0
-msgid "Configure the vendor draft expense account on the expense item."
-msgstr "اضبط حساب مصروف فاتورة المورد في إعداد البند."
-
-#. module: baseer_end_of_day
-#. odoo-python
-#: code:addons/baseer_end_of_day/models/vendor_bill.py:0
 msgid "Configure a purchase journal in the company currency."
 msgstr "اضبط دفتر يومية للمشتريات بعملة الشركة."
 
@@ -1604,14 +1579,8 @@ msgstr "تقرير نهاية اليوم %(date)s"
 #. module: baseer_end_of_day
 #. odoo-python
 #: code:addons/baseer_end_of_day/models/vendor_bill.py:0
-msgid " (%(weight).2f kg)"
-msgstr " (%(weight).2f كجم)"
-
-#. module: baseer_end_of_day
-#. odoo-python
-#: code:addons/baseer_end_of_day/models/vendor_bill.py:0
-msgid "The vendor bill draft must match the company and expense total."
-msgstr "يجب أن تطابق مسودة فاتورة المورد الشركة وإجمالي المصروف."
+msgid "The vendor bill must be an empty draft in the report company."
+msgstr "يجب أن تبقى فاتورة المورد مسودة فارغة في شركة التقرير."
 
 #. module: baseer_end_of_day
 #. odoo-python

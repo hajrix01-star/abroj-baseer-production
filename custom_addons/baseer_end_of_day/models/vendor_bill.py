@@ -1,14 +1,12 @@
-from odoo import _, api, fields, models, Command
+from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
-from odoo.tools import plaintext2html
 
 
-EXPENSE_ACCOUNT_TYPES = ('expense', 'expense_other', 'expense_direct_cost')
 BILL_SOURCE_FIELDS = frozenset({
     'baseer_eod_line_id', 'baseer_eod_report_id', 'baseer_eod_sessions', 'baseer_eod_expense_type',
 })
 LINKED_EXPENSE_FIELDS = frozenset({
-    'create_vendor_bill', 'vendor_bill_date', 'type', 'item_id', 'supplier_id',
+    'create_vendor_bill', 'type', 'item_id', 'supplier_id',
     'amount', 'invoice_reference', 'weight_kg', 'note',
 })
 
@@ -24,7 +22,7 @@ class EndDayVendorBill(models.Model):
         related='baseer_eod_line_id.report_id', string='End-of-day report',
     )
     baseer_eod_sessions = fields.Char(related='baseer_eod_report_id.session_labels', string='POS sessions')
-    baseer_eod_expense_type = fields.Selection(related='baseer_eod_line_id.type', string='Report expense type')
+    baseer_eod_expense_type = fields.Selection(related='baseer_eod_line_id.type', string='Payment source')
 
     _unique_end_day_line = models.Constraint(
         'UNIQUE(baseer_eod_line_id)', 'This expense already has an end-of-day vendor bill.',
@@ -80,30 +78,10 @@ class EndDayVendorBillAttachment(models.Model):
     baseer_eod_photo_digest = fields.Char(readonly=True, copy=False, groups='base.group_system')
 
 
-class EndDayVendorBillItem(models.Model):
-    _inherit = 'baseer.end.day.item'
-
-    vendor_bill_account_id = fields.Many2one(
-        'account.account', string='Expense account for vendor drafts', ondelete='restrict',
-        groups='account.group_account_invoice,base.group_system',
-    )
-
-    @api.constrains('vendor_bill_account_id', 'company_id', 'is_advance')
-    def _check_vendor_bill_account(self):
-        for item in self.sudo():
-            account = item.vendor_bill_account_id
-            if account and (
-                item.is_advance or item.company_id not in account.company_ids
-                or not account.active or account.account_type not in EXPENSE_ACCOUNT_TYPES
-            ):
-                raise ValidationError(_('Choose an active expense account of this company for a purchase item.'))
-
-
 class EndDayVendorBillLine(models.Model):
     _inherit = 'baseer.end.day.line'
 
     create_vendor_bill = fields.Boolean(string='Create vendor bill draft')
-    vendor_bill_date = fields.Date(string='Vendor bill date')
     vendor_bill_ids = fields.One2many('account.move', 'baseer_eod_line_id', groups='base.group_system')
     vendor_bill_status = fields.Selection([
         ('none', 'No vendor bill'), ('pending', 'Needs accounting review'),
@@ -178,15 +156,9 @@ class EndDayVendorBillLine(models.Model):
         self.ensure_one()
         company = self.company_id
         supplier = self.supplier_id
-        account = self.item_id.sudo().vendor_bill_account_id
         if self.is_advance or not supplier or not supplier.active:
             return _('Select an active supplier for this expense.'), False
         supplier.check_access('read')
-        payable = supplier.with_company(company).sudo().property_account_payable_id
-        if not payable.active or payable.account_type != 'liability_payable' or company not in payable.company_ids:
-            return _('Configure an active payable account for this supplier in this company.'), False
-        if not account.active or account.account_type not in EXPENSE_ACCOUNT_TYPES or company not in account.company_ids:
-            return _('Configure the vendor draft expense account on the expense item.'), False
         journals = self.env['account.journal'].sudo().with_company(company)
         journal = journals.search([
             ('company_id', '=', company.id), ('type', '=', 'purchase'), ('active', '=', True),
@@ -203,7 +175,7 @@ class EndDayVendorBillLine(models.Model):
             ('ref', '=', ref), ('state', '!=', 'cancel'),
         ], limit=1):
             return _('This supplier reference is already used on a vendor bill. Review it in Accounting.'), False
-        return False, (journal, account, ref)
+        return False, (journal, ref)
 
     def _prepare_end_day_vendor_bills(self, *, require_ready=False):
         for line in self:
@@ -221,12 +193,9 @@ class EndDayVendorBillLine(models.Model):
                 line.invalidate_recordset(['vendor_bill_ids'])
             line._sync_vendor_bill_photos(bill)
 
-    def _create_end_day_vendor_bill(self, journal, account, ref, *, require_ready):
+    def _create_end_day_vendor_bill(self, journal, ref, *, require_ready):
         self.ensure_one()
         company = self.company_id
-        description = self.item_id.name
-        if self.weight_kg:
-            description += _(' (%(weight).2f kg)', weight=self.weight_kg)
         origin = _('End-of-Day Report %(date)s', date=self.report_id.business_date)
         moves = self.env['account.move'].with_context({
             'allowed_company_ids': [company.id], 'lang': self.env.lang,
@@ -239,15 +208,10 @@ class EndDayVendorBillLine(models.Model):
             'state': 'draft',
             'auto_post': 'no',
             'partner_id': self.supplier_id.id,
-            'invoice_date': self.vendor_bill_date or self.report_id.business_date,
             'ref': ref or False,
             'invoice_origin': origin,
-            'narration': plaintext2html(self.note) if self.note else False,
             'baseer_eod_line_id': self.id,
-            'invoice_line_ids': [Command.create({
-                'name': description, 'account_id': account.id, 'quantity': 1,
-                'price_unit': self.amount, 'tax_ids': [Command.clear()],
-            })],
+            'invoice_line_ids': [],
         }
         try:
             with self.env.cr.savepoint():
@@ -259,10 +223,11 @@ class EndDayVendorBillLine(models.Model):
                 raise
             return moves.browse()
         if (
-            bill.state != 'draft' or bill.company_id != company or bill.currency_id != company.currency_id
-            or bill.currency_id.compare_amounts(bill.amount_total, self.amount)
+            bill.state != 'draft' or bill.auto_post != 'no'
+            or bill.company_id != company or bill.currency_id != company.currency_id
+            or bill.line_ids or not bill.currency_id.is_zero(bill.amount_total)
         ):
-            raise ValidationError(_('The vendor bill draft must match the company and expense total.'))
+            raise ValidationError(_('The vendor bill must be an empty draft in the report company.'))
         return bill
 
     def _lock_vendor_bill_for_receipts(self, bill):

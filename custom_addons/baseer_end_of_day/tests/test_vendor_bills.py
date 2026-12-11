@@ -65,7 +65,6 @@ class TestEndDayVendorBills(TransactionCase):
         })
         cls.item = cls.env['baseer.end.day.item'].create({
             'name': 'End-day bill expense item',
-            'vendor_bill_account_id': cls.expense.id,
         })
 
     def _as_user(self, record, user, company=None):
@@ -138,12 +137,13 @@ class TestEndDayVendorBills(TransactionCase):
         self.assertEqual(bill.company_id, self.company)
         self.assertEqual(bill.partner_id, self.supplier)
         self.assertEqual(bill.baseer_eod_report_id, report)
-        self.assertEqual(bill.invoice_date, self.business_date)
+        self.assertEqual(bill.baseer_eod_expense_type, 'cash')
+        self.assertFalse(bill.invoice_date)
         self.assertEqual(bill.ref, values['invoice_reference'])
-        self.assertEqual(bill.amount_total, values['amount'])
-        invoice_line = bill.invoice_line_ids.ensure_one()
-        self.assertEqual(invoice_line.account_id, self.expense)
-        self.assertFalse(invoice_line.tax_ids)
+        self.assertEqual(line.amount, values['amount'])
+        self.assertEqual(bill.amount_total, 0)
+        self.assertFalse(bill.invoice_line_ids)
+        self.assertFalse(bill.line_ids)
         self.assertEqual(payments.search_count([('company_id', '=', self.company.id)]), initial_payments)
         self.assertEqual(len(line.receipt_photo_ids), 2)
         self._assert_bill_photos(line, bill)
@@ -195,31 +195,51 @@ class TestEndDayVendorBills(TransactionCase):
         self.assertEqual(session.read(['state', 'stop_at']), initial_session_state)
         self.assertEqual(payment.amount, 125)
         self.assertEqual(line.vendor_bill_status, 'draft')
-        self.assertEqual((bill.state, bill.amount_total), ('draft', line.amount))
+        self.assertEqual((bill.state, bill.amount_total), ('draft', 0))
+        self.assertFalse(bill.invoice_line_ids)
         self.assertEqual(bill.baseer_eod_sessions, session.name)
 
-    def test_pending_custody_line_is_prepared_once_after_configuration(self):
-        self.item.vendor_bill_account_id = False
-        invoice_date = date(2026, 6, 18)
+    def test_custody_has_empty_draft_until_accountant_enters_invoice_details(self):
+        values = self._line_values(
+            invoice_reference=False, receipt_uploads=[self._upload('red')], client_entry_key=str(uuid4()),
+        )
         report = self._report_model().browse(self._save(
-            self._line_values(vendor_bill_date=invoice_date.isoformat()), relation='custody_line_ids',
+            values, relation='custody_line_ids',
         ))
         line = report.custody_line_ids.ensure_one()
-        self.assertEqual(report.custody_total, line.amount)
-        self.assertEqual(line.vendor_bill_status, 'pending')
-        self.assertFalse(self._bills(line))
+        bill = self._bills(line).ensure_one()
+        self.assertEqual(report.custody_total, values['amount'])
+        self.assertEqual(line.vendor_bill_status, 'draft')
+        self.assertEqual(bill.baseer_eod_expense_type, 'custody')
+        self.assertFalse(bill.ref)
+        self.assertFalse(bill.invoice_date)
+        self.assertFalse(bill.line_ids)
+        self.assertEqual(bill.amount_total, 0)
         with self.assertRaises(AccessError):
             line.action_prepare_vendor_bill()
 
-        self.item.vendor_bill_account_id = self.expense
-        accountant_line = self._as_user(line, self.accountant)
-        action = accountant_line.action_prepare_vendor_bill()
-        bill = self._bills(line).ensure_one()
-        self.assertEqual((action['res_model'], action['res_id']), ('account.move', bill.id))
-        self.assertEqual(bill.invoice_date, invoice_date)
-        self.assertEqual(line.vendor_bill_status, 'draft')
-        accountant_line.action_prepare_vendor_bill()
+        accountant_bill = self._as_user(bill, self.accountant).with_context(lang='en_US')
+        invoice_date = date(2026, 6, 18)
+        accountant_bill.invoice_date = invoice_date
+        payments = self.env['account.payment'].sudo()
+        company_payments = [('company_id', '=', self.company.id)]
+        initial_payments = payments.search_count(company_payments)
+        with self.assertRaisesRegex(UserError, "can't post nothing"):
+            accountant_bill.action_post()
+        self.assertEqual(bill.state, 'draft')
+        self.assertEqual(payments.search_count(company_payments), initial_payments)
+
+        accountant_bill.invoice_line_ids = [Command.create({
+            'name': 'Entered from the original invoice',
+            'account_id': self.expense.id, 'quantity': 1, 'price_unit': 62.75, 'tax_ids': [Command.clear()],
+        })]
+        self.assertEqual(self._save(values, report.id, relation='custody_line_ids'), report.id)
         self.assertEqual(self._bills(line), bill)
+        self.assertEqual((bill.invoice_date, bill.amount_total), (invoice_date, 62.75))
+        self.assertEqual(bill.invoice_line_ids.ensure_one().account_id, self.expense)
+        self.assertEqual(report.custody_total, values['amount'])
+        self.assertEqual(line.vendor_bill_status, 'draft')
+        self._assert_bill_photos(line, bill)
 
     def test_native_invoice_error_saves_the_expense_and_photos_for_retry(self):
         values = self._line_values(receipt_uploads=[self._upload('red'), self._upload('blue')])
@@ -241,6 +261,8 @@ class TestEndDayVendorBills(TransactionCase):
         self.assertEqual(action['res_id'], bill.id)
         self.assertEqual(line.vendor_bill_status, 'draft')
         self.assertEqual(line.receipt_photo_ids, original_photos)
+        self.assertFalse(bill.line_ids)
+        self.assertEqual(bill.amount_total, 0)
         self._assert_bill_photos(line, bill)
         self.assertEqual(accountant_line.action_prepare_vendor_bill()['res_id'], bill.id)
         self.assertEqual(self._bills(line), bill)
@@ -277,7 +299,8 @@ class TestEndDayVendorBills(TransactionCase):
         self.assertNotIn(old_photo, line.receipt_photo_ids)
         self._assert_bill_photos(line, bill)
         self.assertEqual(self._bills(line), bill)
-        self.assertEqual(bill.amount_total, 57.50)
+        self.assertEqual(line.amount, 57.50)
+        self.assertEqual(bill.amount_total, 0)
 
     def test_accounting_cancels_linked_bill_without_allowing_deletion_or_recreation(self):
         values = self._line_values(client_entry_key=str(uuid4()))
@@ -321,16 +344,22 @@ class TestEndDayVendorBills(TransactionCase):
         self.assertFalse(unlinked.exists())
         self.assertEqual(self._bills(line), bill)
 
-    def test_duplicate_supplier_reference_keeps_second_expense_pending(self):
-        report = self._report_model().browse(self._save(self._line_values()))
-        self._save(self._line_values(amount=12.25, invoice_reference=' EOD-TEST-SUP-57 '), report.id)
-        linked, pending = report.cash_line_ids
-        self.assertEqual(report.cash_total, 69.75)
-        self.assertEqual(linked.vendor_bill_status, 'draft')
+    def test_duplicate_supplier_reference_keeps_native_bill_unlinked(self):
+        native_bill = self._as_user(self.env['account.move'], self.accountant).create({
+            'move_type': 'in_invoice', 'partner_id': self.supplier.id, 'journal_id': self.journal.id,
+            'invoice_date': self.business_date, 'ref': 'EOD-TEST-SUP-57',
+        })
+        report = self._report_model().browse(self._save(
+            self._line_values(invoice_reference=' EOD-TEST-SUP-57 '),
+        ))
+        pending = report.cash_line_ids.ensure_one()
+        self.assertEqual(report.cash_total, 57.50)
         self.assertEqual(pending.vendor_bill_status, 'pending')
         self.assertFalse(self._bills(pending))
         with self.assertRaises(UserError):
             self._as_user(pending, self.accountant).action_prepare_vendor_bill()
+        self.assertFalse(native_bill.baseer_eod_line_id)
+        self.assertEqual((native_bill.state, native_bill.ref), ('draft', 'EOD-TEST-SUP-57'))
 
     def test_employee_advances_do_not_generate_vendor_bills(self):
         item = self.env['baseer.end.day.item'].create({'name': 'End-day advance', 'is_advance': True})

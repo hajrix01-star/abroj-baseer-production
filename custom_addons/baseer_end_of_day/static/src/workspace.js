@@ -33,7 +33,7 @@ const REPORT_FIELDS = [
 const LINE_FIELDS = [
     "type", "item_id", "supplier_id", "employee_id", "is_advance", "amount",
     "weight_kg", "track_weight_kg", "invoice_reference", "note", "receipt_photo_ids",
-    "create_vendor_bill", "vendor_bill_date", "vendor_bill_status", "vendor_bill_can_open",
+    "create_vendor_bill", "vendor_bill_status", "vendor_bill_can_open",
     "vendor_bill_can_prepare",
 ];
 const numberFormat = new Intl.NumberFormat("en", {
@@ -649,7 +649,6 @@ class EndDayWorkspace extends Component {
         this.dialog.add(EndDayEntryDialog, {
             kind,
             companyId: this.company.id,
-            businessDate: this.state.input.date || undefined,
             currencyLabel: this.state.report.currency_id?.[1] || "",
             entry,
             onSave: (values) => this.run(async () => {

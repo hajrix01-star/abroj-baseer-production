@@ -120,12 +120,6 @@
                                t-att-checked="state.createVendorBill" t-on-change="changeVendorBillRequest"/>
                         <span>Prepare draft supplier bill</span>
                     </label>
-                    <label t-if="canRequestVendorBill and state.createVendorBill" class="o_end_day_entry_field"
-                           t-att-for="fieldIds.billDate">
-                        <span>Supplier bill date</span>
-                        <input type="date" class="form-control" t-att-id="fieldIds.billDate"
-                               t-model="state.vendorBillDate" t-att-readonly="hasLinkedVendorBill"/>
-                    </label>
                     <section t-if="!isTerminal" class="o_end_day_receipt_section">
                         <h5>Invoice photos <small>Optional</small></h5>
                         <input class="d-none" type="file" accept="image/*" capture="environment" t-ref="receiptCameraInput"

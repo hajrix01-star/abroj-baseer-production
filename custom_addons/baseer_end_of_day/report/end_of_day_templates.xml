@@ -273,6 +273,10 @@
                     html, body { width: 576px; margin: 0; padding: 0; background: #fff; }
                     .end-day-print { box-sizing: border-box; width: 576px; padding: 20px 24px; font-size: 23px; line-height: 1.38; }
                     .end-day-print header { border-bottom: 2px solid #000; padding-bottom: 14px; }
+                    /* Qt drops strokes from the bundled Noto Arabic font in the report image. */
+                    .end-day-print:not(.end-day-print-single) {
+                        font-family: 'DejaVu Sans', sans-serif;
+                    }
                     .end-day-invoice-number { margin: 10px 0; font-size: .8em; }
                     .end-day-invoice-number bdi { font: bold 21px 'DejaVu Sans Mono', monospace; }
                     .end-day-print h2 { margin-top: 20px; border-width: 2px; }
@@ -457,8 +461,9 @@
 
     <template id="end_of_day_a4_styles">
         <style>
+            /* Use the same Arabic face in wkhtmltopdf and the Qt share-image renderer. */
             .end-day-a4 { box-sizing: border-box; color: #151515; font-size: 19px; line-height: 1.32;
-                font-family: 'Noto Sans Arabic', 'DejaVu Sans', sans-serif; text-align: right; }
+                font-family: 'DejaVu Sans', sans-serif; text-align: right; }
             .end-day-a4 table { width: 100%; margin: 0; border-collapse: collapse; table-layout: fixed; }
             .end-day-a4 header { margin: 0; padding: 0 12px 9px; border-bottom: .24em solid #792d55; }
             .end-day-a4-company { font-size: 1.12em; font-weight: bold; }
@@ -519,7 +524,7 @@
                 <header>
                     <div class="end-day-a4-company" t-out="document['company']"/>
                     <h1 class="end-day-a4-title">
-                        <span t-out="document['title_ar']"/>
+                        <span dir="rtl" lang="ar" t-out="document['title_ar']"/>
                         <span dir="ltr" lang="en" t-out="document['title_en']"/>
                     </h1>
                 </header>

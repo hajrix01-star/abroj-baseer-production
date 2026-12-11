@@ -5,6 +5,8 @@ from odoo import Command, fields
 from odoo.exceptions import AccessError, ValidationError
 from odoo.tests.common import TransactionCase, tagged
 
+from .receipt_fixture import receipt_uploads
+
 
 @tagged('post_install', '-at_install')
 class TestEndDayManagementSummary(TransactionCase):
@@ -60,6 +62,7 @@ class TestEndDayManagementSummary(TransactionCase):
     def _expense(self, report, amount, source='cash', **values):
         return self.env['baseer.end.day.line'].create({
             'report_id': report.id, 'item_id': self.item.id,
+            'receipt_uploads': [] if values.get('employee_id') else receipt_uploads(),
             'type': source, 'amount': amount, **values,
         })
 
@@ -104,6 +107,7 @@ class TestEndDayManagementSummary(TransactionCase):
         })
         foreign_line = self.env['baseer.end.day.line'].with_company(self.other_company).create({
             'report_id': foreign.id, 'item_id': foreign_item.id, 'amount': 275, 'type': 'cash',
+            'receipt_uploads': receipt_uploads(),
         })
 
         for user in (self.owner, self.accountant):

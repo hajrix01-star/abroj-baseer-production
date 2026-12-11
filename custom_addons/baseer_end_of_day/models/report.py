@@ -32,7 +32,7 @@ REPORT_INPUT_FIELDS = frozenset({
 })
 TERMINAL_INPUT_FIELDS = frozenset({'name', 'amount', 'method_choice_id'})
 EXPENSE_INPUT_FIELDS = frozenset({'type', 'item_id', 'supplier_id', 'employee_id', 'amount',
-                                  'weight_kg', 'invoice_reference', 'note', 'client_entry_key', 'receipt_uploads',
+                                  'weight_kg', 'gas_cylinder_count', 'invoice_reference', 'note', 'client_entry_key', 'receipt_uploads',
                                   'create_vendor_bill',
                                   'receipt_remove_ids'})
 REPORT_ENTRY_FIELDS = {
@@ -54,6 +54,14 @@ def _validate_money(amount, translate, *, positive=False):
     if (not number.is_finite() or number < ZERO or (positive and not number)
             or number.as_tuple().exponent < -2):
         raise ValidationError(translate('Enter a valid amount with no more than two decimal places.'))
+
+
+def _validated_gas_cylinder_count(value, translate):
+    if value is None or value is False:
+        return 0
+    if type(value) is not int or not 0 <= value <= 2_147_483_647:
+        raise ValidationError(translate('Enter a valid whole number of gas cylinders.'))
+    return value
 
 
 def _validated_weight(value, translate):
@@ -768,6 +776,7 @@ class EndDayReport(models.Model):
                 raise UserError(_('Select at least one POS session before confirming.'))
             if any(not line.method_choice_id for line in self.terminal_ids) and not self.card_method_ids:
                 raise UserError(_('Select the session payment methods settled by the card terminals.'))
+            self.line_ids._check_purchase_invoice_photo(confirming=True)
             self._refresh_sales_snapshot()
             super(EndDayReport, self).write({'state': 'confirmed'})
             self._invalidate_month_totals()
@@ -786,6 +795,7 @@ class EndDayItem(models.Model):
     active = fields.Boolean(default=True)
     default_supplier_id = fields.Many2one('res.partner', string='Default supplier', ondelete='set null')
     track_weight_kg = fields.Boolean(string='Record weight in kg')
+    track_gas_cylinders = fields.Boolean(string='Record gas cylinder count')
 
     _name_unique = models.Constraint('UNIQUE(company_id, name)',
                                       'An item with this name already exists in this company.')
@@ -803,10 +813,11 @@ class EndDayItem(models.Model):
             raise AccessError(_('Select the active company.'))
         values = [dict(vals, company_id=company_id) for vals in vals_list]
         if not self.has_access('write'):
-            if any(vals.get('default_supplier_id') or vals.get('track_weight_kg') for vals in values):
+            if any(vals.get('default_supplier_id') or vals.get('track_weight_kg')
+                   or vals.get('track_gas_cylinders') for vals in values):
                 raise AccessError(_('Only authorized users can configure expense items.'))
             for vals in values:
-                vals.update(default_supplier_id=False, track_weight_kg=False)
+                vals.update(default_supplier_id=False, track_weight_kg=False, track_gas_cylinders=False)
         return super().create(values)
 
     def write(self, vals):
@@ -814,11 +825,13 @@ class EndDayItem(models.Model):
             raise UserError(_('The company and advance type of an item cannot be changed.'))
         return super().write(vals)
 
-    @api.constrains('default_supplier_id', 'track_weight_kg', 'is_advance')
+    @api.constrains('default_supplier_id', 'track_weight_kg', 'track_gas_cylinders', 'is_advance')
     def _check_item_defaults(self):
         for item in self:
             if item.is_advance and (item.default_supplier_id or item.track_weight_kg):
                 raise ValidationError(_('Employee advances do not use a supplier or weight.'))
+            if item.is_advance and item.track_gas_cylinders:
+                raise ValidationError(_('Employee advances do not use a gas cylinder count.'))
             supplier = item.default_supplier_id
             if supplier:
                 supplier.check_access('read')
@@ -889,6 +902,8 @@ class EndDayLine(models.Model):
     is_advance = fields.Boolean(related='item_id.is_advance')
     track_weight_kg = fields.Boolean(related='item_id.track_weight_kg')
     weight_kg = fields.Float(string='Weight (kg)', digits=(12, 2))
+    track_gas_cylinders = fields.Boolean(related='item_id.track_gas_cylinders')
+    gas_cylinder_count = fields.Integer(string='Gas cylinders')
     supplier_id = fields.Many2one('res.partner', check_company=True, ondelete='restrict')
     employee_id = fields.Many2one('hr.employee.public', check_company=True, ondelete='restrict')
     invoice_reference = fields.Char()
@@ -904,6 +919,11 @@ class EndDayLine(models.Model):
             item = self.env['baseer.end.day.item'].browse(vals.get('item_id') or self.env.context.get('default_item_id'))
             if weight:
                 self._check_tracked_weight(item)
+            count = _validated_gas_cylinder_count(
+                vals.get('gas_cylinder_count', self.env.context.get('default_gas_cylinder_count')), self.env._,
+            )
+            if count:
+                self._check_tracked_gas_cylinders(item)
             if 'supplier_id' not in vals and item:
                 supplier = item.default_supplier_id
                 if supplier and supplier.has_access('read') and supplier.active and (
@@ -924,7 +944,20 @@ class EndDayLine(models.Model):
                 updated = previous if weight is None else weight
                 if updated and (item != line.item_id or previous != updated):
                     self._check_tracked_weight(item)
+        if 'gas_cylinder_count' in vals or 'item_id' in vals:
+            count = (_validated_gas_cylinder_count(vals['gas_cylinder_count'], self.env._)
+                     if 'gas_cylinder_count' in vals else None)
+            for line in self:
+                item = self.env['baseer.end.day.item'].browse(vals['item_id']) if 'item_id' in vals else line.item_id
+                updated = line.gas_cylinder_count if count is None else count
+                if updated and (item != line.item_id or updated != line.gas_cylinder_count):
+                    self._check_tracked_gas_cylinders(item)
         return super().write(vals)
+
+    @api.model
+    def _check_tracked_gas_cylinders(self, item):
+        if not item or not item.track_gas_cylinders or item.is_advance:
+            raise ValidationError(_('This item is not configured to record a gas cylinder count.'))
 
     @api.model
     def _check_tracked_weight(self, item):

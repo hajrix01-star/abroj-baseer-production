@@ -129,6 +129,7 @@ class EndDayLineReceiptPhotos(models.Model):
             for line, (uploads, removed) in zip(lines, changes):
                 if uploads != [] or removed != []:
                     line._apply_receipt_changes(uploads, removed)
+            lines._check_purchase_invoice_photo()
             return lines
 
     def write(self, values):
@@ -137,13 +138,24 @@ class EndDayLineReceiptPhotos(models.Model):
         values = dict(values)
         uploads = values.pop('receipt_uploads', [])
         removed = values.pop('receipt_remove_ids', [])
-        if uploads == [] and removed == []:
+        has_photo_changes = uploads != [] or removed != []
+        # The vendor bill workflow also writes its internal preparation marker.
+        if not has_photo_changes and values.keys() <= {'create_vendor_bill'}:
             return super().write(values)
-        self.ensure_one()
+        if has_photo_changes:
+            self.ensure_one()
         with self.env.cr.savepoint():
             result = super().write(values)
-            self._apply_receipt_changes(uploads, removed)
+            if has_photo_changes:
+                self._apply_receipt_changes(uploads, removed)
+            self._check_purchase_invoice_photo()
             return result
+
+    def _check_purchase_invoice_photo(self, *, confirming=False):
+        if any(not line.is_advance and not line.receipt_photo_ids for line in self):
+            if confirming:
+                raise ValidationError(_('Attach an invoice photo to each purchase before saving the report.'))
+            raise ValidationError(_('Attach at least one invoice photo to save this purchase.'))
 
     def _apply_receipt_changes(self, uploads, removed):
         self.ensure_one()

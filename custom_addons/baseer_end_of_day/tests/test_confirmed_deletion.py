@@ -1,12 +1,10 @@
-import base64
-import io
 from datetime import date, datetime, time
-
-from PIL import Image
 
 from odoo import Command
 from odoo.exceptions import AccessError, UserError
 from odoo.tests.common import TransactionCase, tagged
+
+from .receipt_fixture import receipt_uploads
 
 
 @tagged('post_install', '-at_install')
@@ -108,7 +106,7 @@ class TestEndDayConfirmedDeletion(TransactionCase):
 
     def test_accountant_deletion_updates_month_totals_and_releases_session(self):
         report = self._report(deposit_amount=100, custody_line_ids=[
-            Command.create({'item_id': self.item.id, 'amount': 20}),
+            Command.create({'item_id': self.item.id, 'amount': 20, 'receipt_uploads': receipt_uploads()}),
         ])
         session = self._session(report)
         product = self.env['product.product'].create({'name': 'Deletion test sold product', 'list_price': 25})
@@ -126,7 +124,7 @@ class TestEndDayConfirmedDeletion(TransactionCase):
         source_state = session.read(['name', 'state', 'start_at', 'stop_at'])
         source_sale = sale.read(['session_id', 'amount_total', 'state'])
         later = self._report(day=11, deposit_amount=30, custody_line_ids=[
-            Command.create({'item_id': self.item.id, 'amount': 5}),
+            Command.create({'item_id': self.item.id, 'amount': 5, 'receipt_uploads': receipt_uploads()}),
         ])
         self.assertEqual((later.custody_remaining, later.purchases_month_total, later.sales_month_total), (105, 25, 25))
 
@@ -141,11 +139,8 @@ class TestEndDayConfirmedDeletion(TransactionCase):
         self.assertEqual(replacement.sales_total, 25)
 
     def test_administrator_deletes_report_photos_with_the_report(self):
-        with Image.new('RGB', (32, 24), 'white') as image, io.BytesIO() as stream:
-            image.save(stream, format='PNG')
-            photo_value = base64.b64encode(stream.getvalue()).decode('ascii')
         report = self._report(cash_line_ids=[Command.create({
-            'item_id': self.item.id, 'amount': 8, 'receipt_uploads': [{'image': photo_value}],
+            'item_id': self.item.id, 'amount': 8, 'receipt_uploads': receipt_uploads(),
         })])
         photo = report.cash_line_ids.receipt_photo_ids.ensure_one()
         attachment = self.env['ir.attachment'].sudo().search([

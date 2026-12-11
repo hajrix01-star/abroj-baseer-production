@@ -1914,3 +1914,57 @@ msgstr "اختر تقرير نهاية يوم محفوظًا."
 #: code:addons/baseer_end_of_day/models/management_summary.py:0
 msgid "This report is not available in the active company."
 msgstr "هذا التقرير غير متاح في الشركة النشطة."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
+msgid "At least one photo required"
+msgstr "صورة واحدة على الأقل مطلوبة"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#. odoo-python
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
+#: code:addons/baseer_end_of_day/models/report.py:0
+#: code:addons/baseer_end_of_day/models/receipt_photo.py:0
+msgid "Attach at least one invoice photo to save this purchase."
+msgstr "أرفق صورة واحدة على الأقل للفاتورة لحفظ هذا البند."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "Attach an invoice photo to each purchase before saving the report."
+msgstr "أرفق صورة فاتورة لكل بند مشتريات قبل حفظ التقرير."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#. odoo-python
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "Enter a valid whole number of gas cylinders."
+msgstr "أدخل عددًا صحيحًا موجبًا لأسطوانات الغاز."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "This item is not configured to record a gas cylinder count."
+msgstr "إعدادات هذا البند لا تتضمن تسجيل عدد أسطوانات الغاز."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "Employee advances do not use a gas cylinder count."
+msgstr "سلف الموظفين لا تتضمن عدد أسطوانات الغاز."
+
+#. module: baseer_end_of_day
+#: model:ir.model.fields,field_description:baseer_end_of_day.field_baseer_end_day_item__track_gas_cylinders
+msgid "Record gas cylinder count"
+msgstr "تسجيل عدد أسطوانات الغاز"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+#: model:ir.model.fields,field_description:baseer_end_of_day.field_baseer_end_day_line__gas_cylinder_count
+msgid "Gas cylinders"
+msgstr "عدد أسطوانات الغاز"

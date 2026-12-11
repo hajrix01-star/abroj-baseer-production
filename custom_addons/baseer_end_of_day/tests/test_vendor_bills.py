@@ -7,8 +7,10 @@ from uuid import uuid4
 from PIL import Image
 
 from odoo import Command
-from odoo.exceptions import AccessError, UserError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests.common import TransactionCase, tagged
+
+from .receipt_fixture import receipt_uploads
 
 
 @tagged('post_install', '-at_install')
@@ -87,6 +89,7 @@ class TestEndDayVendorBills(TransactionCase):
             'supplier_id': self.supplier.id,
             'amount': 57.50,
             'invoice_reference': 'EOD-TEST-SUP-57',
+            'receipt_uploads': receipt_uploads(),
             **overrides,
         }
 
@@ -115,6 +118,21 @@ class TestEndDayVendorBills(TransactionCase):
             attachments.with_context(bin_size=False).mapped('datas'),
             [photo.get_image() for photo in line.receipt_photo_ids],
         )
+
+    def test_missing_receipt_never_creates_report_expense_or_bill(self):
+        self.company.sudo().baseer_eod_auto_vendor_bill = True
+        reports = self._report_model()
+        lines = reports.env['baseer.end.day.line']
+        moves = self.env['account.move'].sudo()
+        bills = [
+            ('company_id', '=', self.company.id), ('move_type', '=', 'in_invoice'),
+            ('partner_id', '=', self.supplier.id), ('ref', '=', 'EOD-TEST-SUP-57'),
+        ]
+        counts = (reports.search_count([]), lines.search_count([]), moves.search_count(bills))
+        for source in ('cash_line_ids', 'custody_line_ids'):
+            with self.subTest(source=source), self.assertRaises(ValidationError):
+                self._save(self._line_values(receipt_uploads=[]), relation=source)
+            self.assertEqual((reports.search_count([]), lines.search_count([]), moves.search_count(bills)), counts)
 
     def test_cashier_saves_one_draft_and_two_private_photos_on_retry(self):
         values = self._line_values(
@@ -329,7 +347,8 @@ class TestEndDayVendorBills(TransactionCase):
         self.assertEqual(bill.state, 'cancel')
         self.assertEqual(bill.baseer_eod_line_id, line)
         self.assertEqual(line.vendor_bill_status, 'cancel')
-        self.assertEqual(self._save(values, report.id), report.id)
+        known_receipt = {key: value for key, value in values.items() if key != 'receipt_uploads'}
+        self.assertEqual(self._save(known_receipt, report.id), report.id)
         self.assertEqual(report.cash_line_ids, line)
         self.assertEqual(self._bills(line), bill)
         self.assertEqual(bill.state, 'cancel')
@@ -434,7 +453,7 @@ class TestEndDayVendorBills(TransactionCase):
         item = self.env['baseer.end.day.item'].create({'name': 'End-day advance', 'is_advance': True})
         employee = self.env['hr.employee'].create({'name': 'EOD vendor test employee', 'company_id': self.company.id})
         values = self._line_values(
-            item_id=item.id, employee_id=employee.id, supplier_id=False, create_vendor_bill=True,
+            item_id=item.id, employee_id=employee.id, supplier_id=False, create_vendor_bill=True, receipt_uploads=[],
         )
         report = self._report_model().browse(self._save(values))
         line = report.cash_line_ids.ensure_one()

@@ -34,6 +34,7 @@ const REPORT_FIELDS = [
 const LINE_FIELDS = [
     "type", "item_id", "supplier_id", "employee_id", "is_advance", "amount",
     "weight_kg", "track_weight_kg", "invoice_reference", "note", "receipt_photo_ids",
+    "gas_cylinder_count", "track_gas_cylinders",
     "vendor_bill_status", "vendor_bill_can_open", "vendor_bill_can_prepare",
 ];
 const numberFormat = new Intl.NumberFormat("en", {

@@ -7,7 +7,7 @@ BILL_SOURCE_FIELDS = frozenset({
 })
 LINKED_EXPENSE_FIELDS = frozenset({
     'type', 'item_id', 'supplier_id',
-    'amount', 'invoice_reference', 'weight_kg', 'note',
+    'amount', 'invoice_reference', 'weight_kg', 'gas_cylinder_count', 'note',
 })
 
 
@@ -211,6 +211,7 @@ class EndDayVendorBillLine(models.Model):
                     if line.create_vendor_bill and (line.is_advance or not line.supplier_id):
                         super(EndDayVendorBillLine, line).write({'create_vendor_bill': False})
                     continue
+                line._check_purchase_invoice_photo()
                 if not line.create_vendor_bill:
                     super(EndDayVendorBillLine, line).write({'create_vendor_bill': True})
                 problem, defaults = line._vendor_bill_defaults()

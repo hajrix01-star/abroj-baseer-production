@@ -12,6 +12,8 @@ from odoo import Command, fields
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests.common import TransactionCase, tagged
 
+from .receipt_fixture import receipt_uploads
+
 
 @tagged('post_install', '-at_install')
 class TestEndDayItemDetailsAndDraftPrint(TransactionCase):
@@ -65,6 +67,9 @@ class TestEndDayItemDetailsAndDraftPrint(TransactionCase):
     def _line_values(self, **values):
         return dict(type='cash', item_id=self.item.id, amount=5.25, **values)
 
+    def _saved_line_values(self, **values):
+        return self._line_values(receipt_uploads=receipt_uploads(), **values)
+
     def _register_printer(self):
         agent = self.env['baseer.print.agent'].create({
             'name': 'QA end-day draft receipt agent',
@@ -102,9 +107,9 @@ class TestEndDayItemDetailsAndDraftPrint(TransactionCase):
         line_model = self._as_cashier(self.env['baseer.end.day.line'])
         report = self._new_report()
         default_line, override_line, explicit_empty_line = line_model.create([
-            self._line_values(report_id=report.id, weight_kg=1.25),
-            self._line_values(report_id=report.id, supplier_id=self.override_supplier.id),
-            self._line_values(report_id=report.id, supplier_id=False),
+            self._saved_line_values(report_id=report.id, weight_kg=1.25),
+            self._saved_line_values(report_id=report.id, supplier_id=self.override_supplier.id),
+            self._saved_line_values(report_id=report.id, supplier_id=False),
         ])
         self.assertEqual(self._as_cashier(self.item).default_supplier_id, self.supplier)
         self.assertEqual(default_line.supplier_id, self.supplier)
@@ -137,22 +142,42 @@ class TestEndDayItemDetailsAndDraftPrint(TransactionCase):
         report = self._new_report()
         line_model = self._as_cashier(self.env['baseer.end.day.line'])
         weighted, without_weight = line_model.create([
-            self._line_values(report_id=report.id, weight_kg=1.25),
-            self._line_values(report_id=report.id),
+            self._saved_line_values(report_id=report.id, weight_kg=1.25),
+            self._saved_line_values(report_id=report.id),
         ])
         self.assertTrue(weighted.track_weight_kg)
         self.assertFalse(without_weight.weight_kg)
         for weight in (-1, 1.234):
             with self.assertRaises(ValidationError):
-                line_model.create(self._line_values(report_id=report.id, weight_kg=weight))
+                line_model.create(self._saved_line_values(report_id=report.id, weight_kg=weight))
         with self.assertRaises(ValidationError):
             weighted.write({'weight_kg': 1.235})
         with self.assertRaises(ValidationError):
-            line_model.create(dict(self._line_values(report_id=report.id, weight_kg=1), item_id=self.plain_item.id))
+            line_model.create(dict(self._saved_line_values(report_id=report.id, weight_kg=1), item_id=self.plain_item.id))
 
         self.item.track_weight_kg = False
         weighted.write({'note': 'Historical weight retained'})
         self.assertEqual(weighted.weight_kg, 1.25)
+
+    def test_gas_cylinder_count_is_optional_and_only_accepts_integer_counts_on_tracked_items(self):
+        gas = self.env['baseer.end.day.item'].create({'name': 'Gas fixture', 'track_gas_cylinders': True})
+        report = self._new_report()
+        lines = self._as_cashier(self.env['baseer.end.day.line'])
+        values = dict(self._saved_line_values(report_id=report.id), item_id=gas.id)
+        without_count, counted = lines.create([values, dict(values, gas_cylinder_count=2)])
+        self.assertEqual(without_count.gas_cylinder_count, 0)
+        self.assertEqual(counted.gas_cylinder_count, 2)
+        for count in (2.0, 2.5, -1, True, '2', 2**31):
+            with self.subTest(count=count), self.assertRaises(ValidationError):
+                counted.write({'gas_cylinder_count': count})
+        self.assertEqual(counted.gas_cylinder_count, 2)
+        with self.assertRaises(ValidationError):
+            lines.create(dict(values, item_id=self.plain_item.id, gas_cylinder_count=1))
+
+        counted.write({'gas_cylinder_count': 2**31 - 1})
+        self.assertEqual(counted.gas_cylinder_count, 2**31 - 1)
+        counted.write({'gas_cylinder_count': 0})
+        self.assertEqual(counted.gas_cylinder_count, 0)
 
     def test_unsaved_draft_print_uses_native_queue_and_deduplicates_request(self):
         session, printer = self._register_printer()
@@ -206,11 +231,12 @@ class TestEndDayItemDetailsAndDraftPrint(TransactionCase):
 
         report = self._new_report()
         lines = self._as_cashier(self.env['baseer.end.day.line'])
-        saved_line = lines.create(dict(values, report_id=report.id, client_entry_key=entry_key))
+        saved_line = lines.create(dict(values, report_id=report.id, client_entry_key=entry_key,
+                                       receipt_uploads=receipt_uploads()))
         reservations = self.env['baseer.end.day.invoice.number']
         # A line present before the upgrade has no new reservation.
         with patch.object(type(reservations), '_reserve_for_expense'):
-            legacy_line = lines.create(dict(values, report_id=report.id))
+            legacy_line = lines.create(dict(values, report_id=report.id, receipt_uploads=receipt_uploads()))
         report.session_ids = [Command.set(session.ids)]
         report.action_confirm()
         final_invoice = report._end_day_print_values(saved_line)
@@ -267,7 +293,7 @@ class TestEndDayItemDetailsAndDraftPrint(TransactionCase):
 
         report = self._new_report()
         line = self._as_cashier(self.env['baseer.end.day.line']).create(
-            dict(values, report_id=report.id, client_entry_key=entry_key),
+            dict(values, report_id=report.id, client_entry_key=entry_key, receipt_uploads=receipt_uploads()),
         )
         with self.assertRaises(UserError):
             reports.action_print_draft_item(*args, entry_key=entry_key, preview=True)

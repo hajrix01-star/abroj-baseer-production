@@ -11,6 +11,8 @@ from odoo import Command, tools
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests.common import TransactionCase, tagged
 
+from .receipt_fixture import receipt_uploads
+
 
 @tagged('post_install', '-at_install')
 class TestEndDayReport(TransactionCase):
@@ -40,12 +42,14 @@ class TestEndDayReport(TransactionCase):
         return Reports.create({'business_date': date(2026, month, day), 'deposit_amount': deposit, **kwargs})
 
     def _expense(self, report, amount, *, kind='custody', item=None, employee=None):
+        item = item or self.item
         return self.env['baseer.end.day.line'].with_company(report.company_id).create({
             'report_id': report.id,
             'type': kind,
-            'item_id': (item or self.item).id,
+            'item_id': item.id,
             'employee_id': employee.id if employee else False,
             'amount': amount,
+            'receipt_uploads': [] if item.is_advance else receipt_uploads(),
         })
 
     def _session(self, business_date=None, payment_methods=None):

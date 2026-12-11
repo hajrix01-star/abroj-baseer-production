@@ -104,8 +104,14 @@
                                    inputmode="decimal" autocomplete="off" placeholder="0.00" dir="ltr"
                                    t-model="state.weightKg" t-att-readonly="hasLinkedVendorBill || !state.trackWeightKg"/>
                         </label>
+                        <label t-if="!isTerminal and showGasCylinders" class="o_end_day_entry_field" t-att-for="fieldIds.gasCylinders">
+                            <span>Gas cylinders <small t-if="state.trackGasCylinders">Optional</small></span>
+                            <input type="text" class="form-control o_end_day_entry_number" t-att-id="fieldIds.gasCylinders"
+                                   inputmode="numeric" autocomplete="off" dir="ltr" t-model="state.gasCylinderCount"
+                                   t-att-readonly="hasLinkedVendorBill || !state.trackGasCylinders"/>
+                        </label>
                         <label t-if="!isTerminal" class="o_end_day_entry_field" t-att-for="fieldIds.invoice"
-                               t-att-class="{ 'o_end_day_entry_full_width': showWeight }">
+                               t-att-class="{ 'o_end_day_entry_full_width': showWeight || showGasCylinders }">
                             <span>Supplier invoice reference</span>
                             <input type="text" class="form-control" t-att-id="fieldIds.invoice"
                                    autocomplete="off" t-model="state.invoiceReference" t-att-readonly="hasLinkedVendorBill"/>
@@ -116,7 +122,11 @@
                         <t t-else="">A supplier bill is linked. This entry is read-only.</t>
                     </small>
                     <section t-if="!isTerminal" class="o_end_day_receipt_section">
-                        <h5>Invoice photos <small>Optional</small></h5>
+                        <h5>
+                            Invoice photos
+                            <small t-if="requiresInvoicePhoto and !entryReadOnly">At least one photo required</small>
+                            <small t-elif="!entryReadOnly">Optional</small>
+                        </h5>
                         <input class="d-none" type="file" accept="image/*" capture="environment" t-ref="receiptCameraInput"
                                t-on-change="addPhoto"/>
                         <input class="d-none" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"

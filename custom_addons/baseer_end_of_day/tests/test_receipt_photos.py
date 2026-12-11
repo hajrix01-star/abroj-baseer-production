@@ -35,6 +35,8 @@ class TestEndDayReceiptPhotos(TransactionCase):
             )
         ])
         cls.item = cls.env['baseer.end.day.item'].create({'name': 'Receipt expense fixture'})
+        cls.advance = cls.env['baseer.end.day.item'].create({'name': 'Receipt advance fixture', 'is_advance': True})
+        cls.employee = cls.env['hr.employee'].create({'name': 'Receipt employee fixture', 'company_id': cls.company.id})
 
     def _reports(self, company=None, user=None):
         company = company or self.company
@@ -71,22 +73,25 @@ class TestEndDayReceiptPhotos(TransactionCase):
             ('res_model', '=', photos._name), ('res_id', 'in', photos.ids), ('res_field', '=', 'image'),
         ])
 
-    def test_draft_accepts_optional_images_for_cash_and_custody(self):
+    def test_draft_accepts_receipts_for_cash_and_custody_and_exempts_advances(self):
         reports = self._reports()
         report_id = reports.save_reconciliation_report({
             'business_date': self.business_date.isoformat(),
             'cash_line_ids': [
                 Command.create(self._expense(40, [self._image()])),
-                Command.create(self._expense(10)),
+                Command.create({
+                    'item_id': self.advance.id, 'employee_id': self.employee.id, 'amount': 10,
+                }),
             ],
             'custody_line_ids': [
                 Command.create(self._expense(20, [self._image('black', 'JPEG')])),
             ],
         }, confirm=False)
         report = reports.browse(report_id)
-        cash, cash_without_photo = report.cash_line_ids
-        self.assertFalse(cash_without_photo.receipt_photo_ids)
-        self.assertEqual((report.cash_total, report.custody_total, report.purchases_total), (50, 20, 70))
+        cash, advance = report.cash_line_ids
+        self.assertTrue(advance.is_advance)
+        self.assertFalse(advance.receipt_photo_ids)
+        self.assertEqual((report.cash_total, report.custody_total, report.purchases_total), (50, 20, 60))
         for line in (cash, report.custody_line_ids):
             photo = line.receipt_photo_ids.ensure_one()
             self.assertEqual(photo.line_id, line)
@@ -94,6 +99,66 @@ class TestEndDayReceiptPhotos(TransactionCase):
             with Image.open(io.BytesIO(base64.b64decode(photo.get_image()))) as image:
                 self.assertEqual((image.format, image.size), ('JPEG', (32, 24)))
             self.assertTrue(photo.with_user(self.accountant).get_image())
+
+    def test_cannot_remove_last_receipt_but_can_replace_it_in_same_save(self):
+        reports = self._reports()
+        report = self._save(reports, field='custody_line_ids', images=[self._image()])
+        line = report.custody_line_ids.ensure_one()
+        photo = line.receipt_photo_ids.ensure_one()
+        attachment = self._attachments(photo).ensure_one()
+        removal = {'receipt_remove_ids': photo.ids}
+        with self.assertRaises(ValidationError):
+            reports.save_reconciliation_report({
+                'custody_line_ids': [Command.update(line.id, {**removal, 'amount': 99})],
+            }, report.id, confirm=False)
+        self.assertEqual(line.amount, 25)
+        self.assertEqual(line.receipt_photo_ids, photo)
+        self.assertTrue(attachment.exists())
+
+        reports.save_reconciliation_report({
+            'custody_line_ids': [Command.update(line.id, {
+                **removal, 'receipt_uploads': [{'image': self._image('blue')}],
+            })],
+        }, report.id, confirm=False)
+        self.assertNotEqual(line.receipt_photo_ids.ensure_one(), photo)
+        self.assertFalse(attachment.exists())
+
+    def test_legacy_draft_needs_receipt_on_edit_and_confirm(self):
+        reports = self._reports()
+        report = self._save(reports, images=[self._image()])
+        line = report.cash_line_ids.ensure_one()
+        reports.save_reconciliation_report({
+            'cash_line_ids': [Command.create({
+                'item_id': self.advance.id, 'employee_id': self.employee.id, 'amount': 5,
+            })],
+        }, report.id, confirm=False)
+        config = self.env['pos.config'].create({'name': 'Legacy receipt fixture register'})
+        config.open_ui()
+        session = config.current_session_id
+        session.start_at = datetime.combine(self.business_date, time(12))
+        report.sudo().session_ids = [Command.set(session.ids)]
+
+        # Simulate a report saved before a receipt was required.
+        line._remove_receipt_photos()
+        self.assertFalse(line.receipt_photo_ids)
+        with self.assertRaises(ValidationError):
+            reports.save_reconciliation_report({
+                'cash_line_ids': [Command.update(line.id, {'amount': 50})],
+            }, report.id, confirm=False)
+        with self.assertRaises(ValidationError):
+            reports.save_reconciliation_report({}, report.id, confirm=True)
+        self.assertEqual((report.state, line.amount), ('draft', 25))
+
+        reports.save_reconciliation_report({
+            'cash_line_ids': [Command.update(line.id, {'receipt_uploads': [{'image': self._image()}]})],
+        }, report.id, confirm=True)
+        self.assertEqual(report.state, 'confirmed')
+
+        # Historical confirmed reports remain readable even if predating the rule.
+        line._remove_receipt_photos()
+        self.assertFalse(line.receipt_photo_ids)
+        self.assertEqual((report.state, report.cash_total), ('confirmed', 30))
+        self.assertIsNotNone(report.get_saved_reconciliation())
 
     def test_failed_upload_rolls_back_amount_and_valid_upload_in_same_request(self):
         reports = self._reports()

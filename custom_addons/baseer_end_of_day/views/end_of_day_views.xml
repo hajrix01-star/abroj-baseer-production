@@ -285,6 +285,7 @@
                 <field name="english_name"/>
                 <field name="default_supplier_id"/>
                 <field name="track_weight_kg"/>
+                <field name="track_gas_cylinders"/>
             </list>
         </field>
     </record>
@@ -303,6 +304,7 @@
                                domain="[('company_id', 'in', [False, company_id])]"
                                options="{'no_create': True, 'no_open': True}"/>
                         <field name="track_weight_kg" invisible="is_advance"/>
+                        <field name="track_gas_cylinders" invisible="is_advance"/>
                     </group>
                 </sheet>
             </form>

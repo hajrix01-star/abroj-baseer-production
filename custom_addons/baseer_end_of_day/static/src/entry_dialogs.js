@@ -14,6 +14,7 @@ const MAX_PREPARED_BYTES = 2 * 1024 * 1024;
 const PHOTO_FORMATS = /^image\/(jpeg|png|webp)$/i;
 const PHOTO_EXTENSIONS = /\.(jpe?g|png|webp)$/i;
 const HEIC_FORMATS = /(?:^image\/hei[cf](?:-sequence)?$|\.hei[cf]$)/i;
+const MAX_GAS_CYLINDER_COUNT = 2147483647;
 
 function relation(value) {
     if (Array.isArray(value)) {
@@ -175,6 +176,8 @@ export class EndDayEntryDialog extends Component {
             amount: Number(entry.amount) ? Number(entry.amount).toFixed(2) : "",
             trackWeightKg: Boolean(entry.track_weight_kg),
             weightKg: Number(entry.weight_kg) > 0 ? Number(entry.weight_kg).toFixed(2) : "",
+            trackGasCylinders: Boolean(entry.track_gas_cylinders),
+            gasCylinderCount: entry.gas_cylinder_count ? String(entry.gas_cylinder_count) : "",
             name: entry.name || "",
             invoiceReference: entry.invoice_reference || "",
             note: entry.note || "",
@@ -189,7 +192,7 @@ export class EndDayEntryDialog extends Component {
         });
         const prefix = `baseer-end-day-entry-${this.env.dialogData.id}`;
         this.fieldIds = Object.fromEntries(
-            ["item", "supplier", "employee", "name", "amount", "weight", "invoice", "note", "itemName", "itemEnglish", "advance"].map(
+            ["item", "supplier", "employee", "name", "amount", "weight", "gasCylinders", "invoice", "note", "itemName", "itemEnglish", "advance"].map(
                 (key) => [key, `${prefix}-${key}`]
             )
         );
@@ -208,6 +211,14 @@ export class EndDayEntryDialog extends Component {
 
     get showWeight() {
         return this.state.trackWeightKg || Boolean(this.state.weightKg);
+    }
+
+    get showGasCylinders() {
+        return !this.state.isAdvance && (this.state.trackGasCylinders || Boolean(this.state.gasCylinderCount));
+    }
+
+    get requiresInvoicePhoto() {
+        return !this.isTerminal && !this.state.isAdvance;
     }
 
     get hasLinkedVendorBill() {
@@ -324,7 +335,7 @@ export class EndDayEntryDialog extends Component {
                     ["company_id", "=", company],
                     ...(this.isCash ? [] : [["is_advance", "=", false]]),
                 ],
-                fields: ["name", "english_name", "is_advance", "default_supplier_id", "track_weight_kg"],
+                fields: ["name", "english_name", "is_advance", "default_supplier_id", "track_weight_kg", "track_gas_cylinders"],
             },
             supplier: {
                 model: "res.partner",
@@ -374,8 +385,10 @@ export class EndDayEntryDialog extends Component {
         if (key === "item") {
             this.state.isAdvance = Boolean(record?.is_advance);
             this.state.trackWeightKg = Boolean(record?.track_weight_kg);
+            this.state.trackGasCylinders = Boolean(record?.track_gas_cylinders);
             if (previousItemId !== record?.id) {
                 this.state.weightKg = "";
+                this.state.gasCylinderCount = "";
             }
             if (!this.state.isAdvance) {
                 this.state.employee = null;
@@ -493,6 +506,19 @@ export class EndDayEntryDialog extends Component {
         const values = this.receiptOnly ? {} : this.entryValues();
         if (!values) {
             return;
+        }
+        if (this.requiresInvoicePhoto && !this.state.photos.length) {
+            this.state.error = _t("Attach at least one invoice photo to save this purchase.");
+            return;
+        }
+        if (!this.isTerminal && !this.receiptOnly) {
+            const rawCount = this.showGasCylinders ? normalizeEndDayAmount(this.state.gasCylinderCount) : "";
+            const count = rawCount ? Number(rawCount) : 0;
+            if (rawCount && (!/^\d+$/.test(rawCount) || count < 1 || count > MAX_GAS_CYLINDER_COUNT)) {
+                this.state.error = _t("Enter a valid whole number of gas cylinders.");
+                return;
+            }
+            values.gas_cylinder_count = count;
         }
         await this.run(async () => {
             if (!this.isTerminal) {

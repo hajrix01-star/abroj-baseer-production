@@ -10,7 +10,7 @@ import { useSetupAction } from "@web/search/action_hook";
 import { listView } from "@web/views/list/list_view";
 import { formView } from "@web/views/form/form_view";
 import { EndDayArchive } from "./archive";
-import { EndDayEntryDialog, normalizeEndDayAmount } from "./entry_dialogs";
+import { EndDayEntryDialog, EndDayReceiptViewer, normalizeEndDayAmount } from "./entry_dialogs";
 
 const REPORT = "baseer.end.day.report";
 const SESSION = "baseer.end.day.session.choice";
@@ -29,7 +29,7 @@ const REPORT_FIELDS = [
 ];
 const LINE_FIELDS = [
     "type", "item_id", "supplier_id", "employee_id", "is_advance", "amount",
-    "invoice_reference", "note",
+    "invoice_reference", "note", "receipt_photo_ids",
 ];
 const numberFormat = new Intl.NumberFormat("en", {
     minimumFractionDigits: 2,
@@ -38,6 +38,17 @@ const numberFormat = new Intl.NumberFormat("en", {
 
 function cents(value) {
     return Math.sign(value) * Math.round(Math.abs(value) * 100);
+}
+
+function expenseEntryKey() {
+    if (crypto.randomUUID) {
+        return crypto.randomUUID();
+    }
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+    return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
 }
 
 class EndDayWorkspace extends Component {
@@ -551,19 +562,26 @@ class EndDayWorkspace extends Component {
 
     openEntry(kind, entry = null) {
         const field = { terminal: "terminal_ids", cash: "cash_line_ids", custody: "custody_line_ids" }[kind];
+        const entryKey = !entry && kind !== "terminal" ? expenseEntryKey() : null;
         this.dialog.add(EndDayEntryDialog, {
             kind,
             companyId: this.company.id,
             currencyLabel: this.state.report.currency_id?.[1] || "",
             entry,
             onSave: (values) => this.run(async () => {
-                const newValues = kind === "terminal" ? values : { ...values, type: kind };
+                const newValues = entryKey ? { ...values, type: kind, client_entry_key: entryKey } : values;
                 const command = entry ? [1, entry.id, values] : [0, 0, newValues];
                 await this.load(await this.persistDraft({ field, command }));
             }, true),
             onRemove: entry ? () => this.run(async () => {
                 await this.load(await this.persistDraft({ field, command: [2, entry.id, 0] }));
             }, true) : undefined,
+        });
+    }
+
+    openReceiptPhotos(row) {
+        this.dialog.add(EndDayReceiptViewer, {
+            photos: row.receipt_photo_ids.map((id) => ({ id })),
         });
     }
 

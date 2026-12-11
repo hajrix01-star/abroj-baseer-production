@@ -1,12 +1,19 @@
 /** @odoo-module **/
 
-import { Component, useState } from "@odoo/owl";
+import { Component, onMounted, onWillDestroy, useRef, useState } from "@odoo/owl";
 import { AutoComplete } from "@web/core/autocomplete/autocomplete";
 import { Dialog } from "@web/core/dialog/dialog";
 import { _t } from "@web/core/l10n/translation";
 import { useService } from "@web/core/utils/hooks";
 
 const ITEM_MODEL = "baseer.end.day.item";
+const RECEIPT_MODEL = "baseer.end.day.receipt.photo";
+const MAX_RECEIPT_PHOTOS = 3;
+const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
+const MAX_PREPARED_BYTES = 2 * 1024 * 1024;
+const PHOTO_FORMATS = /^image\/(jpeg|png|webp)$/i;
+const PHOTO_EXTENSIONS = /\.(jpe?g|png|webp)$/i;
+const HEIC_FORMATS = /(?:^image\/hei[cf](?:-sequence)?$|\.hei[cf]$)/i;
 
 function relation(value) {
     if (Array.isArray(value)) {
@@ -34,6 +41,100 @@ function message(error, fallback) {
     return error?.data?.message || fallback;
 }
 
+function readPhoto(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(",", 2)[1]);
+        reader.onerror = () => reject(reader.error);
+        reader.onabort = reject;
+        reader.readAsDataURL(file);
+    });
+}
+
+async function prepareJpeg(url) {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const scale = Math.min(1, 2200 / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const context = canvas.getContext("2d", { alpha: false });
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    for (const quality of [0.9, 0.78, 0.64]) {
+        const photo = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+        if (photo && photo.size <= MAX_PREPARED_BYTES) {
+            return photo;
+        }
+    }
+    return null;
+}
+
+export class EndDayReceiptViewer extends Component {
+    static template = "baseer_end_of_day.EndDayReceiptViewer";
+    static components = { Dialog };
+    static props = {
+        photos: Array,
+        initialIndex: { type: Number, optional: true },
+        close: Function,
+    };
+
+    setup() {
+        this.orm = useService("orm");
+        this.state = useState({ index: 0, url: "", loading: false, error: "" });
+        this.request = 0;
+        this.objectUrl = "";
+        onMounted(() => this.open(this.props.initialIndex ?? 0));
+        onWillDestroy(() => {
+            this.request++;
+            this.releaseImage();
+        });
+    }
+
+    get title() {
+        return _t("Invoice photos");
+    }
+
+    get photoLabel() {
+        return _t("Photo %s", this.state.index + 1);
+    }
+
+    releaseImage() {
+        if (this.objectUrl) {
+            URL.revokeObjectURL(this.objectUrl);
+            this.objectUrl = "";
+        }
+    }
+
+    async open(index) {
+        const photo = this.props.photos[index];
+        const request = ++this.request;
+        this.releaseImage();
+        Object.assign(this.state, { index, url: photo.url || "", error: "", loading: !photo.url });
+        if (photo.url) {
+            return;
+        }
+        try {
+            const encoded = await this.orm.call(RECEIPT_MODEL, "get_image", [[photo.id]]);
+            if (request === this.request) {
+                const bytes = Uint8Array.from(atob(encoded), (byte) => byte.charCodeAt(0));
+                this.objectUrl = URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" }));
+                this.state.url = this.objectUrl;
+            }
+        } catch (error) {
+            if (request === this.request) {
+                this.state.error = message(error, _t("Could not open the photo."));
+            }
+        } finally {
+            if (request === this.request) {
+                this.state.loading = false;
+            }
+        }
+    }
+}
+
 export class EndDayEntryDialog extends Component {
     static template = "baseer_end_of_day.EndDayEntryDialog";
     static components = { AutoComplete, Dialog };
@@ -49,7 +150,20 @@ export class EndDayEntryDialog extends Component {
 
     setup() {
         this.orm = useService("orm");
+        this.dialog = useService("dialog");
         const entry = this.props.entry || {};
+        this.savedPhotoIds = entry.receipt_photo_ids || [];
+        this.photoCounter = 0;
+        this.photoUrls = new Set();
+        this.cameraInput = useRef("receiptCameraInput");
+        this.fileInput = useRef("receiptFileInput");
+        this.destroyed = false;
+        onWillDestroy(() => {
+            this.destroyed = true;
+            for (const url of this.photoUrls) {
+                URL.revokeObjectURL(url);
+            }
+        });
         this.state = useState({
             item: relation(entry.item_id),
             supplier: relation(entry.supplier_id),
@@ -62,6 +176,9 @@ export class EndDayEntryDialog extends Component {
             creator: null,
             confirmRemove: false,
             pending: false,
+            retryRequired: false,
+            photos: this.savedPhotoIds.map((id) => ({ id, key: `saved-${id}` })),
+            preparingPhotos: false,
             error: "",
         });
         const prefix = `baseer-end-day-entry-${this.env.dialogData.id}`;
@@ -99,6 +216,81 @@ export class EndDayEntryDialog extends Component {
 
     get itemPlaceholder() {
         return _t("Search in Arabic or English");
+    }
+
+    get canAddPhoto() {
+        return !this.photoLimitReached && !this.state.preparingPhotos;
+    }
+
+    get photoLimitReached() {
+        return this.state.photos.length >= MAX_RECEIPT_PHOTOS;
+    }
+
+    get hasNewPhotos() {
+        return this.state.photos.some((photo) => photo.image);
+    }
+
+    photoLabel(index) {
+        return _t("Photo %s", index + 1);
+    }
+
+    selectPhoto(source) {
+        const input = source === "camera" ? this.cameraInput : this.fileInput;
+        input.el.click();
+    }
+
+    async addPhoto(event) {
+        const [file] = event.target.files;
+        event.target.value = "";
+        if (!file || !this.canAddPhoto) {
+            return;
+        }
+        this.state.error = "";
+        if (file.size > MAX_PHOTO_BYTES) {
+            this.state.error = _t("Each photo must be 8 MB or smaller.");
+            return;
+        }
+        const standard = PHOTO_FORMATS.test(file.type) || (!file.type && PHOTO_EXTENSIONS.test(file.name));
+        const heic = HEIC_FORMATS.test(file.type) || HEIC_FORMATS.test(file.name);
+        if (!standard && !heic) {
+            this.state.error = _t("Choose a JPEG, PNG or WebP photo.");
+            return;
+        }
+        const originalUrl = URL.createObjectURL(file);
+        this.state.preparingPhotos = true;
+        try {
+            const image = await prepareJpeg(originalUrl);
+            if (!image) {
+                throw new Error("Cannot prepare the image");
+            }
+            if (!this.destroyed) {
+                const url = URL.createObjectURL(image);
+                this.photoUrls.add(url);
+                this.state.photos.push({ key: `new-${++this.photoCounter}`, url, image });
+            }
+        } catch {
+            if (!this.destroyed) {
+                this.state.error = _t("Could not open this photo. Try a JPEG, PNG or WebP file.");
+            }
+        } finally {
+            URL.revokeObjectURL(originalUrl);
+            if (!this.destroyed) {
+                this.state.preparingPhotos = false;
+            }
+        }
+    }
+
+    showPhoto(index) {
+        const photos = this.state.photos.map(({ id, url }) => ({ id, url }));
+        this.dialog.add(EndDayReceiptViewer, { photos, initialIndex: index });
+    }
+
+    removePhoto(index) {
+        const [photo] = this.state.photos.splice(index, 1);
+        if (photo.url) {
+            URL.revokeObjectURL(photo.url);
+            this.photoUrls.delete(photo.url);
+        }
     }
 
     async lookup(key, query) {
@@ -199,8 +391,12 @@ export class EndDayEntryDialog extends Component {
     }
 
     async save() {
-        if (this.state.creator || this.state.confirmRemove || this.state.pending) {
+        if (this.state.creator || this.state.confirmRemove || this.state.pending || this.state.preparingPhotos) {
             return;
+        }
+        const fallback = _t("Could not save the entry.");
+        if (this.state.retryRequired) {
+            return this.run(() => this.submit(this.retryValues), fallback);
         }
         const amount = this.isTerminal && !this.state.amount.trim() ? 0 : amountNumber(this.state.amount);
         if (!Number.isFinite(amount) || (!this.isTerminal && amount <= 0)) {
@@ -234,9 +430,35 @@ export class EndDayEntryDialog extends Component {
             };
         }
         await this.run(async () => {
+            if (!this.isTerminal) {
+                const uploads = this.state.photos.filter((photo) => photo.image);
+                if (uploads.length) {
+                    values.receipt_uploads = await Promise.all(uploads.map(async (photo) => ({
+                        image: await readPhoto(photo.image),
+                    })));
+                }
+                const current = new Set(this.state.photos.map((photo) => photo.id));
+                const removed = this.savedPhotoIds.filter((id) => !current.has(id));
+                if (removed.length) {
+                    values.receipt_remove_ids = removed;
+                }
+            }
+            await this.submit(values);
+        }, fallback);
+    }
+
+    async submit(values) {
+        try {
             await this.props.onSave(values);
-            this.props.close();
-        }, _t("Could not save the entry."));
+        } catch (error) {
+            if (!this.isTerminal && !error?.data) {
+                this.retryValues = values;
+                this.state.retryRequired = true;
+                return;
+            }
+            throw error;
+        }
+        this.props.close();
     }
 
     showAmountPlaceholder() {

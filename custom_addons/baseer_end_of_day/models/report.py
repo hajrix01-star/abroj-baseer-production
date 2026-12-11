@@ -32,7 +32,8 @@ REPORT_INPUT_FIELDS = frozenset({
 })
 TERMINAL_INPUT_FIELDS = frozenset({'name', 'amount', 'method_choice_id'})
 EXPENSE_INPUT_FIELDS = frozenset({'type', 'item_id', 'supplier_id', 'employee_id', 'amount',
-                                  'invoice_reference', 'note'})
+                                  'invoice_reference', 'note', 'client_entry_key', 'receipt_uploads',
+                                  'receipt_remove_ids'})
 REPORT_ENTRY_FIELDS = {
     'terminal_ids': (TERMINAL_INPUT_FIELDS, None),
     'cash_line_ids': (EXPENSE_INPUT_FIELDS, 'cash'),
@@ -497,10 +498,13 @@ class EndDayReport(models.Model):
         return result
 
     def unlink(self):
-        self._lock_for_edit()
-        result = super().unlink()
-        self._invalidate_month_totals()
-        return result
+        with self.env.cr.savepoint():
+            self.check_access('unlink')
+            self._lock_for_edit()
+            self.line_ids._remove_receipt_photos()
+            result = super().unlink()
+            self._invalidate_month_totals()
+            return result
 
     @api.model
     def _read_pos_totals(self, sessions):
@@ -608,6 +612,7 @@ class EndDayReport(models.Model):
         if not isinstance(values, dict) or type(confirm) is not bool:
             raise ValidationError(_('Provide valid end-of-day report values.'))
         with self.env.cr.savepoint():
+            report_id, values = self.env['baseer.end.day.line']._recover_receipt_submission(report_id, values)
             if report_id is False or report_id is None:
                 if expected_devices not in (None, []):
                     raise ValidationError(_('Provide valid end-of-day report values.'))

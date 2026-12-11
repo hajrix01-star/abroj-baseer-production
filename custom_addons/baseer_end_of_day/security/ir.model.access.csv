@@ -8,6 +8,9 @@ access_end_day_item_admin,End of day item administrator,model_baseer_end_day_ite
 access_end_day_line_pos,End of day expense cashier,model_baseer_end_day_line,point_of_sale.group_pos_user,1,1,1,1
 access_end_day_line_account,End of day expense accountant,model_baseer_end_day_line,account.group_account_invoice,1,1,1,1
 access_end_day_line_admin,End of day expense administrator,model_baseer_end_day_line,base.group_system,1,1,1,1
+access_end_day_receipt_photo_pos,End of day receipt photo cashier,model_baseer_end_day_receipt_photo,point_of_sale.group_pos_user,1,0,0,0
+access_end_day_receipt_photo_account,End of day receipt photo accountant,model_baseer_end_day_receipt_photo,account.group_account_invoice,1,0,0,0
+access_end_day_receipt_photo_admin,End of day receipt photo administrator,model_baseer_end_day_receipt_photo,base.group_system,1,0,0,0
 access_end_day_terminal_pos,End of day terminal cashier,model_baseer_end_day_terminal,point_of_sale.group_pos_user,1,1,1,1
 access_end_day_terminal_account,End of day terminal accountant,model_baseer_end_day_terminal,account.group_account_invoice,1,1,1,1
 access_end_day_terminal_admin,End of day terminal administrator,model_baseer_end_day_terminal,base.group_system,1,1,1,1

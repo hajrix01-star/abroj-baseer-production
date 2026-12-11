@@ -211,9 +211,18 @@
                                     <th scope="col" class="o_eod_value">Amount</th><th t-if="confirmed" scope="col" class="o_eod_value">Print</th></tr></thead>
                                 <tbody>
                                     <tr t-foreach="panel.rows" t-as="row" t-key="row.id">
-                                        <td><button t-if="!confirmed" type="button" class="o_eod_row_button" t-att-disabled="state.busy"
-                                                    t-on-click="() => this.openEntry(panel.kind, row)" t-esc="row.item_id[1]"/>
-                                            <t t-else="" t-esc="row.item_id[1]"/></td>
+                                        <td>
+                                            <div class="o_eod_expense_item">
+                                                <button t-if="!confirmed" type="button" class="o_eod_row_button" t-att-disabled="state.busy"
+                                                        t-on-click="() => this.openEntry(panel.kind, row)" t-esc="row.item_id[1]"/>
+                                                <span t-else="" t-esc="row.item_id[1]"/>
+                                                <button t-if="row.receipt_photo_ids.length" type="button" class="o_eod_button o_eod_icon_button"
+                                                        aria-label="View invoice photos" title="View invoice photos"
+                                                        t-on-click="() => this.openReceiptPhotos(row)">
+                                                    <i class="fa fa-paperclip" aria-hidden="true"/>
+                                                </button>
+                                            </div>
+                                        </td>
                                         <td t-esc="(row.employee_id || row.supplier_id || [false, '—'])[1]"/>
                                         <td class="o_eod_value"><bdi t-esc="money(row.amount)"/></td>
                                         <td t-if="confirmed" class="o_eod_value">

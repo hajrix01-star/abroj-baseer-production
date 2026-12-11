@@ -163,6 +163,25 @@
         grid-template-columns: minmax(0, 1fr);
     }
 
+    .o_end_day_entry_full_width { grid-column: 1 / -1; }
+
+    .o_end_day_supplier_picker {
+        display: flex;
+        align-items: stretch;
+        gap: .45rem;
+        min-inline-size: 0;
+
+        .o-autocomplete {
+            flex: 1 1 0;
+            min-inline-size: 0;
+        }
+
+        .btn {
+            flex: none;
+            padding-inline: .65rem;
+        }
+    }
+
     .o_end_day_entry_number {
         text-align: right;
         font-variant-numeric: tabular-nums;

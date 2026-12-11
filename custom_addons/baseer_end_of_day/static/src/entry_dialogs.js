@@ -146,17 +146,20 @@ export class EndDayEntryDialog extends Component {
         close: Function,
         onSave: Function,
         onRemove: { type: Function, optional: true },
+        onPrint: { type: Function, optional: true },
     };
 
     setup() {
         this.orm = useService("orm");
         this.dialog = useService("dialog");
         const entry = this.props.entry || {};
+        this.supplierOverridden = Boolean(entry.id);
         this.savedPhotoIds = entry.receipt_photo_ids || [];
         this.photoCounter = 0;
         this.photoUrls = new Set();
         this.cameraInput = useRef("receiptCameraInput");
         this.fileInput = useRef("receiptFileInput");
+        this.supplierPicker = useRef("supplierPicker");
         this.destroyed = false;
         onWillDestroy(() => {
             this.destroyed = true;
@@ -170,12 +173,15 @@ export class EndDayEntryDialog extends Component {
             employee: relation(entry.employee_id),
             isAdvance: Boolean(entry.is_advance),
             amount: Number(entry.amount) ? Number(entry.amount).toFixed(2) : "",
+            trackWeightKg: Boolean(entry.track_weight_kg),
+            weightKg: Number(entry.weight_kg) > 0 ? Number(entry.weight_kg).toFixed(2) : "",
             name: entry.name || "",
             invoiceReference: entry.invoice_reference || "",
             note: entry.note || "",
             creator: null,
             confirmRemove: false,
             pending: false,
+            printing: false,
             retryRequired: false,
             photos: this.savedPhotoIds.map((id) => ({ id, key: `saved-${id}` })),
             preparingPhotos: false,
@@ -183,7 +189,7 @@ export class EndDayEntryDialog extends Component {
         });
         const prefix = `baseer-end-day-entry-${this.env.dialogData.id}`;
         this.fieldIds = Object.fromEntries(
-            ["item", "supplier", "employee", "name", "amount", "invoice", "note", "itemName", "itemEnglish", "advance"].map(
+            ["item", "supplier", "employee", "name", "amount", "weight", "invoice", "note", "itemName", "itemEnglish", "advance"].map(
                 (key) => [key, `${prefix}-${key}`]
             )
         );
@@ -198,6 +204,10 @@ export class EndDayEntryDialog extends Component {
 
     get isCash() {
         return this.props.kind === "cash";
+    }
+
+    get showWeight() {
+        return this.state.trackWeightKg || Boolean(this.state.weightKg);
     }
 
     get heading() {
@@ -302,7 +312,7 @@ export class EndDayEntryDialog extends Component {
                     ["company_id", "=", company],
                     ...(this.isCash ? [] : [["is_advance", "=", false]]),
                 ],
-                fields: ["name", "english_name", "is_advance"],
+                fields: ["name", "english_name", "is_advance", "default_supplier_id", "track_weight_kg"],
             },
             supplier: {
                 model: "res.partner",
@@ -344,13 +354,22 @@ export class EndDayEntryDialog extends Component {
     }
 
     select(key, record) {
+        const previousItemId = this.state.item?.id;
         this.state[key] = relation(record);
+        if (key === "supplier") {
+            this.supplierOverridden = true;
+        }
         if (key === "item") {
             this.state.isAdvance = Boolean(record?.is_advance);
-            if (this.state.isAdvance) {
-                this.state.supplier = null;
-            } else {
+            this.state.trackWeightKg = Boolean(record?.track_weight_kg);
+            if (previousItemId !== record?.id) {
+                this.state.weightKg = "";
+            }
+            if (!this.state.isAdvance) {
                 this.state.employee = null;
+                if (!this.supplierOverridden) {
+                    this.state.supplier = relation(record?.default_supplier_id);
+                }
             }
         }
     }
@@ -359,6 +378,11 @@ export class EndDayEntryDialog extends Component {
         if (inputValue.trim() !== (this.state[key]?.name || "")) {
             this.select(key, null);
         }
+    }
+
+    clearSupplier() {
+        this.select("supplier", null);
+        this.supplierPicker.el?.querySelector("input")?.focus();
     }
 
     openCreator(query) {
@@ -390,6 +414,62 @@ export class EndDayEntryDialog extends Component {
         }, _t("Could not create the item."));
     }
 
+    entryValues() {
+        const amount = this.isTerminal && !this.state.amount.trim() ? 0 : amountNumber(this.state.amount);
+        if (!Number.isFinite(amount) || (!this.isTerminal && amount <= 0)) {
+            this.state.error = _t("Enter a valid amount with no more than two decimal places.");
+            return;
+        }
+        if (this.isTerminal) {
+            const name = this.state.name.trim();
+            if (!name) {
+                this.state.error = _t("Enter the terminal name.");
+                return;
+            }
+            return { name, amount };
+        }
+        if (!this.state.item) {
+            this.state.error = _t("Select an item.");
+            return;
+        }
+        if (this.state.isAdvance && !this.state.employee) {
+            this.state.error = _t("Select an active employee for a cash advance.");
+            return;
+        }
+        const rawWeight = this.showWeight ? this.state.weightKg.trim() : "";
+        const weight = rawWeight ? amountNumber(rawWeight) : 0;
+        if (!Number.isFinite(weight)) {
+            this.state.error = _t("Enter a valid weight with no more than two decimal places.");
+            return;
+        }
+        return {
+            item_id: this.state.item.id,
+            supplier_id: !this.state.isAdvance && (this.state.supplier?.id || false),
+            employee_id: this.state.employee?.id || false,
+            amount,
+            weight_kg: weight,
+            invoice_reference: this.state.invoiceReference.trim(),
+            note: this.state.note.trim(),
+        };
+    }
+
+    async printItem() {
+        if (!this.props.onPrint || this.state.pending || this.state.retryRequired || this.state.preparingPhotos) {
+            return;
+        }
+        const values = this.entryValues();
+        if (values) {
+            await this.run(async () => {
+                this.state.printing = true;
+                try {
+                    this.state.error = (await this.props.onPrint(values)) || "";
+                } finally {
+                    this.state.printing = false;
+                }
+            }, _t("Could not print the item."));
+        }
+    }
+
     async save() {
         if (this.state.creator || this.state.confirmRemove || this.state.pending || this.state.preparingPhotos) {
             return;
@@ -398,36 +478,9 @@ export class EndDayEntryDialog extends Component {
         if (this.state.retryRequired) {
             return this.run(() => this.submit(this.retryValues), fallback);
         }
-        const amount = this.isTerminal && !this.state.amount.trim() ? 0 : amountNumber(this.state.amount);
-        if (!Number.isFinite(amount) || (!this.isTerminal && amount <= 0)) {
-            this.state.error = _t("Enter a valid amount with no more than two decimal places.");
+        const values = this.entryValues();
+        if (!values) {
             return;
-        }
-        let values;
-        if (this.isTerminal) {
-            const name = this.state.name.trim();
-            if (!name) {
-                this.state.error = _t("Enter the terminal name.");
-                return;
-            }
-            values = { name, amount };
-        } else {
-            if (!this.state.item) {
-                this.state.error = _t("Select an item.");
-                return;
-            }
-            if (this.state.isAdvance && !this.state.employee) {
-                this.state.error = _t("Select an active employee for a cash advance.");
-                return;
-            }
-            values = {
-                item_id: this.state.item.id,
-                supplier_id: this.state.supplier?.id || false,
-                employee_id: this.state.employee?.id || false,
-                amount,
-                invoice_reference: this.state.invoiceReference.trim(),
-                note: this.state.note.trim(),
-            };
         }
         await this.run(async () => {
             if (!this.isTerminal) {

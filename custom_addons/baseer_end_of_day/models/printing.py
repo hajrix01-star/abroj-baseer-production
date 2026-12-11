@@ -9,15 +9,22 @@ from uuid import uuid4
 
 from PIL import Image, ImageOps
 
-from odoo import _, fields, models
+from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
 from odoo.addons.baseer_pos_print_bridge.models.kitchen_document import _normalize_kitchen_jpeg_density
+
+from .receipt_photo import _check_entry_key
+from .report import MAX_RECONCILIATION_INPUTS, _decimal, _validate_money, _validated_weight
 
 
 A4_SHARE_SIZE = (1050, 1485)
 # Keep the intermediate raster within the shared printer renderer's 1000px limit.
 A4_SHARE_RENDER_WIDTH = 945
+DRAFT_ITEM_FIELDS = frozenset({
+    'type', 'item_id', 'supplier_id', 'employee_id', 'amount', 'weight_kg',
+    'invoice_reference', 'note',
+})
 
 
 def _amount_text(value):
@@ -43,12 +50,17 @@ class EndDayPrint(models.Model):
         self.ensure_one()
         self._assert_print_access()
         sessions = self._check_source_selection('pos.session', set(self.session_ids.ids))
+        return self._end_day_session_printer(sessions)
+
+    @api.model
+    def _end_day_session_printer(self, sessions):
         if not sessions:
             raise UserError(_('Choose sessions from the active company before printing.'))
-        configs = sessions.config_id.filtered(lambda config: config.company_id == self.company_id)
+        company = self.env.company
+        configs = sessions.config_id.filtered(lambda config: config.company_id == company)
         printers = configs.baseer_receipt_printer_id.filtered(
             lambda printer: printer.active and printer.paper_width == '80'
-            and printer._allows_company(self.company_id)
+            and printer._allows_company(company)
         )
         if len(printers) != 1:
             raise UserError(_('Configure one shared 80 mm receipt printer for the selected sessions.'))
@@ -155,6 +167,7 @@ class EndDayPrint(models.Model):
             'reference': line.invoice_reference,
             'note': line.note,
             'amount': _amount_text(line.amount),
+            'weight_kg': _amount_text(line.weight_kg) if line.weight_kg else False,
         }
 
     def action_print_a4(self):
@@ -163,6 +176,88 @@ class EndDayPrint(models.Model):
 
     def action_print_thermal(self):
         return self._queue_end_day_thermal()
+
+    @api.model
+    def action_print_draft_item(self, business_date, session_ids, values, request_key, report_id=False, line_id=False):
+        self.check_access('create' if report_id is False else 'write')
+        _check_entry_key(request_key)
+        if not business_date or not session_ids:
+            raise UserError(_('Choose the business date and a POS session before printing the item.'))
+        if (not isinstance(session_ids, list) or len(session_ids) > MAX_RECONCILIATION_INPUTS
+                or any(type(session_id) is not int or session_id < 1 for session_id in session_ids)):
+            raise ValidationError(_('Select valid POS sessions.'))
+        if (not isinstance(values, dict) or set(values) - DRAFT_ITEM_FIELDS
+                or values.get('type') not in ('cash', 'custody')
+                or type(values.get('item_id')) is not int or values['item_id'] < 1):
+            raise ValidationError(_('Select a valid expense item before printing.'))
+        try:
+            date = fields.Date.to_date(business_date)
+        except (TypeError, ValueError) as error:
+            raise ValidationError(_('Select a valid business date.')) from error
+        if not date:
+            raise ValidationError(_('Select a valid business date.'))
+        _validate_money(values.get('amount'), self.env._, positive=True)
+        weight = _validated_weight(values.get('weight_kg'), self.env._)
+        if (_decimal(values['amount']) >= 1_000_000_000
+                or any(not isinstance(values.get(name, ''), str) or len(values.get(name, '')) > 512
+                       for name in ('invoice_reference', 'note'))):
+            raise ValidationError(_('Enter a valid amount and shorter details before printing.'))
+
+        company = self.env.company
+        context = {'allowed_company_ids': [company.id]}
+        reports = self.with_context(context)
+        report = reports.browse()
+        original = reports.env['baseer.end.day.line'].browse()
+        if report_id is not False:
+            report = reports._browse_reconciliation_report(report_id, 'write')
+            report._lock_for_edit()
+        if line_id is not False:
+            if type(line_id) is not int or not report:
+                raise AccessError(_('The line does not belong to this report.'))
+            original = original.browse(line_id).exists()
+            original.check_access('read')
+            if not original or original.report_id != report or original.type != values['type']:
+                raise AccessError(_('The line does not belong to this report.'))
+        sessions = reports._check_session_selection(set(session_ids), date, report)
+
+        item = reports.env['baseer.end.day.item'].browse(values['item_id']).exists()
+        item.check_access('read')
+        if not item or not item.active or item.company_id != company:
+            raise AccessError(_('Select an item belonging to the active company.'))
+        for field, model in (('supplier_id', 'res.partner'), ('employee_id', 'hr.employee.public')):
+            record_id = values.get(field, False)
+            if record_id is not False:
+                if type(record_id) is not int or record_id < 1:
+                    raise ValidationError(_('Select a valid supplier or employee.'))
+                record = reports.env[model].browse(record_id).exists()
+                if not record:
+                    raise AccessError(_('Select a supplier or employee available to the active company.'))
+                record.check_access('read')
+        line_model = reports.env['baseer.end.day.line']
+        if weight and (original.item_id != item or _decimal(original.weight_kg) != weight):
+            line_model._check_tracked_weight(item)
+        line = line_model.new(dict(values, report_id=report or reports.new({'company_id': company.id})))
+        line._check_party()
+
+        jobs = reports.env['baseer.print.job']
+        key = jobs._canonical_key('end_of_day_unsaved_item', company.id, self.env.uid, request_key)
+        job = jobs.sudo().search([('idempotency_key', '=', key)], limit=1)
+        if not job:
+            printer = reports._end_day_session_printer(sessions)
+            document = {
+                'title_ar': 'سند صرف داخلي', 'title_en': 'Internal Cash Voucher',
+                'draft_item': True, 'company': company.name, 'date': str(date), 'currency': company.currency_id.name,
+                'sessions': ', '.join(sessions.sorted('id').mapped('name')),
+                'prepared_by': self.env.user.name, 'line': reports._end_day_print_line(line),
+                'custody': line.type == 'custody',
+            }
+            raw, width, height, _digest = reports._end_day_image(document, single_line=True)
+            raw = _normalize_kitchen_jpeg_density(raw)
+            job = reports._create_end_day_print_job(
+                jobs, printer, raw, width, height, hashlib.sha256(raw).hexdigest(), key,
+                'end_of_day_item', report.id or False, original.id or False,
+            )
+        return self._end_day_print_notification(job)
 
     def action_share_a4(self):
         self._assert_print_access()
@@ -205,7 +300,7 @@ class EndDayPrint(models.Model):
     def _queue_end_day_thermal(self, line=None):
         values = self._end_day_print_values(line)
         printer = self._end_day_printer()
-        jobs = self.env['baseer.print.job']
+        jobs = self.env['baseer.print.job'].with_context({'allowed_company_ids': [self.company_id.id]})
         raw, width, height, _digest = self._end_day_image(values, single_line=bool(line))
         raw = _normalize_kitchen_jpeg_density(raw)
         digest = hashlib.sha256(raw).hexdigest()
@@ -222,24 +317,32 @@ class EndDayPrint(models.Model):
         job = recent_jobs.filtered(lambda entry: entry.payload.get('end_day_report_id') == self.id
                                     and entry.payload.get('end_day_line_id') == line_id)[:1]
         if not job:
-            job = jobs._create_once({
-                'company_id': self.company_id.id,
-                'agent_id': printer.agent_id.id,
-                'printer_id': printer.id,
-                'ticket_type': 'end_of_day',
-                'payload': {
-                    'schema': 4,
-                    'document_kind': variant,
-                    'printer': {'machine_identifier': printer.machine_identifier, 'paper_width': '80', 'copies': 1},
-                    'receipt_image': {'sha256': digest, 'width': width, 'height': height, 'format': 'jpeg'},
-                    'end_day_report_id': self.id,
-                    'end_day_line_id': line_id,
-                    'requested_by': self.env.uid,
-                },
-                'receipt_image': base64.b64encode(raw),
-                'receipt_image_sha256': digest,
-                'idempotency_key': jobs._canonical_key(variant, self.id, line_id, str(uuid4())),
-            })
+            key = jobs._canonical_key(variant, self.id, line_id, str(uuid4()))
+            job = self._create_end_day_print_job(jobs, printer, raw, width, height, digest,
+                                                 key, variant, self.id, line_id)
+        return self._end_day_print_notification(job)
+
+    def _create_end_day_print_job(self, jobs, printer, raw, width, height, digest, key, variant, report_id, line_id):
+        return jobs._create_once({
+            'company_id': jobs.env.company.id,
+            'agent_id': printer.agent_id.id,
+            'printer_id': printer.id,
+            'ticket_type': 'end_of_day',
+            'payload': {
+                'schema': 4,
+                'document_kind': variant,
+                'printer': {'machine_identifier': printer.machine_identifier, 'paper_width': '80', 'copies': 1},
+                'receipt_image': {'sha256': digest, 'width': width, 'height': height, 'format': 'jpeg'},
+                'end_day_report_id': report_id,
+                'end_day_line_id': line_id,
+                'requested_by': self.env.uid,
+            },
+            'receipt_image': base64.b64encode(raw),
+            'receipt_image_sha256': digest,
+            'idempotency_key': key,
+        })
+
+    def _end_day_print_notification(self, job):
         return {
             'type': 'ir.actions.client', 'tag': 'display_notification',
             'params': {'type': 'info', 'title': _('Thermal print queued'),

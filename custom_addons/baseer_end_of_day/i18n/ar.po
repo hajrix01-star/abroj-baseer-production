@@ -335,6 +335,7 @@ msgstr "إضافة بند"
 #. odoo-javascript
 #: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_report_form
 #: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
 msgid "Print item"
 msgstr "طباعة البند"
 
@@ -1287,3 +1288,131 @@ msgstr "حذفه"
 #: model:ir.model.fields,field_description:baseer_end_of_day.field_baseer_end_day_deletion_log__deleted_at
 msgid "Deleted at"
 msgstr "وقت الحذف"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
+msgid "Clear supplier"
+msgstr "مسح المورد"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
+msgid "Weight (kg)"
+msgstr "الوزن (كجم)"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "kg"
+msgstr "كجم"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "Enter a valid weight with no more than two decimal places."
+msgstr "أدخل وزنًا صحيحًا بمنزلتين عشريتين على الأكثر."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.xml:0
+msgid "Sending to printer…"
+msgstr "جارٍ الإرسال إلى الطابعة…"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
+msgid "Could not print the item."
+msgstr "تعذّرت طباعة البند."
+
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "Only authorized users can configure expense items."
+msgstr "تهيئة بنود المصروفات متاحة للمستخدمين المخولين."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "Employee advances do not use a supplier or weight."
+msgstr "سلف الموظفين تُسجّل باسم الموظف فقط."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "Select an active supplier available to the company."
+msgstr "اختر موردًا نشطًا ومتاحًا لهذه الشركة."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "This item is not configured to record a weight."
+msgstr "تسجيل الوزن غير مفعّل لهذا البند."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/printing.py:0
+msgid "Choose the business date and a POS session before printing the item."
+msgstr "اختر تاريخ العمل وجلسة نقاط البيع قبل طباعة البند."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/printing.py:0
+msgid "Select valid POS sessions."
+msgstr "اختر جلسات نقاط بيع صالحة."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/printing.py:0
+msgid "Select a valid expense item before printing."
+msgstr "اختر بند مصروف صالحًا قبل طباعته."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/printing.py:0
+msgid "Select a valid business date."
+msgstr "اختر تاريخ عمل صالحًا."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/printing.py:0
+msgid "Enter a valid amount and shorter details before printing."
+msgstr "أدخل مبلغًا صحيحًا واختصر تفاصيل البند قبل طباعته."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/printing.py:0
+msgid "Select an item belonging to the active company."
+msgstr "اختر بندًا تابعًا للشركة النشطة."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/printing.py:0
+msgid "Select a valid supplier or employee."
+msgstr "اختر موردًا أو موظفًا صالحًا."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/printing.py:0
+msgid "Select a supplier or employee available to the active company."
+msgstr "اختر موردًا أو موظفًا متاحًا للشركة النشطة."
+
+#. module: baseer_end_of_day
+#: model:ir.model.fields,field_description:baseer_end_of_day.field_baseer_end_day_item__default_supplier_id
+msgid "Default supplier"
+msgstr "المورد الافتراضي"
+
+#. module: baseer_end_of_day
+#: model:ir.model.fields,field_description:baseer_end_of_day.field_baseer_end_day_item__track_weight_kg
+msgid "Record weight in kg"
+msgstr "تسجيل الوزن بالكيلو"
+
+#. module: baseer_end_of_day
+#: model:ir.actions.act_window,name:baseer_end_of_day.action_end_day_catalog
+#: model:ir.ui.menu,name:baseer_end_of_day.menu_end_day_catalog
+#: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_catalog_list
+#: model_terms:ir.ui.view,arch_db:baseer_end_of_day.view_end_day_catalog_form
+msgid "Expense Items"
+msgstr "بنود المصروفات"

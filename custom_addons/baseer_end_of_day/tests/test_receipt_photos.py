@@ -20,6 +20,7 @@ class TestEndDayReceiptPhotos(TransactionCase):
         super().setUpClass()
         cls.company = cls.env.company
         cls.other_company = cls.env['res.company'].create({'name': 'Other receipt test company'})
+        (cls.company | cls.other_company).baseer_eod_auto_vendor_bill = False
         staff_companies = Command.set((cls.company | cls.other_company).ids)
         cls.cashier, cls.accountant = cls.env['res.users'].create([
             {

@@ -18,6 +18,7 @@ class TestEndDayManagementSummary(TransactionCase):
         super().setUpClass()
         cls.company = cls.env.company
         cls.other_company = cls.env['res.company'].create({'name': 'Other management summary company'})
+        (cls.company | cls.other_company).baseer_eod_auto_vendor_bill = False
         managers = {'group_ids': [Command.set([
             cls.env.ref('base.group_user').id,
             cls.env.ref('account.group_account_manager').id,
@@ -273,16 +274,16 @@ class TestEndDayManagementSummary(TransactionCase):
         self.env['account.journal'].create({
             'name': 'Summary purchase journal', 'code': 'EDMSB', 'type': 'purchase', 'company_id': self.company.id,
         })
-        self.company.sudo().baseer_eod_auto_vendor_bill = True
         supplier = self.env['res.partner'].create({
             'name': 'Summary supplier', 'company_id': self.company.id,
             'property_account_payable_id': payable_account.id,
         })
         report = self._report()
+        other_cash = self._expense(report, 10)
+        self.company.sudo().baseer_eod_auto_vendor_bill = True
         cash = self._expense(report, 15, supplier_id=supplier.id, invoice_reference='SUMMARY-DRAFT')
         custody = self._expense(report, 20, 'custody', supplier_id=supplier.id, invoice_reference='SUMMARY-POSTED')
         cancelled = self._expense(report, 25, 'custody', supplier_id=supplier.id, invoice_reference='SUMMARY-CANCEL')
-        other_cash = self._expense(report, 10)
         moves = self.env['account.move'].sudo()
         posted_bill = moves.search([('baseer_eod_line_id', '=', custody.id)]).ensure_one()
         posted_bill.write({

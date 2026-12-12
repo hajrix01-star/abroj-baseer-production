@@ -6,6 +6,10 @@ on:
     paths:
       - custom_addons/baseer_end_of_day/**
       - custom_addons/baseer_pos_print_bridge/**
+      - custom_addons/baseer_dms_bill_link/**
+      - custom_addons/baseer_dms_departments/**
+      - custom_addons/baseer_dms_trial/**
+      - third_party_addons/oca_dms_19/**
       - .github/workflows/test-baseer-end-of-day.yml
   workflow_dispatch:
 
@@ -52,16 +56,19 @@ jobs:
             --mount type=bind,src="$GITHUB_WORKSPACE/custom_addons",dst=/mnt/baseer-addons,readonly \
             --mount type=bind,src="$GITHUB_WORKSPACE/third_party_addons/erp_heritage_19",dst=/mnt/heritage,readonly \
             --mount type=bind,src="$GITHUB_WORKSPACE/third_party_addons/odoomates_19",dst=/mnt/payroll,readonly \
+            --mount type=bind,src="$GITHUB_WORKSPACE/third_party_addons/oca_dms_19",dst=/mnt/oca-dms,readonly \
             odoo@sha256:f99ffac95cb39a0924622ea4118481c95651d9c84187e5b30a21c2cc4419c7dd \
             odoo --db_host=127.0.0.1 --db_port=5432 --db_user=odoo --db_password=odoo \
-            --addons-path=/usr/lib/python3/dist-packages/odoo/addons,/mnt/baseer-addons,/mnt/heritage,/mnt/payroll \
-            -d baseer_end_of_day_ci -i baseer_end_of_day --without-demo=all \
+            --addons-path=/usr/lib/python3/dist-packages/odoo/addons,/mnt/baseer-addons,/mnt/heritage,/mnt/payroll,/mnt/oca-dms \
+            -d baseer_end_of_day_ci -i baseer_end_of_day,baseer_dms_trial,baseer_dms_departments --without-demo=all \
             --test-enable \
             --test-tags=/baseer_end_of_day,/baseer_pos_print_bridge:TestSessionTicket,/baseer_pos_print_bridge:TestBaseerPrintBridgeHybrid.test_end_of_day_uses_existing_agent_raster_without_pos_order \
             --stop-after-init --max-cron-threads=0 --workers=0 --log-level=test \
             2>&1 | tee "$log"
           grep -Eq 'odoo\.addons\.baseer_end_of_day\.tests\.[^ ]+: Starting ' "$log"
           grep -Fq 'Starting TestBaseerPrintBridgeHybrid.test_end_of_day_uses_existing_agent_raster_without_pos_order' "$log"
+          grep -Fq 'Starting TestEndDayVendorBills.test_cashier_receipt_is_indexed_without_granting_bill_access' "$log"
+          if grep -Fq 'The vendor bill document bridge is not installed' "$log"; then exit 1; fi
           grep -Eq '0 failed, 0 error\(s\) of [1-9][0-9]* tests' "$log"
       - name: Preserve test log
         if: always()

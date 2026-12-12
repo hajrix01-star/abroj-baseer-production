@@ -134,6 +134,65 @@ class TestEndDayVendorBills(TransactionCase):
                 self._save(self._line_values(receipt_uploads=[]), relation=source)
             self.assertEqual((reports.search_count([]), lines.search_count([]), moves.search_count(bills)), counts)
 
+    def test_cashier_receipt_is_indexed_without_granting_bill_access(self):
+        if 'dms_bill_root_id' not in self.company._fields:
+            self.skipTest('The vendor bill document bridge is not installed.')
+        # Match ordinary Documents access while keeping the fixture transaction isolated.
+        for suffix in ('storage', 'directory', 'file', 'group', 'share', 'attachment'):
+            rule = self.env.ref(f'baseer_dms_trial.private_{suffix}', raise_if_not_found=False)
+            if rule:
+                rule.active = False
+        self.company.baseer_eod_auto_vendor_bill = True
+        storage = self.env['dms.storage'].create({
+            'name': 'End-day receipt test storage',
+            'company_id': self.company.id,
+            'save_type': 'database',
+            'inherit_access_from_parent_record': False,
+        })
+        documents_group = self.env['dms.access.group'].create({
+            'name': 'End-day receipt test accountants',
+            'explicit_user_ids': [Command.set(self.accountant.ids)],
+        })
+        root = self.env['dms.directory'].create({
+            'name': 'End-day receipt test bills',
+            'storage_id': storage.id,
+            'is_root_directory': True,
+            'group_ids': [Command.set(documents_group.ids)],
+        })
+        self.company.dms_bill_root_id = root
+
+        reports = self._report_model()
+        report = reports.browse(self._save(self._line_values(), reports=reports))
+        line = report.cash_line_ids.ensure_one()
+        bill = self._bills(line).ensure_one()
+        self.assertEqual(bill.state, 'draft')
+        self.assertFalse(bill.line_ids)
+        self.assertEqual(line.create_uid, self.cashier)
+        self._assert_bill_photos(line, bill)
+        attachment = self._bill_images(bill).ensure_one()
+        documents = self.env['dms.file'].sudo().search([('bill_attachment_id', '=', attachment.id)])
+        self.assertEqual(documents.ensure_one().directory_id, root)
+        self.assertEqual(self._as_user(documents, self.accountant).content, line.receipt_photo_ids.get_image())
+        with self.assertRaises(AccessError):
+            attachment.with_user(self.cashier).check_access('read')
+        with self.assertRaises(AccessError):
+            documents.with_user(self.cashier).check_access('read')
+        with self.assertRaises(AccessError):
+            documents.with_user(self.accountant).with_context(
+                allowed_company_ids=self.other_company.ids,
+            ).check_access('read')
+
+        reports.save_reconciliation_report({
+            'cash_line_ids': [Command.update(line.id, {
+                'receipt_remove_ids': line.receipt_photo_ids.ids,
+                'receipt_uploads': [self._upload('green')],
+            })],
+        }, report.id, confirm=False)
+        self.assertEqual(self._bills(line), bill)
+        self.assertFalse(attachment.exists())
+        self.assertFalse(documents.exists())
+        self._assert_bill_photos(line, bill)
+
     def test_cashier_saves_one_draft_and_two_private_photos_on_retry(self):
         values = self._line_values(
             create_vendor_bill=False,

@@ -1,4 +1,4 @@
-from odoo import _, api, fields, models
+from odoo import SUPERUSER_ID, _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
 
@@ -270,11 +270,17 @@ class EndDayVendorBillLine(models.Model):
 
     def _sync_vendor_bill_photos(self, bill):
         self.ensure_one()
+        if bill.company_id != self.company_id or bill.baseer_eod_line_id != self:
+            raise AccessError(_('Receipt photos can only be copied to the vendor bill linked to this expense.'))
         self._lock_vendor_bill_for_receipts(bill)
         if bill.state != 'draft':
             return
         photos = {photo.digest: photo for photo in self.sudo().receipt_photo_ids.with_context(bin_size=False)}
-        attachments = self.env['ir.attachment'].with_context({'allowed_company_ids': [self.company_id.id]}).sudo()
+        # Documents drops sudo for source checks. Use the system identity only
+        # for private copies linked to this already validated draft and company.
+        attachments = self.env['ir.attachment'].with_user(SUPERUSER_ID).with_context(
+            {'allowed_company_ids': [self.company_id.id], 'lang': self.env.lang}
+        )
         generated = attachments.search([
             ('res_model', '=', 'account.move'), ('res_id', '=', bill.id), ('baseer_eod_photo_digest', '!=', False),
         ])

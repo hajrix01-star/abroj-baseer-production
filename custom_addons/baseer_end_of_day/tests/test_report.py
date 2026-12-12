@@ -22,6 +22,7 @@ class TestEndDayReport(TransactionCase):
         super().setUpClass()
         cls.company = cls.env.company
         cls.other = cls.env['res.company'].create({'name': 'Other end-of-day company'})
+        (cls.company | cls.other).baseer_eod_auto_vendor_bill = False
         cls.cashier = cls.env['res.users'].create({
             'name': 'End-of-day cashier',
             'login': 'end-of-day-cashier-test',

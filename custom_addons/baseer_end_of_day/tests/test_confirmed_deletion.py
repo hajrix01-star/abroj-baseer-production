@@ -14,6 +14,7 @@ class TestEndDayConfirmedDeletion(TransactionCase):
         super().setUpClass()
         cls.company = cls.env.company
         cls.other_company = cls.env['res.company'].create({'name': 'Other company for deletion tests'})
+        (cls.company | cls.other_company).baseer_eod_auto_vendor_bill = False
         cls.cashier, cls.accountant, cls.admin = cls.env['res.users'].create([
             {
                 'name': f'End-of-day deletion {role}',

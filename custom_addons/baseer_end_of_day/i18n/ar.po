@@ -1460,8 +1460,8 @@ msgstr "إنشاء مسودات فواتير الموردين تلقائيًا"
 
 #. module: baseer_end_of_day
 #: model:ir.model.fields,help:baseer_end_of_day.field_res_company__baseer_eod_auto_vendor_bill
-msgid "Applies when you save a purchase item with a supplier in this company's end-of-day report."
-msgstr "يُطبّق عند حفظ بند مشتريات مرتبط بمورد في تقرير نهاية اليوم لهذه الشركة."
+msgid "Applies when you save a purchase item in this company's end-of-day report. Accounting can select the supplier on the draft before posting."
+msgstr "يُطبّق عند حفظ بند مشتريات في تقرير نهاية اليوم لهذه الشركة. يمكن للمحاسب اختيار المورد في المسودة قبل الترحيل."
 
 #. module: baseer_end_of_day
 #. odoo-javascript
@@ -1562,8 +1562,8 @@ msgstr "انتقل إلى شركة التقرير لفتح تقرير نهاية
 #. module: baseer_end_of_day
 #. odoo-python
 #: code:addons/baseer_end_of_day/models/vendor_bill.py:0
-msgid "Automatic vendor bill drafts are disabled or this expense has no active supplier."
-msgstr "الإنشاء التلقائي لمسودات فواتير الموردين متوقف أو أن البند بلا مورد نشط."
+msgid "Automatic vendor bill drafts are disabled or this expense is not eligible."
+msgstr "الإنشاء التلقائي لمسودات فواتير الموردين متوقف أو أن البند غير مؤهل لإنشاء مسودة."
 
 #. module: baseer_end_of_day
 #. odoo-python

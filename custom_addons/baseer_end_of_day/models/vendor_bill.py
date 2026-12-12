@@ -16,7 +16,8 @@ class EndDayVendorBillCompany(models.Model):
 
     baseer_eod_auto_vendor_bill = fields.Boolean(
         string='Automatically create draft vendor bills', default=True, groups='base.group_system',
-        help="Applies when you save a purchase item with a supplier in this company's end-of-day report.",
+        help="Applies when you save a purchase item in this company's end-of-day report. "
+             "Accounting can select the supplier on the draft before posting.",
     )
 
 
@@ -171,9 +172,10 @@ class EndDayVendorBillLine(models.Model):
         self.ensure_one()
         company = self.company_id
         supplier = self.supplier_id
-        if self.is_advance or not supplier or not supplier.active:
-            return _('Select an active supplier for this expense.'), False
-        supplier.check_access('read')
+        if supplier:
+            supplier.check_access('read')
+            if not supplier.active:
+                return _('Select an active supplier for this expense.'), False
         journals = self.env['account.journal'].sudo().with_company(company)
         journal = journals.search([
             ('company_id', '=', company.id), ('type', '=', 'purchase'), ('active', '=', True),
@@ -184,7 +186,7 @@ class EndDayVendorBillLine(models.Model):
         ref = (self.invoice_reference or '').strip()
         # References can be reused or edited in Accounting. The source-line constraint
         # is the authoritative duplicate guard; this check catches existing matching references.
-        if ref and self.env['account.move'].sudo().search_count([
+        if ref and supplier and self.env['account.move'].sudo().search_count([
             ('company_id', '=', company.id), ('move_type', '=', 'in_invoice'),
             ('commercial_partner_id', '=', supplier.commercial_partner_id.id),
             ('ref', '=', ref), ('state', '!=', 'cancel'),
@@ -197,8 +199,10 @@ class EndDayVendorBillLine(models.Model):
         if self.is_advance or not self.company_id.sudo().baseer_eod_auto_vendor_bill:
             return False
         supplier = self.supplier_id
-        return bool(supplier and supplier.has_access('read') and supplier.active
-                    and (not supplier.company_id or supplier.company_id == self.company_id))
+        return not supplier or (
+            supplier.has_access('read') and supplier.active
+            and (not supplier.company_id or supplier.company_id == self.company_id)
+        )
 
     def _prepare_end_day_vendor_bills(self, *, require_ready=False):
         for line in self:
@@ -207,8 +211,8 @@ class EndDayVendorBillLine(models.Model):
             if not bill:
                 if not line._allows_new_vendor_bill():
                     if require_ready:
-                        raise UserError(_('Automatic vendor bill drafts are disabled or this expense has no active supplier.'))
-                    if line.create_vendor_bill and (line.is_advance or not line.supplier_id):
+                        raise UserError(_('Automatic vendor bill drafts are disabled or this expense is not eligible.'))
+                    if line.create_vendor_bill and line.is_advance:
                         super(EndDayVendorBillLine, line).write({'create_vendor_bill': False})
                     continue
                 line._check_purchase_invoice_photo()

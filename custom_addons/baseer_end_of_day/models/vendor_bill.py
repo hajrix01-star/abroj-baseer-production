@@ -16,7 +16,7 @@ class EndDayVendorBillCompany(models.Model):
 
     baseer_eod_auto_vendor_bill = fields.Boolean(
         string='Automatically create draft vendor bills', default=True, groups='base.group_system',
-        help="Applies when you save a purchase item in this company's end-of-day report. "
+        help="Applies when you confirm this company's end-of-day report. "
              "Accounting can select the supplier on the draft before posting.",
     )
 
@@ -100,44 +100,39 @@ class EndDayVendorBillLine(models.Model):
     vendor_bill_can_open = fields.Boolean(compute='_compute_vendor_bill_status')
     vendor_bill_can_prepare = fields.Boolean(compute='_compute_vendor_bill_status')
 
-    @api.depends('create_vendor_bill', 'company_id.baseer_eod_auto_vendor_bill',
+    @api.depends('create_vendor_bill', 'report_id.state', 'company_id.baseer_eod_auto_vendor_bill',
                  'supplier_id.active', 'item_id.is_advance', 'vendor_bill_ids.state')
     @api.depends_context('uid', 'company')
     def _compute_vendor_bill_status(self):
         can_create = self.env['account.move'].has_access('create')
         for line in self:
             bill = line._end_day_vendor_bill()
-            pending = not bill and line.create_vendor_bill and line._allows_new_vendor_bill()
+            pending = (not bill and line.report_id.state == 'confirmed'
+                       and line.create_vendor_bill and line._allows_new_vendor_bill())
             line.vendor_bill_status = bill.state if bill else 'pending' if pending else 'none'
             line.vendor_bill_can_open = bool(bill and bill.with_user(self.env.uid).has_access('read'))
             line.vendor_bill_can_prepare = bool(can_create and pending)
 
     @api.model_create_multi
     def create(self, vals_list):
-        with self.env.cr.savepoint():
-            # Older clients can still send the former checkbox or its default context.
-            lines = super().create([dict(vals, create_vendor_bill=False) for vals in vals_list])
-            lines._prepare_end_day_vendor_bills()
-            return lines
+        # Older clients can still send the former checkbox or its default context.
+        return super().create([dict(vals, create_vendor_bill=False) for vals in vals_list])
 
     def write(self, vals):
         vals = dict(vals)
         vals.pop('create_vendor_bill', None)
-        needs_sync = (LINKED_EXPENSE_FIELDS | {'receipt_uploads', 'receipt_remove_ids'}).intersection(vals)
+        photo_changes = vals.get('receipt_uploads') or vals.get('receipt_remove_ids')
         with self.env.cr.savepoint():
-            previous_sources = {}
-            if needs_sync:
+            if photo_changes or LINKED_EXPENSE_FIELDS.intersection(vals):
                 self.check_access('write')
                 self.report_id._lock_for_edit()
                 self._check_linked_bill_changes(vals)
-                if {'item_id', 'supplier_id'}.intersection(vals):
-                    previous_sources = {line.id: (line.item_id.id, line.supplier_id.id) for line in self}
             result = super().write(vals)
-            if needs_sync:
-                self.filtered(lambda line: line.create_vendor_bill or (
-                    line.id in previous_sources
-                    and previous_sources[line.id] != (line.item_id.id, line.supplier_id.id)
-                ))._prepare_end_day_vendor_bills()
+            if photo_changes:
+                for line in self:
+                    bill = line._end_day_vendor_bill()
+                    if bill:
+                        line._sync_vendor_bill_photos(bill)
             return result
 
     def unlink(self):
@@ -207,26 +202,24 @@ class EndDayVendorBillLine(models.Model):
     def _prepare_end_day_vendor_bills(self, *, require_ready=False):
         for line in self:
             line.report_id._check_active_company()
-            bill = line._end_day_vendor_bill()
+            if line._end_day_vendor_bill():
+                continue
+            if not line._allows_new_vendor_bill():
+                if require_ready:
+                    raise UserError(_('Automatic vendor bill drafts are disabled or this expense is not eligible.'))
+                continue
+            line._check_purchase_invoice_photo()
+            if not line.create_vendor_bill:
+                super(EndDayVendorBillLine, line).write({'create_vendor_bill': True})
+            problem, defaults = line._vendor_bill_defaults()
+            if problem:
+                if require_ready:
+                    raise UserError(problem)
+                continue
+            bill = line._create_end_day_vendor_bill(*defaults, require_ready=require_ready)
             if not bill:
-                if not line._allows_new_vendor_bill():
-                    if require_ready:
-                        raise UserError(_('Automatic vendor bill drafts are disabled or this expense is not eligible.'))
-                    if line.create_vendor_bill and line.is_advance:
-                        super(EndDayVendorBillLine, line).write({'create_vendor_bill': False})
-                    continue
-                line._check_purchase_invoice_photo()
-                if not line.create_vendor_bill:
-                    super(EndDayVendorBillLine, line).write({'create_vendor_bill': True})
-                problem, defaults = line._vendor_bill_defaults()
-                if problem:
-                    if require_ready:
-                        raise UserError(problem)
-                    continue
-                bill = line._create_end_day_vendor_bill(*defaults, require_ready=require_ready)
-                if not bill:
-                    continue
-                line.invalidate_recordset(['vendor_bill_ids'])
+                continue
+            line.invalidate_recordset(['vendor_bill_ids'])
             line._sync_vendor_bill_photos(bill)
 
     def _create_end_day_vendor_bill(self, journal, ref, *, require_ready):
@@ -315,6 +308,8 @@ class EndDayVendorBillLine(models.Model):
         self.env['account.move'].check_access('create')
         with self.env.cr.savepoint():
             self.report_id._lock_report_rows()
+            if self.report_id.state != 'confirmed':
+                raise UserError(_('Confirm the end-of-day report before preparing a vendor bill.'))
             if not self.create_vendor_bill:
                 raise UserError(_('This expense has no pending vendor bill.'))
             self._prepare_end_day_vendor_bills(require_ready=True)

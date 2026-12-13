@@ -1460,8 +1460,14 @@ msgstr "إنشاء مسودات فواتير الموردين تلقائيًا"
 
 #. module: baseer_end_of_day
 #: model:ir.model.fields,help:baseer_end_of_day.field_res_company__baseer_eod_auto_vendor_bill
-msgid "Applies when you save a purchase item in this company's end-of-day report. Accounting can select the supplier on the draft before posting."
-msgstr "يُطبّق عند حفظ بند مشتريات في تقرير نهاية اليوم لهذه الشركة. يمكن للمحاسب اختيار المورد في المسودة قبل الترحيل."
+msgid "Applies when you confirm this company's end-of-day report. Accounting can select the supplier on the draft before posting."
+msgstr "يُطبّق عند اعتماد تقرير نهاية اليوم لهذه الشركة. يمكن للمحاسب اختيار المورد في المسودة قبل الترحيل."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/vendor_bill.py:0
+msgid "Confirm the end-of-day report before preparing a vendor bill."
+msgstr "اعتمد تقرير نهاية اليوم أولًا لإنشاء مسودة فاتورة المورد."
 
 #. module: baseer_end_of_day
 #. odoo-javascript

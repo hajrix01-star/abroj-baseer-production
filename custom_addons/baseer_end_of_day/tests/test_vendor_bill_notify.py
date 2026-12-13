@@ -58,6 +58,13 @@ class TestVendorBillNotify(TransactionCase):
             'property_account_payable_id': payable.id,
         })
         cls.item = cls.env['baseer.end.day.item'].create({'name': 'Notification item'})
+        cls.other_supplier = cls.env['res.partner'].create({
+            'name': 'Notification other supplier', 'supplier_rank': 1,
+            'company_id': cls.other_company.id,
+        })
+        cls.other_item = cls.env['baseer.end.day.item'].with_company(cls.other_company).create({
+            'name': 'Notification other item',
+        })
 
     @staticmethod
     def _send_callbacks(mock):
@@ -70,7 +77,10 @@ class TestVendorBillNotify(TransactionCase):
 
     def _make_report(self, company=None):
         reports = self._report_model(company)
-        return reports.browse(self._save(self._line_values(invoice_reference=str(uuid4())), reports=reports))
+        item = self.other_item if company == self.other_company else self.item
+        supplier = self.other_supplier if company == self.other_company else self.supplier
+        values = self._line_values(item_id=item.id, supplier_id=supplier.id, invoice_reference=str(uuid4()))
+        return reports.browse(self._save(values, reports=reports))
 
     def _make_bill(self, company=None):
         report = self._make_report(company)

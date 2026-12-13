@@ -778,6 +778,7 @@ class EndDayReport(models.Model):
                 raise UserError(_('Select the session payment methods settled by the card terminals.'))
             self.line_ids._check_purchase_invoice_photo(confirming=True)
             self._refresh_sales_snapshot()
+            self.line_ids._prepare_end_day_vendor_bills()
             super(EndDayReport, self).write({'state': 'confirmed'})
             self._invalidate_month_totals()
 

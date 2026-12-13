@@ -279,11 +279,12 @@ class TestEndDayManagementSummary(TransactionCase):
             'property_account_payable_id': payable_account.id,
         })
         report = self._report()
-        other_cash = self._expense(report, 10)
+        other_cash = self._expense(report, 10, item_id=self.advance_item.id, employee_id=self.employee.id)
         self.company.sudo().baseer_eod_auto_vendor_bill = True
         cash = self._expense(report, 15, supplier_id=supplier.id, invoice_reference='SUMMARY-DRAFT')
         custody = self._expense(report, 20, 'custody', supplier_id=supplier.id, invoice_reference='SUMMARY-POSTED')
         cancelled = self._expense(report, 25, 'custody', supplier_id=supplier.id, invoice_reference='SUMMARY-CANCEL')
+        self._confirm(report)
         moves = self.env['account.move'].sudo()
         posted_bill = moves.search([('baseer_eod_line_id', '=', custody.id)]).ensure_one()
         posted_bill.write({
@@ -303,7 +304,7 @@ class TestEndDayManagementSummary(TransactionCase):
 
         summary = self._as_role()
         day = self.day.isoformat()
-        result = summary.get_management_summary(day, day, 'draft')
+        result = summary.get_management_summary(day, day, 'confirmed')
         self.assertEqual(result['cards']['bills'], {'draft': 1, 'posted': 1, 'cancel': 1})
         daily = result['reports'][0]
         self.assertEqual((daily['draft_bills'], daily['posted_bills']), (1, 1))

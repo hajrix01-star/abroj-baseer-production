@@ -1,5 +1,22 @@
+import logging
+
+import requests
+
 from odoo import SUPERUSER_ID, _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
+
+
+_logger = logging.getLogger(__name__)
+NOTIFY_COMPANY_IDS = frozenset({1, 2, 3})
+
+
+def _notify_warning(exc, move_id, url='', token=''):
+    message = str(exc)
+    for secret in (url, token):
+        if secret:
+            message = message.replace(secret, '[redacted]')
+    _logger.warning('Vendor bill notification failed for move %s: %s: %s',
+                    move_id, type(exc).__name__, message)
 
 
 BILL_SOURCE_FIELDS = frozenset({
@@ -257,7 +274,53 @@ class EndDayVendorBillLine(models.Model):
             or bill.line_ids or not bill.currency_id.is_zero(bill.amount_total)
         ):
             raise ValidationError(_('The vendor bill must be an empty draft in the report company.'))
+        self._notify_end_day_vendor_bill_created(bill)
         return bill
+
+    def _notify_end_day_vendor_bill_created(self, bill):
+        url = token = ''
+        move_id = bill.id
+        try:
+            bill = bill.sudo()
+            company = bill.company_id
+            if company.id not in NOTIFY_COMPANY_IDS:
+                return
+            params = self.env['ir.config_parameter'].sudo()
+            url = (params.get_param('baseer_eod.notify_webhook_url') or '').strip()
+            token = (params.get_param('baseer_eod.notify_webhook_token') or '').strip()
+            if not url or not token:
+                return
+            partner = bill.partner_id
+            report = bill.baseer_eod_report_id
+            payload = {
+                'move_id': move_id,
+                'company_id': company.id,
+                'company_name': company.name,
+                'ref': bill.ref or False,
+                'partner': {'id': partner.id, 'name': partner.name} if partner else None,
+                'baseer_eod_expense_type': bill.baseer_eod_expense_type,
+                'baseer_eod_sessions': bill.baseer_eod_sessions,
+                'baseer_eod_report_id': report.id,
+                'baseer_eod_report_date': report.business_date.isoformat() if report.business_date else None,
+                'url': f'https://abroj.sa/web#id={move_id}&model=account.move&cids={company.id}',
+            }
+
+            def send():
+                try:
+                    response = requests.post(
+                        url, json=payload,
+                        headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'},
+                        timeout=5,
+                    )
+                    if not 200 <= response.status_code < 300:
+                        _logger.warning('Vendor bill notification failed for move %s: HTTP %s',
+                                        payload['move_id'], response.status_code)
+                except Exception as exc:
+                    _notify_warning(exc, payload['move_id'], url, token)
+
+            self.env.cr.postcommit.add(send)
+        except Exception as exc:
+            _notify_warning(exc, move_id, url, token)
 
     def _lock_vendor_bill_for_receipts(self, bill):
         self.env.cr.execute('SELECT id FROM account_move WHERE id = %s FOR UPDATE', [bill.id])

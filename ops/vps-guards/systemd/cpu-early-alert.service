@@ -1,0 +1,13 @@
+[Unit]
+Description=cpu-early-alert CPU alert
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/cpu-early-alert
+StateDirectory=cpu-early-alert
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+Nice=15
+ReadWritePaths=/var/lib/cpu-early-alert /var/log

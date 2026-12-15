@@ -26,6 +26,8 @@ LINKED_EXPENSE_FIELDS = frozenset({
     'type', 'item_id', 'supplier_id',
     'amount', 'invoice_reference', 'weight_kg', 'gas_cylinder_count', 'note',
 })
+# RPC callers can supply context values but cannot reproduce this server-side marker.
+_REPORT_DELETE_TOKEN = object()
 
 
 class EndDayVendorBillCompany(models.Model):
@@ -81,6 +83,8 @@ class EndDayVendorBill(models.Model):
 
     @api.ondelete(at_uninstall=False)
     def _unlink_except_end_day_vendor_bills(self):
+        if self.env.context.get('baseer_eod_report_delete_token') is _REPORT_DELETE_TOKEN:
+            return
         if any(move.baseer_eod_line_id for move in self):
             raise UserError(_('Cancel a vendor bill from the end-of-day report to keep its source link.'))
 
@@ -392,5 +396,18 @@ class EndDayVendorBillReport(models.Model):
         return super().write(vals)
 
     def _unlink_with_receipt_photos(self):
-        self.line_ids._check_vendor_bill_delete()
+        bills = self.sudo().line_ids.vendor_bill_ids
+        if bills:
+            # Serialize with accounting edits and posting before checking the current state.
+            self.env.cr.execute(
+                'SELECT id FROM account_move WHERE id IN %s ORDER BY id FOR UPDATE', [tuple(bills.ids)],
+            )
+            bills.invalidate_recordset(['state', 'posted_before'])
+            if any(bill.state != 'draft' or bill.posted_before for bill in bills):
+                raise UserError(_('This report cannot be deleted because a linked vendor bill is cancelled or has been posted.'))
+            bills.with_context({
+                'allowed_company_ids': self.env.company.ids,
+                'lang': self.env.lang,
+                'baseer_eod_report_delete_token': _REPORT_DELETE_TOKEN,
+            }).unlink()
         return super()._unlink_with_receipt_photos()

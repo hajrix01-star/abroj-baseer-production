@@ -306,7 +306,7 @@
                 <button type="button" class="btn-close" aria-label="Close" t-on-click="props.close"
                         t-att-disabled="state.pending"/>
             </t>
-            <p class="alert alert-warning">This permanently deletes the report and its attached photos. Monthly totals are updated. POS orders and sessions stay as they are.</p>
+            <p class="alert alert-warning">This permanently deletes the report, its photos, and any linked vendor bill drafts. Monthly totals are updated. POS orders and sessions stay as they are.</p>
             <div t-if="state.error" class="alert alert-danger" role="alert">
                 <p class="mb-1" t-esc="state.error"/>
                 <button type="button" class="btn btn-link p-0" t-on-click="openArchive">Open saved reports</button>

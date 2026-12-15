@@ -980,8 +980,8 @@ msgstr "حذف المسودة"
 #. module: baseer_end_of_day
 #. odoo-javascript
 #: code:addons/baseer_end_of_day/static/src/workspace.js:0
-msgid "Delete this draft and its entries?"
-msgstr "هل تريد حذف هذه المسودة والبنود المسجّلة فيها؟"
+msgid "Delete this draft, its entries, and any linked vendor bill drafts?"
+msgstr "هل تريد حذف مسودة التقرير وبنودها وأي مسودات فواتير موردين مرتبطة بها؟"
 
 #. module: baseer_end_of_day
 #. odoo-javascript
@@ -1077,8 +1077,8 @@ msgstr "حذف التقرير المحفوظ"
 #. module: baseer_end_of_day
 #. odoo-javascript
 #: code:addons/baseer_end_of_day/static/src/workspace.xml:0
-msgid "This permanently deletes the report and its attached photos. Monthly totals are updated. POS orders and sessions stay as they are."
-msgstr "يُحذف التقرير وصوره المرفقة نهائيًا وتُحدَّث إجماليات الشهر. تبقى طلبات وجلسات نقاط البيع كما هي."
+msgid "This permanently deletes the report, its photos, and any linked vendor bill drafts. Monthly totals are updated. POS orders and sessions stay as they are."
+msgstr "يُحذف التقرير وصوره وأي مسودات فواتير موردين مرتبطة به نهائيًا. تُحدَّث إجماليات الشهر، وتبقى طلبات وجلسات نقاط البيع كما هي."
 
 #. module: baseer_end_of_day
 #. odoo-javascript
@@ -1576,6 +1576,12 @@ msgstr "الإنشاء التلقائي لمسودات فواتير المورد
 #: code:addons/baseer_end_of_day/models/vendor_bill.py:0
 msgid "An expense linked to a vendor bill cannot be deleted from the report."
 msgstr "يتعذر حذف بند مرتبط بفاتورة مورد من التقرير."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/vendor_bill.py:0
+msgid "This report cannot be deleted because a linked vendor bill is cancelled or has been posted."
+msgstr "يتعذر حذف التقرير لأن إحدى فواتير الموردين المرتبطة به ملغاة أو سبق ترحيلها."
 
 #. module: baseer_end_of_day
 #. odoo-python

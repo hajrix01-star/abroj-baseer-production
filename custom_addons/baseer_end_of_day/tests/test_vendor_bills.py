@@ -214,6 +214,22 @@ class TestEndDayVendorBills(TransactionCase):
         ]).ensure_one()
         self.assertEqual(indexed_photo.directory_id, root)
 
+        unrelated_bill = self.env['account.move'].sudo().create({
+            'move_type': 'in_invoice', 'journal_id': self.journal.id, 'partner_id': self.supplier.id,
+        })
+        photos = (line | supplierless).receipt_photo_ids
+        session = report.session_ids
+        with self.assertRaises(AccessError):
+            self._as_user(report, self.cashier, self.other_company).action_delete_confirmed('Wrong company')
+        self.assertTrue(report.action_delete_confirmed('Replace the end-of-day report'))
+        self.assertFalse(report.exists())
+        self.assertFalse((bill | supplierless_bill).exists())
+        self.assertFalse((attachment | supplierless_attachment).exists())
+        self.assertFalse((documents | indexed_photo).exists())
+        self.assertFalse(photos.exists())
+        self.assertTrue(unrelated_bill.exists())
+        self.assertTrue(session.exists())
+
     def test_cashier_saves_one_draft_and_two_private_photos_on_retry(self):
         values = self._line_values(
             create_vendor_bill=False,
@@ -417,8 +433,6 @@ class TestEndDayVendorBills(TransactionCase):
         with self.assertRaisesRegex(UserError, 'The business date cannot change'):
             report.with_context(lang='en_US').write({'business_date': date(2026, 6, 20)})
         self.assertEqual(report.business_date, self.business_date)
-        with self.assertRaisesRegex(UserError, 'An expense linked to a vendor bill'):
-            report.sudo().with_context(lang='en_US').unlink()
         with self.assertRaises(AccessError):
             self._as_user(bill, self.accountant).write({'baseer_eod_line_id': False})
         moves = self._as_user(self.env['account.move'], self.accountant)
@@ -444,6 +458,41 @@ class TestEndDayVendorBills(TransactionCase):
         self.assertEqual(self._bills(line), bill)
         self._assert_bill_photos(line, bill)
 
+    def test_administrator_deletes_draft_report_with_legacy_vendor_bill_draft(self):
+        report = self._report_model().browse(self._save(self._line_values()))
+        line = report.cash_line_ids.ensure_one()
+        line._prepare_end_day_vendor_bills()
+        bill = self._bills(line).ensure_one()
+        with self.assertRaises(AccessError):
+            report.unlink()
+        self.assertTrue(report.sudo().unlink())
+        self.assertFalse(report.exists())
+        self.assertFalse(bill.exists())
+
+    def test_previously_posted_bill_blocks_deletion_of_entire_report(self):
+        report = self._report_model().browse(self._save(self._line_values()))
+        self._save(self._line_values(invoice_reference='EOD-POSTED'), report.id, relation='custody_line_ids')
+        self._confirm(report)
+        draft = self._bills(report.cash_line_ids).ensure_one()
+        posted = self._bills(report.custody_line_ids).ensure_one()
+        posted.write({
+            'invoice_date': self.business_date,
+            'invoice_line_ids': [Command.create({
+                'name': 'Test purchase', 'account_id': self.expense.id, 'price_unit': 25,
+                'quantity': 1, 'tax_ids': [Command.clear()],
+            })],
+        })
+        posted.action_post()
+        for state in ('posted', 'draft'):
+            with self.subTest(state=state):
+                self.assertEqual(posted.state, state)
+                with self.assertRaisesRegex(UserError, 'a linked vendor bill is cancelled or has been posted'):
+                    report.action_delete_confirmed('Replace the end-of-day report')
+                self.assertTrue(report.exists())
+                self.assertEqual((draft | posted).exists(), draft | posted)
+            if state == 'posted':
+                posted.button_draft()
+
     def test_accounting_cancels_linked_bill_without_allowing_deletion_or_recreation(self):
         values = self._line_values(client_entry_key=str(uuid4()))
         report = self._report_model().browse(self._save(values))
@@ -452,7 +501,7 @@ class TestEndDayVendorBills(TransactionCase):
         bill = self._bills(line).ensure_one()
         accountant_bill = self._as_user(bill, self.accountant)
         with self.assertRaises(UserError) as deletion:
-            accountant_bill.unlink()
+            accountant_bill.with_context(baseer_eod_report_delete_token=True).unlink()
         self.assertNotIsInstance(deletion.exception, AccessError)
         self.assertTrue(bill.exists())
 
@@ -460,6 +509,8 @@ class TestEndDayVendorBills(TransactionCase):
         self.assertEqual(bill.state, 'cancel')
         self.assertEqual(bill.baseer_eod_line_id, line)
         self.assertEqual(line.vendor_bill_status, 'cancel')
+        with self.assertRaisesRegex(UserError, 'a linked vendor bill is cancelled or has been posted'):
+            report.sudo().unlink()
         known_receipt = {key: value for key, value in values.items() if key != 'receipt_uploads'}
         self.assertEqual(self._save(known_receipt, report.id), report.id)
         self.assertEqual(report.cash_line_ids, line)

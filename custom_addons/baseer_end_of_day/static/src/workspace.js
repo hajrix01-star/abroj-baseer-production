@@ -619,7 +619,7 @@ class EndDayWorkspace extends Component {
     deleteDraft() {
         this.dialog.add(ConfirmationDialog, {
             title: _t("Delete draft"),
-            body: _t("Delete this draft and its entries?"),
+            body: _t("Delete this draft, its entries, and any linked vendor bill drafts?"),
             confirmLabel: _t("Delete draft"),
             confirm: () => this.run(async () => {
                 await this.orm.unlink(REPORT, [this.state.id]);

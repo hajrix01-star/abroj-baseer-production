@@ -458,12 +458,14 @@ class TestEndDayVendorBills(TransactionCase):
         self.assertEqual(self._bills(line), bill)
         self._assert_bill_photos(line, bill)
 
-    def test_cashier_deletes_draft_report_with_legacy_vendor_bill_draft(self):
+    def test_administrator_deletes_draft_report_with_legacy_vendor_bill_draft(self):
         report = self._report_model().browse(self._save(self._line_values()))
         line = report.cash_line_ids.ensure_one()
         line._prepare_end_day_vendor_bills()
         bill = self._bills(line).ensure_one()
-        self.assertTrue(report.unlink())
+        with self.assertRaises(AccessError):
+            report.unlink()
+        self.assertTrue(report.sudo().unlink())
         self.assertFalse(report.exists())
         self.assertFalse(bill.exists())
 
@@ -508,7 +510,7 @@ class TestEndDayVendorBills(TransactionCase):
         self.assertEqual(bill.baseer_eod_line_id, line)
         self.assertEqual(line.vendor_bill_status, 'cancel')
         with self.assertRaisesRegex(UserError, 'a linked vendor bill is cancelled or has been posted'):
-            report.unlink()
+            report.sudo().unlink()
         known_receipt = {key: value for key, value in values.items() if key != 'receipt_uploads'}
         self.assertEqual(self._save(known_receipt, report.id), report.id)
         self.assertEqual(report.cash_line_ids, line)

@@ -113,11 +113,16 @@ class TestEndDaySupplierSearch(TransactionCase):
 
     def _search(self, query='', user=None, company=None, **kwargs):
         user = user or self.cashier
-        company = company or self.company
+        if company is None:
+            company = self.company
+        # A non-record (a bad id, a string) is the argument under test. The
+        # context still needs a real company the caller can open.
+        company_id = company.id if hasattr(company, 'id') else company
+        context_company_id = company.id if hasattr(company, 'id') else self.company.id
         reports = self.env['baseer.end.day.report'].with_user(user).with_context(
-            allowed_company_ids=[company.id],
+            allowed_company_ids=[context_company_id],
         )
-        return reports.search_suppliers(company.id, query, **kwargs)
+        return reports.search_suppliers(company_id, query, **kwargs)
 
     def _collect(self, query='', user=None, company=None):
         found = []

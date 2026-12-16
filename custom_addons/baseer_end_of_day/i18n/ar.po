@@ -1980,3 +1980,76 @@ msgstr "تسجيل عدد أسطوانات الغاز"
 #: model:ir.model.fields,field_description:baseer_end_of_day.field_baseer_end_day_line__gas_cylinder_count
 msgid "Gas cylinders"
 msgstr "عدد أسطوانات الغاز"
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "Provide valid confirmed report corrections."
+msgstr "أدخل تعديلات صالحة للتقرير المعتمد."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "Only accounting or management can edit a confirmed report in the active company."
+msgstr "تعديل التقرير المعتمد متاح للمحاسب أو المدير في الشركة النشطة فقط."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "This report changed while you were editing. Reopen the report before saving."
+msgstr "تغيّر التقرير أثناء التعديل. أعد فتحه قبل الحفظ."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "Only a vendor bill draft that has never been posted can be deleted."
+msgstr "يمكن حذف مسودة فاتورة المورد إذا لم يسبق ترحيلها."
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/report.py:0
+msgid "A purchase linked to a vendor bill cannot be edited here."
+msgstr "يتعذر تعديل بند مشتريات مرتبط بفاتورة مورد من هذه الشاشة."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Editing report"
+msgstr "جارٍ تعديل التقرير"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Save changes"
+msgstr "حفظ التعديلات"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Edit report"
+msgstr "تعديل التقرير"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Close editor"
+msgstr "إنهاء التعديل"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.js:0
+#: code:addons/baseer_end_of_day/static/src/workspace.xml:0
+msgid "Delete vendor bill draft"
+msgstr "حذف مسودة فاتورة المورد"
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.js:0
+msgid "Delete the draft and its contents? The expense and its original photos will stay in the report."
+msgstr "هل تريد حذف مسودة الفاتورة ومحتواها؟ سيبقى البند وصور إثباته الأصلية في التقرير."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/workspace.js:0
+msgid "Vendor bill draft deleted."
+msgstr "حُذفت مسودة فاتورة المورد."

@@ -1,6 +1,7 @@
 from collections import defaultdict
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+import logging
 
 from psycopg2.errors import UniqueViolation
 
@@ -11,6 +12,11 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 ZERO = Decimal(0)
 CENT = Decimal('0.01')
 MAX_RECONCILIATION_INPUTS = 100
+_logger = logging.getLogger(__name__)
+_CONFIRMED_EDIT_TOKEN = object()
+CONFIRMED_EDIT_FIELDS = frozenset({
+    'note', 'deposit_amount', 'skewer_deposit', 'cash_line_ids', 'custody_line_ids', 'terminal_ids',
+})
 SESSION_INDEX = 'baseer_end_day_report_session_once'
 SHAMI_COMPANY_REGISTRY = '2052101254'
 SOURCE_CHOICES = {
@@ -129,6 +135,8 @@ class EndDayReport(models.Model):
                              default='draft', required=True, readonly=True, copy=False)
     can_delete_draft = fields.Boolean(compute='_compute_can_delete_draft')
     can_delete_confirmed = fields.Boolean(compute='_compute_can_delete_confirmed')
+    can_edit_confirmed = fields.Boolean(compute='_compute_can_edit_confirmed')
+    correction_revision = fields.Integer(readonly=True, copy=False)
     prepared_by_id = fields.Many2one('res.users', required=True, readonly=True,
                                      default=lambda self: self.env.user, copy=False)
     sales_refreshed_at = fields.Datetime(readonly=True, copy=False)
@@ -205,6 +213,19 @@ class EndDayReport(models.Model):
         for report in self:
             report.can_delete_confirmed = (report.state == 'confirmed' and report.company_id == self.env.company
                                            and report.has_access('write'))
+
+    @api.depends('state', 'company_id')
+    @api.depends_context('company', 'uid')
+    def _compute_can_edit_confirmed(self):
+        for report in self:
+            report.can_edit_confirmed = report._can_edit_confirmed()
+
+    def _can_edit_confirmed(self):
+        self.ensure_one()
+        user = self.env.user
+        return (self.state == 'confirmed' and self.company_id == self.env.company
+                and (user.has_group('account.group_account_invoice') or user.has_group('base.group_system'))
+                and self.has_access('write'))
 
     @api.depends('session_ids')
     def _compute_session_choices(self):
@@ -446,6 +467,8 @@ class EndDayReport(models.Model):
     def _lock_for_edit(self):
         # Child edits, confirmation and deletion share the same row lock.
         self._lock_report_rows()
+        if len(self) == 1 and self.env.context.get('baseer_eod_confirmed_edit_token') == (_CONFIRMED_EDIT_TOKEN, self.id):
+            return
         if any(report.state != 'draft' for report in self):
             raise UserError(_('A confirmed end-of-day report cannot be changed.'))
 
@@ -519,7 +542,10 @@ class EndDayReport(models.Model):
                     for report in self:
                         if report.id in expected_sessions:
                             report._assert_session_selection(expected_sessions[report.id])
-                        report._refresh_sales_snapshot()
+                        if report.state == 'confirmed':
+                            report._check_sources()
+                        else:
+                            report._refresh_sales_snapshot()
                 elif 'card_method_ids' in vals:
                     self._check_sources()
         except UniqueViolation as error:
@@ -686,6 +712,59 @@ class EndDayReport(models.Model):
             if confirm:
                 report.action_confirm()
             return report.id
+
+    def save_confirmed_correction(self, values, expected_revision, expected_devices, draft_bill_id=False):
+        self.ensure_one()
+        if (not isinstance(values, dict) or set(values) - CONFIRMED_EDIT_FIELDS
+                or type(expected_revision) is not int or expected_revision < 0
+                or (draft_bill_id is not False and (type(draft_bill_id) is not int or draft_bill_id < 1))):
+            raise ValidationError(_('Provide valid confirmed report corrections.'))
+        with self.env.cr.savepoint():
+            self._lock_report_rows()
+            if not self._can_edit_confirmed():
+                raise AccessError(_('Only accounting or management can edit a confirmed report in the active company.'))
+            self.invalidate_recordset(['correction_revision', 'line_ids'], flush=False)
+            if self.correction_revision != expected_revision:
+                raise UserError(_('This report changed while you were editing. Reopen the report before saving.'))
+
+            values = dict(values)
+            self._normalize_entry_commands(values)
+            terminals = values.get('terminal_ids', ())
+            self._check_expected_devices(terminals, expected_devices)
+            if any((action == Command.CREATE or action == Command.UPDATE and 'method_choice_id' in data)
+                   and not data.get('method_choice_id') for action, _entry_id, data in terminals):
+                raise ValidationError(_('Assign each terminal to a payment method used in the selected sessions.'))
+
+            edited_line_ids = {
+                entry_id for field in ('cash_line_ids', 'custody_line_ids')
+                for action, entry_id, _data in values.get(field, ()) if action != Command.CREATE
+            }
+            if self.env['baseer.end.day.line'].sudo().browse(edited_line_ids).vendor_bill_ids:
+                raise UserError(_('A purchase linked to a vendor bill cannot be edited here.'))
+
+            editing = self.with_context(baseer_eod_confirmed_edit_token=(_CONFIRMED_EDIT_TOKEN, self.id))
+            if draft_bill_id:
+                # The selected edit role can remove a draft tied to this report from within the report.
+                bill = self.sudo().line_ids.vendor_bill_ids.filtered(lambda move: move.id == draft_bill_id)
+                if not bill:
+                    raise UserError(_('The linked vendor bill is no longer available.'))
+                original_line = bill.baseer_eod_line_id
+                bill._unlink_end_day_drafts(_('Only a vendor bill draft that has never been posted can be deleted.'))
+                original_line.with_context(editing.env.context)._clear_vendor_bill_request()
+            if not values and not draft_bill_id:
+                return self.id
+
+            original_line_ids = self.line_ids
+            editing.write(values)
+            (editing.line_ids - original_line_ids)._prepare_end_day_vendor_bills()
+            revision = self.correction_revision + 1
+            super(EndDayReport, self).write({'correction_revision': revision})
+            report_id, actor_id, company_id = self.id, self.env.uid, self.company_id.id
+            self.env.cr.postcommit.add(lambda: _logger.info(
+                'End-of-day report %s correction %s by user %s in company %s (deleted draft bill %s)',
+                report_id, revision, actor_id, company_id, draft_bill_id,
+            ))
+            return report_id
 
     def _check_expected_devices(self, commands, expected_devices):
         self.ensure_one()
@@ -1015,10 +1094,14 @@ class EndDayTerminal(models.Model):
 
     def _check_method_sources(self, *, check_entry_count):
         for report, entries in self.filtered('method_choice_id').grouped('report_id').items():
-            sessions = report._check_source_selection('pos.session', set(report.session_ids.ids))
-            _sales, payments = report._read_pos_totals(sessions)
+            if report.state == 'confirmed':
+                recorded = set(report.payment_line_ids.payment_method_id.ids)
+            else:
+                sessions = report._check_source_selection('pos.session', set(report.session_ids.ids))
+                _sales, payments = report._read_pos_totals(sessions)
+                recorded = {method_id for method_id, _amount in payments}
             method_ids = set(entries.method_choice_id.ids)
-            report._check_terminal_methods(method_ids, {method_id for method_id, _ in payments})
+            report._check_terminal_methods(method_ids, recorded)
             if check_entry_count:
                 entries._check_direct_settlements(report, method_ids)
 

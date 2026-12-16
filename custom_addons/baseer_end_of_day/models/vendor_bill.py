@@ -88,6 +88,20 @@ class EndDayVendorBill(models.Model):
         if any(move.baseer_eod_line_id for move in self):
             raise UserError(_('Cancel a vendor bill from the end-of-day report to keep its source link.'))
 
+    def _unlink_end_day_drafts(self, blocked_message):
+        # Serialize with accounting edits and posting before checking the current state.
+        self.env.cr.execute(
+            'SELECT id FROM account_move WHERE id IN %s ORDER BY id FOR UPDATE', [tuple(self.ids)],
+        )
+        self.invalidate_recordset(['state', 'posted_before'])
+        if any(bill.state != 'draft' or bill.posted_before for bill in self):
+            raise UserError(blocked_message)
+        return self.with_context({
+            'allowed_company_ids': self.env.company.ids,
+            'lang': self.env.lang,
+            'baseer_eod_report_delete_token': _REPORT_DELETE_TOKEN,
+        }).unlink()
+
     def action_open_baseer_eod_report(self):
         self.ensure_one()
         self.check_access('read')
@@ -120,9 +134,10 @@ class EndDayVendorBillLine(models.Model):
     ], compute='_compute_vendor_bill_status')
     vendor_bill_can_open = fields.Boolean(compute='_compute_vendor_bill_status')
     vendor_bill_can_prepare = fields.Boolean(compute='_compute_vendor_bill_status')
+    deletable_vendor_bill_id = fields.Integer(compute='_compute_vendor_bill_status')
 
     @api.depends('create_vendor_bill', 'report_id.state', 'company_id.baseer_eod_auto_vendor_bill',
-                 'supplier_id.active', 'item_id.is_advance', 'vendor_bill_ids.state')
+                 'supplier_id.active', 'item_id.is_advance', 'vendor_bill_ids.state', 'vendor_bill_ids.posted_before')
     @api.depends_context('uid', 'company')
     def _compute_vendor_bill_status(self):
         can_create = self.env['account.move'].has_access('create')
@@ -133,6 +148,8 @@ class EndDayVendorBillLine(models.Model):
             line.vendor_bill_status = bill.state if bill else 'pending' if pending else 'none'
             line.vendor_bill_can_open = bool(bill and bill.with_user(self.env.uid).has_access('read'))
             line.vendor_bill_can_prepare = bool(can_create and pending)
+            line.deletable_vendor_bill_id = (bill.id if bill and bill.state == 'draft' and not bill.posted_before
+                                            and line.report_id.can_edit_confirmed else 0)
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -169,6 +186,9 @@ class EndDayVendorBillLine(models.Model):
     def _end_day_vendor_bill(self):
         self.ensure_one()
         return self.sudo().vendor_bill_ids
+
+    def _clear_vendor_bill_request(self):
+        return super().write({'create_vendor_bill': False})
 
     def _check_linked_bill_changes(self, vals):
         for line in self:
@@ -398,16 +418,7 @@ class EndDayVendorBillReport(models.Model):
     def _unlink_with_receipt_photos(self):
         bills = self.sudo().line_ids.vendor_bill_ids
         if bills:
-            # Serialize with accounting edits and posting before checking the current state.
-            self.env.cr.execute(
-                'SELECT id FROM account_move WHERE id IN %s ORDER BY id FOR UPDATE', [tuple(bills.ids)],
-            )
-            bills.invalidate_recordset(['state', 'posted_before'])
-            if any(bill.state != 'draft' or bill.posted_before for bill in bills):
-                raise UserError(_('This report cannot be deleted because a linked vendor bill is cancelled or has been posted.'))
-            bills.with_context({
-                'allowed_company_ids': self.env.company.ids,
-                'lang': self.env.lang,
-                'baseer_eod_report_delete_token': _REPORT_DELETE_TOKEN,
-            }).unlink()
+            bills._unlink_end_day_drafts(_(
+                'This report cannot be deleted because a linked vendor bill is cancelled or has been posted.'
+            ))
         return super()._unlink_with_receipt_photos()

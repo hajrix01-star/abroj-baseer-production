@@ -328,6 +328,17 @@ class TestEndDayVendorBills(TransactionCase):
         self.assertFalse(bill.invoice_line_ids)
         self.assertEqual(bill.baseer_eod_sessions, session.name)
 
+        correction = self._as_user(report, self.accountant)
+        terminal = report.terminal_ids.ensure_one()
+        recorded_payment = report.payment_line_ids.ensure_one()
+        with patch.object(type(report), '_read_pos_totals', side_effect=AssertionError('POS snapshot was refreshed')):
+            correction.save_confirmed_correction({
+                'terminal_ids': [Command.update(terminal.id, {'amount': 123, 'method_choice_id': method.id})],
+            }, 0, [{'id': terminal.id, 'amount': '120', 'method_id': False}])
+        self.assertEqual(report.payment_line_ids, recorded_payment)
+        self.assertEqual((report.sales_total, report.card_total, report.card_difference), (125, 125, -2))
+        self.assertEqual(session.read(['state', 'stop_at']), initial_session_state)
+
     def test_custody_has_empty_draft_until_accountant_enters_invoice_details(self):
         values = self._line_values(
             supplier_id=False, invoice_reference=False,
@@ -468,6 +479,81 @@ class TestEndDayVendorBills(TransactionCase):
         self.assertTrue(report.sudo().unlink())
         self.assertFalse(report.exists())
         self.assertFalse(bill.exists())
+
+    def test_confirmed_report_correction_obeys_roles_company_and_revision(self):
+        report = self._report_model().browse(self._save(self._line_values()))
+        self._confirm(report)
+        accountant = self._as_user(report, self.accountant)
+        manager = report.with_user(self.env.ref('base.user_admin')).with_context(allowed_company_ids=self.company.ids)
+        self.assertFalse(report.can_edit_confirmed)
+        self.assertTrue(accountant.can_edit_confirmed)
+        self.assertTrue(manager.can_edit_confirmed)
+        with self.assertRaises(AccessError):
+            report.save_confirmed_correction({'note': 'Cashier correction'}, 0, [])
+        with self.assertRaises(AccessError):
+            self._as_user(report, self.accountant, self.other_company).save_confirmed_correction({'note': 'Other company'}, 0, [])
+        with self.assertRaises(ValidationError):
+            accountant.save_confirmed_correction({'business_date': '2026-06-20'}, 0, [])
+        with self.assertRaises(UserError):
+            accountant.with_context(baseer_eod_confirmed_edit_token=True).write({'note': 'Direct write'})
+
+        self.assertEqual(accountant.save_confirmed_correction({'note': 'Reviewed by accounting'}, 0, []), report.id)
+        with self.assertRaisesRegex(UserError, 'changed while you were editing'):
+            manager.save_confirmed_correction({'note': 'Stale edit'}, 0, [])
+        manager.save_confirmed_correction({'deposit_amount': 40}, 1, [])
+        self.assertEqual((report.state, report.note, report.deposit_amount, report.correction_revision),
+                         ('confirmed', 'Reviewed by accounting', 40, 2))
+
+    def test_confirmed_correction_deletes_only_selected_unposted_draft(self):
+        report = self._report_model().browse(self._save(self._line_values()))
+        self._save(self._line_values(invoice_reference='KEEP-POSTED'), report.id, relation='custody_line_ids')
+        self._confirm(report)
+        accountant = self._as_user(report, self.accountant)
+        cash = accountant.cash_line_ids.ensure_one()
+        custody = accountant.custody_line_ids.ensure_one()
+        draft = self._bills(cash).ensure_one()
+        posted = self._bills(custody).ensure_one()
+        posted.write({
+            'invoice_date': self.business_date,
+            'invoice_line_ids': [Command.create({
+                'name': 'Protected purchase', 'account_id': self.expense.id, 'price_unit': 25,
+                'quantity': 1, 'tax_ids': [Command.clear()],
+            })],
+        })
+        posted.action_post()
+        photos = cash.receipt_photo_ids
+        draft_copies = self._bill_images(draft)
+        posted_snapshot = posted.read(['state', 'name', 'amount_total', 'line_ids', 'baseer_eod_line_id'])
+
+        self.assertEqual(cash.deletable_vendor_bill_id, draft.id)
+        self.assertFalse(custody.deletable_vendor_bill_id)
+        with self.assertRaises(UserError):
+            accountant.save_confirmed_correction({}, 0, [], posted.id)
+        with self.assertRaises(UserError):
+            accountant.save_confirmed_correction({'custody_line_ids': [Command.delete(custody.id)]}, 0, [], draft.id)
+        with self.assertRaises(UserError):
+            accountant.save_confirmed_correction({'cash_line_ids': [Command.delete(cash.id)]}, 0, [], draft.id)
+        with self.assertRaises(ValidationError):
+            accountant.save_confirmed_correction({'deposit_amount': -1}, 0, [], draft.id)
+        self.assertTrue(draft.exists())
+        self.assertTrue(draft_copies.exists())
+        self.assertEqual(cash.receipt_photo_ids, photos)
+        self.assertEqual(accountant.correction_revision, 0)
+
+        accountant.save_confirmed_correction({'note': 'Remove duplicate draft'}, 0, [], draft.id)
+        self.assertFalse(draft.exists())
+        self.assertFalse(draft_copies.exists())
+        self.assertEqual(cash.receipt_photo_ids, photos)
+        self.assertEqual(cash.vendor_bill_status, 'none')
+        accountant.save_confirmed_correction({'cash_line_ids': [Command.update(cash.id, {'amount': 60})]}, 1, [])
+        self.assertEqual(cash.amount, 60)
+        self.assertFalse(self._bills(cash))
+        accountant.save_confirmed_correction({'cash_line_ids': [Command.create(
+            self._line_values(invoice_reference='NEW-CORRECTION-PURCHASE'),
+        )]}, 2, [])
+        self.assertEqual(self._bills(accountant.cash_line_ids - cash).ensure_one().state, 'draft')
+        self.assertFalse(self._bills(cash))
+        self.assertEqual(posted.read(['state', 'name', 'amount_total', 'line_ids', 'baseer_eod_line_id']), posted_snapshot)
 
     def test_previously_posted_bill_blocks_deletion_of_entire_report(self):
         report = self._report_model().browse(self._save(self._line_values()))

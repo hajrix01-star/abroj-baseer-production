@@ -25,16 +25,25 @@
                 <div class="o_eod_toolbar">
                     <div class="o_eod_heading">
                         <h1>End-of-Day Report</h1>
-                        <span t-if="confirmed" class="o_eod_confirmed">Saved</span>
+                        <span t-if="state.editingConfirmed" class="o_eod_confirmed">Editing report</span>
+                        <span t-elif="confirmed" class="o_eod_confirmed">Saved</span>
                     </div>
                     <div class="o_eod_actions" role="group" aria-label="Report actions">
-                        <button t-if="!confirmed" type="button" class="o_eod_button o_eod_primary" t-att-disabled="state.busy" t-on-click="save">
-                            <i class="fa fa-floppy-o" aria-hidden="true"/><span>Save report</span>
+                        <button t-if="editable" type="button" class="o_eod_button o_eod_primary" t-att-disabled="state.busy" t-on-click="save">
+                            <i class="fa fa-floppy-o" aria-hidden="true"/>
+                            <span t-if="state.editingConfirmed">Save changes</span><span t-else="">Save report</span>
+                        </button>
+                        <button t-if="state.report.can_edit_confirmed &amp;&amp; !state.editingConfirmed" type="button" class="o_eod_button o_eod_primary"
+                                t-att-disabled="state.busy" t-on-click="startEditingConfirmed">
+                            <i class="fa fa-pencil" aria-hidden="true"/><span>Edit report</span>
+                        </button>
+                        <button t-if="state.editingConfirmed" type="button" class="o_eod_button" t-att-disabled="state.busy" t-on-click="finishEditingConfirmed">
+                            <span>Close editor</span>
                         </button>
                         <button t-if="state.report.can_delete_draft" type="button" class="o_eod_button" t-att-disabled="state.busy" t-on-click="deleteDraft">
                             <i class="fa fa-trash-o" aria-hidden="true"/><span>Delete draft</span>
                         </button>
-                        <button t-if="state.report.can_delete_confirmed" type="button" class="o_eod_button" t-att-disabled="state.busy" t-on-click="deleteConfirmed">
+                        <button t-if="state.report.can_delete_confirmed &amp;&amp; !state.editingConfirmed" type="button" class="o_eod_button" t-att-disabled="state.busy" t-on-click="deleteConfirmed">
                             <i class="fa fa-trash-o" aria-hidden="true"/><span>Delete saved report</span>
                         </button>
                         <button type="button" class="o_eod_button" t-att-disabled="!confirmed || state.busy" t-on-click="printThermal">
@@ -99,7 +108,7 @@
                                         <t t-set="directSettlement" t-value="!method.accepts_devices &amp;&amp; devices.length &lt;= 1"/>
                                         <tr>
                                             <th scope="row">
-                                                <button t-if="!directSettlement &amp;&amp; (!confirmed || devices.length)" class="o_eod_method_toggle" type="button"
+                                                <button t-if="!directSettlement &amp;&amp; (editable || devices.length)" class="o_eod_method_toggle" type="button"
                                                         t-on-click="() => this.toggleMethod(method)" t-att-aria-expanded="expanded ? 'true' : 'false'"
                                                         t-att-aria-controls="'o_eod_devices_' + method.id">
                                                     <i class="fa" t-att-class="expanded ? 'fa-angle-down' : 'fa-angle-right'" aria-hidden="true"/>
@@ -109,7 +118,7 @@
                                             </th>
                                             <td class="o_eod_value"><bdi t-esc="money(method.recorded)"/></td>
                                             <td class="o_eod_value">
-                                                <input t-if="!confirmed &amp;&amp; directSettlement" class="o_eod_money_input" type="text"
+                                                <input t-if="editable &amp;&amp; directSettlement" class="o_eod_money_input" type="text"
                                                        inputmode="decimal" placeholder="0.00" maxlength="20"
                                                        t-att-aria-label="methodName(method)" t-att-value="devices[0]?.amount || ''"
                                                        t-att-disabled="state.busy"
@@ -125,14 +134,14 @@
                                                 <div class="o_eod_device_panel">
                                                     <header>
                                                         <strong>Devices</strong>
-                                                        <button t-if="!confirmed &amp;&amp; method.accepts_devices" type="button" class="o_eod_button" t-att-disabled="state.busy"
+                                                        <button t-if="editable &amp;&amp; method.accepts_devices" type="button" class="o_eod_button" t-att-disabled="state.busy"
                                                                 t-on-click="() => this.addDevice(method)">
                                                             <i class="fa fa-plus" aria-hidden="true"/><span>Add terminal</span>
                                                         </button>
                                                     </header>
                                                     <div t-foreach="devices" t-as="device" t-key="device.key" class="o_eod_device">
                                                         <label t-att-for="'o_eod_terminal_' + device.key"><span>Terminal</span> <bdi t-esc="device.name"/></label>
-                                                        <bdi t-if="confirmed" t-esc="money(device.amount)"/>
+                                                        <bdi t-if="!editable" t-esc="money(device.amount)"/>
                                                         <t t-else="">
                                                             <input class="o_eod_money_input" type="text" inputmode="decimal" placeholder="0.00" maxlength="20"
                                                                    t-att-id="'o_eod_terminal_' + device.key" t-att-value="device.amount" t-att-disabled="state.busy"
@@ -160,7 +169,7 @@
                             <div t-foreach="orphanedTerminals" t-as="device" t-key="device.key" class="o_eod_device">
                                 <span><t t-esc="device.methodName"/> · <bdi t-esc="device.name"/></span>
                                 <bdi t-esc="device.amount"/>
-                                <button t-if="!confirmed" type="button" class="o_eod_button o_eod_icon_button" aria-label="Remove device"
+                                <button t-if="editable" type="button" class="o_eod_button o_eod_icon_button" aria-label="Remove device"
                                         t-att-disabled="state.busy" t-on-click="() => this.removeDevice(device)">
                                     <i class="fa fa-trash-o" aria-hidden="true"/>
                                 </button>
@@ -183,7 +192,7 @@
                             </div>
                             <div t-if="state.report.show_skewer_deposit" class="o_eod_editable_total">
                                 <dt><label for="o_eod_skewer">Refundable skewer deposit</label></dt>
-                                <dd t-if="confirmed" t-esc="money(state.report.skewer_deposit)" dir="ltr"/>
+                                <dd t-if="!editable" t-esc="money(state.report.skewer_deposit)" dir="ltr"/>
                                 <dd t-else=""><input id="o_eod_skewer" class="o_eod_money_input" type="number" inputmode="decimal"
                                                       min="0" step="0.01" placeholder="0.00" t-model="state.input.skewer"
                                                       t-on-blur="() => this.showAmountPlaceholder('skewer')" t-att-disabled="state.busy"/></dd>
@@ -192,7 +201,7 @@
                         <details t-if="legacyTerminals.length" class="o_eod_legacy_devices">
                             <summary>Previously recorded devices</summary>
                             <div t-foreach="legacyTerminals" t-as="device" t-key="device.key" class="o_eod_device">
-                                <button t-if="!confirmed" type="button" class="o_eod_row_button" t-att-disabled="state.busy"
+                                <button t-if="editable" type="button" class="o_eod_row_button" t-att-disabled="state.busy"
                                         t-on-click="() => this.openEntry('terminal', device)" t-esc="device.name"/>
                                 <span t-else="" t-esc="device.name"/>
                                 <bdi t-esc="money(device.amount)"/>
@@ -208,14 +217,14 @@
                     <section t-foreach="expensePanels" t-as="panel" t-key="panel.kind" class="o_eod_panel o_eod_expenses">
                         <header>
                             <h2 t-esc="panel.title"/>
-                            <button t-if="!confirmed" type="button" class="o_eod_button" t-att-disabled="state.busy"
+                            <button t-if="editable" type="button" class="o_eod_button" t-att-disabled="state.busy"
                                     t-on-click="() => this.openEntry(panel.kind)">
                                 <i class="fa fa-plus" aria-hidden="true"/><span>Add item</span>
                             </button>
                         </header>
                         <div t-if="panel.kind === 'custody'" class="o_eod_deposit o_eod_total">
                             <label for="o_eod_deposit">Petty cash deposit</label>
-                            <bdi t-if="confirmed" t-esc="money(state.report.deposit_amount)"/>
+                            <bdi t-if="!editable" t-esc="money(state.report.deposit_amount)"/>
                             <input t-else="" id="o_eod_deposit" class="o_eod_money_input" type="number" inputmode="decimal"
                                    min="0" step="0.01" placeholder="0.00" t-model="state.input.deposit"
                                    t-on-blur="() => this.showAmountPlaceholder('deposit')" t-att-disabled="state.busy"/>
@@ -228,7 +237,7 @@
                                     <tr t-foreach="panel.rows" t-as="row" t-key="row.id">
                                         <td>
                                             <div class="o_eod_expense_item">
-                                                <button t-if="!confirmed" type="button" class="o_eod_row_button" t-att-disabled="state.busy"
+                                                <button t-if="canEditExpense(row)" type="button" class="o_eod_row_button" t-att-disabled="state.busy"
                                                         t-on-click="() => this.openEntry(panel.kind, row)" t-esc="row.item_id[1]"/>
                                                 <span t-else="" t-esc="row.item_id[1]"/>
                                                 <small t-if="row.weight_kg &gt; 0" class="o_eod_expense_weight">
@@ -249,9 +258,12 @@
                                                 <button t-if="row.vendor_bill_can_open" type="button"
                                                         class="o_eod_row_button" t-att-disabled="state.busy"
                                                         t-on-click="() => this.openVendorBill(row)">Open bill</button>
-                                                <button t-elif="row.vendor_bill_can_prepare" type="button"
+                                                <button t-elif="row.vendor_bill_can_prepare &amp;&amp; !state.editingConfirmed" type="button"
                                                         class="o_eod_row_button" t-att-disabled="state.busy || hasPendingChanges"
                                                         t-on-click="() => this.prepareVendorBill(row)">Prepare bill</button>
+                                                <button t-if="state.editingConfirmed &amp;&amp; row.deletable_vendor_bill_id" type="button"
+                                                        class="o_eod_row_button" t-att-disabled="state.busy"
+                                                        t-on-click="() => this.deleteVendorBillDraft(row)">Delete vendor bill draft</button>
                                             </div>
                                         </td>
                                         <td t-esc="(row.employee_id || row.supplier_id || [false, '—'])[1]"/>
@@ -293,7 +305,7 @@
                     <label class="o_eod_source">
                         <span class="o_eod_label">Notes</span>
                         <textarea class="o_eod_control" rows="1" t-model="state.input.note" placeholder="No notes"
-                                  t-att-readonly="confirmed || state.busy"/>
+                                  t-att-readonly="!editable || state.busy"/>
                     </label>
                 </div>
             </main>

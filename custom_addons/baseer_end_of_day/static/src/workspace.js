@@ -24,6 +24,7 @@ const MAX_DELETE_REASON_LENGTH = 400;
 const DEVICE_AMOUNT_PATTERN = /^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/;
 const REPORT_FIELDS = [
     "business_date", "state", "can_delete_draft", "can_delete_confirmed", "session_choice_ids", "card_method_choice_ids", "note",
+    "can_edit_confirmed", "correction_revision",
     "prepared_by_id", "currency_id", "deposit_amount", "skewer_deposit", "show_skewer_deposit",
     "sales_total", "card_total", "terminal_total", "card_difference", "cash_total",
     "custody_total", "custody_remaining", "purchases_total", "purchases_ratio",
@@ -35,7 +36,7 @@ const LINE_FIELDS = [
     "type", "item_id", "supplier_id", "employee_id", "is_advance", "amount",
     "weight_kg", "track_weight_kg", "invoice_reference", "note", "receipt_photo_ids",
     "gas_cylinder_count", "track_gas_cylinders",
-    "vendor_bill_status", "vendor_bill_can_open", "vendor_bill_can_prepare",
+    "vendor_bill_status", "vendor_bill_can_open", "vendor_bill_can_prepare", "deletable_vendor_bill_id",
 ];
 const numberFormat = new Intl.NumberFormat("en", {
     minimumFractionDigits: 2,
@@ -142,6 +143,7 @@ class EndDayWorkspace extends Component {
             sessionSearch: "",
             canViewManagementSummary: false,
             managementSummary: false,
+            editingConfirmed: false,
         });
         this.sessionSearchIndex = 0;
         this.sessionsPicker = useRef("sessionsPicker");
@@ -180,6 +182,10 @@ class EndDayWorkspace extends Component {
         return this.state.report.state === "confirmed";
     }
 
+    get editable() {
+        return !this.confirmed || this.state.editingConfirmed;
+    }
+
     closeOutsidePicker(event) {
         const { el } = this.sessionsPicker;
         if (el?.open && !el.contains(event.target)) {
@@ -200,7 +206,7 @@ class EndDayWorkspace extends Component {
         return ids?.length ? this.orm.read(model, ids, fields) : [];
     }
 
-    async load(id) {
+    async load(id, { keepEditing = false } = {}) {
         this.invalidateReconciliation();
         this.state.reconciliation = null;
         this.state.reconciliationError = "";
@@ -238,6 +244,7 @@ class EndDayWorkspace extends Component {
             this.state.custody = expenses.filter((line) => line.type === "custody");
         }
         const data = this.state.report;
+        this.state.editingConfirmed = Boolean(keepEditing && data.can_edit_confirmed);
         this.state.input = {
             date: data.business_date || "",
             sessionIds: data.session_choice_ids || [],
@@ -264,7 +271,7 @@ class EndDayWorkspace extends Component {
     }
 
     get hasPendingChanges() {
-        return !this.props.archive && !this.confirmed
+        return !this.props.archive && this.editable
             && Boolean(this.savedInput) && this.inputSignature() !== this.savedInput;
     }
 
@@ -391,7 +398,7 @@ class EndDayWorkspace extends Component {
 
     get paymentMethods() {
         const methods = this.state.reconciliation?.methods || [];
-        if (this.confirmed || !methods.length) {
+        if (!this.editable || !methods.length) {
             return methods;
         }
         const amountsByMethod = new Map();
@@ -466,7 +473,7 @@ class EndDayWorkspace extends Component {
     }
 
     addDevice(method) {
-        if (this.confirmed || !method.accepts_devices) {
+        if (!this.editable || !method.accepts_devices) {
             return;
         }
         const names = new Set(this.state.terminals.map((device) => device.name));
@@ -580,7 +587,7 @@ class EndDayWorkspace extends Component {
         };
     }
 
-    async persistDraft({ confirm = false, field, command } = {}) {
+    async persistReport({ confirm = false, field, command, draftBillId = false } = {}) {
         if (!this.state.input.date) {
             throw new Error(_t("Select the business date."));
         }
@@ -599,9 +606,15 @@ class EndDayWorkspace extends Component {
                 const original = this.originalTerminals.get(id);
                 return { id, amount: original.amount, method_id: original.methodId };
             });
-        this.state.id = await this.orm.call(REPORT, "save_reconciliation_report", [
-            values, this.state.id || false, confirm, expectedDevices,
-        ]);
+        if (this.state.editingConfirmed) {
+            this.state.id = await this.orm.call(REPORT, "save_confirmed_correction", [
+                [this.state.id], values, this.state.report.correction_revision, expectedDevices, draftBillId,
+            ]);
+        } else {
+            this.state.id = await this.orm.call(REPORT, "save_reconciliation_report", [
+                values, this.state.id || false, confirm, expectedDevices,
+            ]);
+        }
         this.props.updateActionState?.({ resId: this.state.id });
         return this.state.id;
     }
@@ -611,8 +624,37 @@ class EndDayWorkspace extends Component {
             if (!this.state.input.sessionIds.length) {
                 throw new Error(_t("Select the business date and at least one session."));
             }
-            await this.load(await this.persistDraft({ confirm: true }));
+            await this.load(await this.persistReport({ confirm: true }));
             this.notification.add(_t("Report saved."), { type: "success" });
+        });
+    }
+
+    startEditingConfirmed() {
+        if (this.state.report.can_edit_confirmed) {
+            this.state.editingConfirmed = true;
+        }
+    }
+
+    async finishEditingConfirmed() {
+        if (await this.beforeLeave(false)) {
+            await this.run(() => this.load(this.state.id));
+        }
+    }
+
+    canEditExpense(row) {
+        return this.editable && (!this.confirmed || ["none", "pending"].includes(row.vendor_bill_status));
+    }
+
+    deleteVendorBillDraft(row) {
+        this.dialog.add(ConfirmationDialog, {
+            title: _t("Delete vendor bill draft"),
+            body: _t("Delete the draft and its contents? The expense and its original photos will stay in the report."),
+            confirmLabel: _t("Delete vendor bill draft"),
+            confirm: () => this.run(async () => {
+                const id = await this.persistReport({ draftBillId: row.deletable_vendor_bill_id });
+                await this.load(id, { keepEditing: true });
+                this.notification.add(_t("Vendor bill draft deleted."), { type: "success" });
+            }, true),
         });
     }
 
@@ -661,12 +703,14 @@ class EndDayWorkspace extends Component {
             onSave: (values) => this.run(async () => {
                 const newValues = entryKey ? { ...values, type: kind, client_entry_key: entryKey } : values;
                 const command = entry ? [1, entry.id, values] : [0, 0, newValues];
-                await this.load(await this.persistDraft({ field, command }));
+                await this.load(await this.persistReport({ field, command }), { keepEditing: this.state.editingConfirmed });
             }, true),
             onRemove: entry ? () => this.run(async () => {
-                await this.load(await this.persistDraft({ field, command: [2, entry.id, 0] }));
+                await this.load(await this.persistReport({ field, command: [2, entry.id, 0] }), {
+                    keepEditing: this.state.editingConfirmed,
+                });
             }, true) : undefined,
-            onPrint: kind === "terminal" ? undefined : async (values) => {
+            onPrint: kind === "terminal" || this.confirmed ? undefined : async (values) => {
                 const { date, sessionIds } = this.state.input;
                 if (!date || !sessionIds.length) {
                     return _t("Select the business date and at least one session.");

@@ -7,7 +7,9 @@ import { _t } from "@web/core/l10n/translation";
 import { useService } from "@web/core/utils/hooks";
 
 const ITEM_MODEL = "baseer.end.day.item";
+const REPORT_MODEL = "baseer.end.day.report";
 const RECEIPT_MODEL = "baseer.end.day.receipt.photo";
+const SUPPLIER_PAGE = 80;
 const MAX_RECEIPT_PHOTOS = 3;
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
 const MAX_PREPARED_BYTES = 2 * 1024 * 1024;
@@ -161,6 +163,8 @@ export class EndDayEntryDialog extends Component {
         this.cameraInput = useRef("receiptCameraInput");
         this.fileInput = useRef("receiptFileInput");
         this.supplierPicker = useRef("supplierPicker");
+        this.supplierCache = { query: null, records: [], total: 0, loading: false };
+        this.supplierGeneration = 0;
         this.destroyed = false;
         onWillDestroy(() => {
             this.destroyed = true;
@@ -327,6 +331,17 @@ export class EndDayEntryDialog extends Component {
     }
 
     async lookup(key, query) {
+        try {
+            if (key === "supplier") {
+                return await this.lookupSuppliers(query);
+            }
+            return await this.lookupCatalog(key, query);
+        } catch {
+            return [{ label: _t("Could not load results") }];
+        }
+    }
+
+    async lookupCatalog(key, query) {
         const company = this.props.companyId;
         const choices = {
             item: {
@@ -336,11 +351,6 @@ export class EndDayEntryDialog extends Component {
                     ...(this.isCash ? [] : [["is_advance", "=", false]]),
                 ],
                 fields: ["name", "english_name", "is_advance", "default_supplier_id", "track_weight_kg", "track_gas_cylinders"],
-            },
-            supplier: {
-                model: "res.partner",
-                domain: [["company_id", "in", [false, company]]],
-                fields: ["name"],
             },
             employee: {
                 model: "hr.employee.public",
@@ -373,6 +383,89 @@ export class EndDayEntryDialog extends Component {
             return options;
         } catch {
             return [{ label: _t("Could not load results") }];
+        }
+    }
+
+    async lookupSuppliers(query) {
+        const cache = this.supplierCache;
+        if (cache.query === query) {
+            return this.supplierOptions(cache);
+        }
+        const generation = ++this.supplierGeneration;
+        const result = await this.fetchSuppliers(query, 0);
+        if (this.destroyed || generation !== this.supplierGeneration) {
+            return this.supplierOptions({ records: result.records, total: result.total });
+        }
+        this.supplierCache = {
+            query,
+            records: result.records,
+            total: result.total,
+            loading: false,
+        };
+        return this.supplierOptions(this.supplierCache);
+    }
+
+    async fetchSuppliers(query, offset) {
+        const result = await this.orm.call(REPORT_MODEL, "search_suppliers", [], {
+            company_id: this.props.companyId,
+            query: query || "",
+            limit: SUPPLIER_PAGE,
+            offset,
+        });
+        const records = Array.isArray(result?.records) ? result.records : [];
+        const total = Number.isInteger(result?.total) ? result.total : records.length;
+        return { records, total };
+    }
+
+    supplierOptions(cache) {
+        const options = cache.records.map((record) => ({
+            label: record.name,
+            onSelect: () => this.select("supplier", record),
+        }));
+        if (!options.length) {
+            options.push({ label: _t("No matching records") });
+        }
+        if (cache.records.length < cache.total) {
+            options.push({
+                label: _t("Show more suppliers"),
+                cssClass: "o_end_day_show_more",
+                onSelect: () => this.showMoreSuppliers(),
+            });
+        }
+        return options;
+    }
+
+    showMoreSuppliers() {
+        const cache = this.supplierCache;
+        const generation = this.supplierGeneration;
+        if (!cache || cache.loading || cache.records.length >= cache.total) {
+            return;
+        }
+        cache.loading = true;
+        this.fetchSuppliers(cache.query, cache.records.length).then((result) => {
+            if (this.destroyed || this.supplierCache !== cache || generation !== this.supplierGeneration) {
+                if (this.supplierCache === cache) {
+                    cache.loading = false;
+                }
+                return;
+            }
+            const seen = new Set(cache.records.map((record) => record.id));
+            const added = result.records.filter((record) => !seen.has(record.id));
+            cache.records.push(...added);
+            cache.total = added.length ? result.total : cache.records.length;
+            cache.loading = false;
+            this.reopenSupplierPicker();
+        }).catch(() => {
+            if (this.supplierCache === cache) {
+                cache.loading = false;
+            }
+        });
+    }
+
+    reopenSupplierPicker() {
+        const input = this.supplierPicker.el?.querySelector("input");
+        if (!this.destroyed && input) {
+            input.click();
         }
     }
 

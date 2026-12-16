@@ -811,6 +811,18 @@ msgstr "لا توجد نتائج مطابقة"
 #. module: baseer_end_of_day
 #. odoo-javascript
 #: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
+msgid "Show more suppliers"
+msgstr "عرض المزيد من الموردين"
+
+#. module: baseer_end_of_day
+#. odoo-python
+#: code:addons/baseer_end_of_day/models/supplier_search.py:0
+msgid "You cannot look up suppliers for this company."
+msgstr "لا يمكنك البحث عن موردي هذه الشركة."
+
+#. module: baseer_end_of_day
+#. odoo-javascript
+#: code:addons/baseer_end_of_day/static/src/entry_dialogs.js:0
 msgid "Could not load results"
 msgstr "تعذّر تحميل النتائج"
 

@@ -115,7 +115,7 @@
 
     .o-autocomplete--dropdown-menu {
         max-inline-size: none;
-        max-block-size: unquote("min(16rem, 42vh)");
+        max-block-size: unquote("min(22rem, 50vh)");
         overflow-y: auto;
         border: 1px solid var(--end-day-entry-border);
         border-radius: .55rem;
@@ -144,7 +144,8 @@
         color: var(--end-day-entry-muted);
     }
 
-    .o_end_day_create_option > a {
+    .o_end_day_create_option > a,
+    .o_end_day_show_more > a {
         color: var(--end-day-entry-accent) !important;
         font-weight: 650;
     }

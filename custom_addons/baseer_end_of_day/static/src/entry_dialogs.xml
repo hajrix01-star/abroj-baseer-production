@@ -77,7 +77,8 @@
                             <span t-if="hasLinkedVendorBill" t-esc="state.supplier?.name"/>
                             <div t-else="" class="o_end_day_supplier_picker" t-ref="supplierPicker">
                                 <AutoComplete id="fieldIds.supplier" value="state.supplier?.name || ''"
-                                              sources="supplierSources" menuPositionOptions="{ position: 'bottom-fit' }"
+                                              sources="supplierSources" placeholder="itemPlaceholder"
+                                              menuPositionOptions="{ position: 'bottom-fit' }"
                                               onBlur="(event) => this.onLookupBlur('supplier', event)"/>
                                 <button t-if="state.supplier" type="button" class="btn btn-outline-secondary"
                                         t-on-click="clearSupplier">

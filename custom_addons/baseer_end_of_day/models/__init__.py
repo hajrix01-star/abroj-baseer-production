@@ -1,4 +1,5 @@
 from . import report
+from . import supplier_search
 from . import receipt_photo
 from . import deletion_log
 from . import invoice_number

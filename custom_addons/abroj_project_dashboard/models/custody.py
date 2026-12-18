@@ -93,3 +93,68 @@ class ProjectCustody(models.Model):
         data = super()._abroj_data(*args, **kwargs)
         data['custody'] = self._abroj_custody_data()
         return data
+
+
+class VoucherCustody(models.Model):
+    _inherit = 'abroj.contracting.voucher'
+
+    abroj_is_custody = fields.Boolean(
+        string='سند عهدة', compute='_compute_abroj_is_custody',
+        search='_search_abroj_is_custody')
+
+    @api.depends('project_id', 'project_id.company_id',
+                 'project_id.abroj_custody_journal_id',
+                 'project_id.abroj_custody_account_id', 'company_id',
+                 'journal_id', 'journal_id.company_id', 'journal_id.default_account_id',
+                 'payment_id.journal_id', 'payment_id.journal_id.company_id',
+                 'payment_id.journal_id.default_account_id')
+    def _compute_abroj_is_custody(self):
+        for voucher in self:
+            # Only inspect configuration and journal metadata with elevated access.
+            record = voucher.sudo()
+            project = record.project_id
+            journals = record.journal_id | record.payment_id.journal_id
+            journals = journals.filtered(lambda j: j.company_id == record.company_id)
+            if project.abroj_custody_journal_id:
+                voucher.abroj_is_custody = project.abroj_custody_journal_id in journals
+            else:
+                account = project.abroj_custody_account_id
+                voucher.abroj_is_custody = bool(account and journals.filtered(
+                    lambda j: j.default_account_id == account))
+
+    @api.model
+    def _search_abroj_is_custody(self, operator, value):
+        from odoo.fields import Domain
+
+        if operator in ('in', 'not in'):
+            values = {bool(item) for item in value}
+            if len(values) != 1:
+                match_all = bool(values) == (operator == 'in')
+                return [] if match_all else [('id', '=', 0)]
+            value = values.pop()
+            operator = '=' if operator == 'in' else '!='
+        if operator not in ('=', '!='):
+            raise ValueError('Unsupported custody search operator: %s' % operator)
+
+        projects = self.env['project.project'].sudo().with_context(active_test=False).search([
+            '|', ('abroj_custody_journal_id', '!=', False),
+            ('abroj_custody_account_id', '!=', False)])
+        domains = []
+        for project in projects:
+            journal = project.abroj_custody_journal_id
+            if journal and journal.company_id != project.company_id:
+                continue
+            if journal:
+                journal_domain = [('journal_id', '=', journal.id)]
+                payment_domain = [('payment_id.journal_id', '=', journal.id)]
+            else:
+                account_id = project.abroj_custody_account_id.id
+                journal_domain = [('journal_id.default_account_id', '=', account_id),
+                                  ('journal_id.company_id', '=', project.company_id.id)]
+                payment_domain = [('payment_id.journal_id.default_account_id', '=', account_id),
+                                  ('payment_id.journal_id.company_id', '=', project.company_id.id)]
+            domains.append(Domain.AND([
+                [('project_id', '=', project.id), ('company_id', '=', project.company_id.id)],
+                Domain.OR([journal_domain, payment_domain])]))
+        domain = Domain.OR(domains) if domains else Domain('id', '=', 0)
+        return list(domain if bool(value) == (operator == '=') else ~domain)

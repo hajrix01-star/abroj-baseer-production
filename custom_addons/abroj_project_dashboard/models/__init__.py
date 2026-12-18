@@ -18,3 +18,5 @@ from . import progress_bill
 from . import custody
 
 from . import native_dashboard
+
+from . import custody_description

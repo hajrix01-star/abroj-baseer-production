@@ -47,7 +47,8 @@
       <xpath expr="//page[@name='abroj_general_info']" position="before">
         <xpath expr="//page[@name='abroj_budget_lines']" position="move"/>
         <page string="حركات العهدة" name="abroj_custody_moves" groups="account.group_account_readonly,account.group_account_invoice,account.group_account_manager">
-          <field name="abroj_custody_move_line_ids" readonly="1"><list create="0" edit="0" delete="0"><field name="date" string="التاريخ"/><field name="move_id" string="القيد / المرجع"/><field name="partner_id" string="المورد / الطرف"/><field name="name" string="البيان"/><field name="debit" string="مدين" sum="الإجمالي"/><field name="credit" string="دائن" sum="الإجمالي"/><field name="company_currency_id" column_invisible="1"/></list></field>
+          <button name="action_open_abroj_custody_tab" type="object" string="فتح بملء الشاشة / فلترة" class="btn-secondary btn-sm mb-2" icon="fa-expand" groups="account.group_account_readonly,account.group_account_invoice,account.group_account_manager"/>
+          <field name="abroj_custody_move_line_ids" readonly="1"><list create="0" edit="0" delete="0"><field name="date" string="التاريخ"/><field name="move_id" string="القيد / المرجع"/><field name="partner_id" string="المورد / الطرف"/><field name="abroj_custody_description" string="الوصف"/><field name="debit" string="مدين" sum="الإجمالي"/><field name="credit" string="دائن" sum="الإجمالي"/><field name="company_currency_id" column_invisible="1"/></list></field>
         </page>
         <xpath expr="//page[@name='vouchers']" position="move"/>
         <xpath expr="//page[@name='contractors']" position="move"/>
@@ -55,6 +56,19 @@
       </xpath>
       <xpath expr="//notebook/page[1]" position="before">
         <xpath expr="//page[@name='abroj_general_info']" position="move"/>
+      </xpath>
+      <xpath expr="//page[@name='vouchers']/*[1]" position="before">
+        <button name="action_open_abroj_voucher_tab" type="object" string="فتح بملء الشاشة / فلترة" class="btn-secondary btn-sm mb-2" icon="fa-expand"/>
+      </xpath>
+      <xpath expr="//page[@name='contractors']/*[1]" position="before">
+        <button name="action_open_abroj_subcontractor_tab" type="object" string="فتح بملء الشاشة / فلترة" class="btn-secondary btn-sm mb-2" icon="fa-expand"/>
+      </xpath>
+      <xpath expr="//page[@name='abroj_budget_lines']/*[1]" position="before">
+        <button name="action_open_abroj_budget_tab" type="object" string="فتح بملء الشاشة / فلترة" class="btn-secondary btn-sm mb-2" icon="fa-expand"/>
+      </xpath>
+      <xpath expr="//page[@name='invoices_costs']/*[1]" position="before">
+        <button name="action_open_abroj_invoice_tab" type="object" string="فتح فواتير المقاولين بملء الشاشة / فلترة" class="btn-secondary btn-sm mb-2" icon="fa-expand"/>
+        <button name="action_open_abroj_cost_tab" type="object" string="فتح المصروفات بملء الشاشة / فلترة" class="btn-secondary btn-sm mb-2" icon="fa-expand"/>
       </xpath>
     </field>
   </record>

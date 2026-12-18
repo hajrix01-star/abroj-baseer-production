@@ -110,6 +110,35 @@ class Project(models.Model):
         domain = [('account_id', '=', account.id), ('company_id', '=', self.company_id.id), ('parent_state', '=', 'posted')] if account else [('id', '=', 0)]
         return self._abroj_native_action('كشف العهدة', 'account.move.line', domain)
 
+    def action_open_abroj_custody_tab(self):
+        action = self.action_open_abroj_custody_moves()
+        action['views'] = [(self.env.ref('abroj_project_dashboard.custody_move_list').id, 'list'), (False, 'form')]
+        action['search_view_id'] = self.env.ref('abroj_project_dashboard.custody_move_search').id
+        return action
+
+    def _abroj_project_tab_action(self, name, model):
+        self.ensure_one()
+        return {'type': 'ir.actions.act_window', 'name': name, 'res_model': model,
+                'view_mode': 'list,form', 'domain': [('project_id', '=', self.id)],
+                'context': {'default_project_id': self.id}}
+
+    def action_open_abroj_voucher_tab(self):
+        action = self._abroj_project_tab_action('السندات', 'abroj.contracting.voucher')
+        action['search_view_id'] = self.env.ref('abroj_contracting.voucher_search').id
+        return action
+
+    def action_open_abroj_invoice_tab(self):
+        return self._abroj_project_tab_action('فواتير المقاولين', 'abroj.contracting.invoice')
+
+    def action_open_abroj_cost_tab(self):
+        return self._abroj_project_tab_action('المصروفات', 'abroj.contracting.cost')
+
+    def action_open_abroj_budget_tab(self):
+        return self._abroj_project_tab_action('بنود الميزانية', 'abroj.project.budget.line')
+
+    def action_open_abroj_subcontractor_tab(self):
+        return self._abroj_project_tab_action('مقاولو الباطن', 'abroj.contracting.subcontractor')
+
     def action_open_abroj_vouchers(self):
         return self._abroj_native_action('السندات', 'abroj.contracting.voucher', [('project_id', '=', self.id)], True)
 

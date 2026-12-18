@@ -8,6 +8,9 @@
     <field name="inherit_id" ref="abroj_contracting.project_form"/>
     <field name="priority">110</field>
     <field name="arch" type="xml">
+      <xpath expr="//field[@name='voucher_ids']/list/field[@name='amount']" position="attributes"><attribute name="sum">الإجمالي</attribute></xpath>
+      <xpath expr="//field[@name='invoice_ids']/list/field[@name='amount']" position="attributes"><attribute name="sum">الإجمالي</attribute></xpath>
+      <xpath expr="//field[@name='cost_ids']/list/field[@name='amount']" position="attributes"><attribute name="sum">الإجمالي</attribute></xpath>
       <xpath expr="//form" position="attributes">
         <attribute name="class" add="abroj_project_unified_form" separator=" "/>
       </xpath>

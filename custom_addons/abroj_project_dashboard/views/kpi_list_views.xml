@@ -1,0 +1,49 @@
+<odoo>
+  <record id="voucher_list_totals" model="ir.ui.view">
+    <field name="name">abroj.contracting.voucher.list.totals</field><field name="model">abroj.contracting.voucher</field><field name="inherit_id" ref="abroj_contracting.voucher_list"/>
+    <field name="arch" type="xml">
+      <xpath expr="//list/field[@name='amount']" position="attributes"><attribute name="sum">الإجمالي</attribute></xpath>
+    </field>
+  </record>
+  <record id="invoice_list_totals" model="ir.ui.view">
+    <field name="name">abroj.contracting.invoice.list.totals</field><field name="model">abroj.contracting.invoice</field><field name="inherit_id" ref="abroj_contracting.invoice_list"/>
+    <field name="arch" type="xml">
+      <xpath expr="//list/field[@name='amount']" position="attributes"><attribute name="sum">الإجمالي</attribute></xpath>
+    </field>
+  </record>
+  <record id="cost_list_totals" model="ir.ui.view">
+    <field name="name">abroj.contracting.cost.list.totals</field><field name="model">abroj.contracting.cost</field><field name="inherit_id" ref="abroj_contracting.cost_list"/>
+    <field name="arch" type="xml">
+      <xpath expr="//list/field[@name='amount']" position="attributes"><attribute name="sum">الإجمالي</attribute></xpath>
+    </field>
+  </record>
+  <record id="subcontractor_list_totals" model="ir.ui.view">
+    <field name="name">abroj.contracting.subcontractor.list.totals</field><field name="model">abroj.contracting.subcontractor</field><field name="inherit_id" ref="abroj_contracting.subcontractor_list"/>
+    <field name="arch" type="xml">
+      <xpath expr="//list/field[@name='materials_total']" position="attributes"><attribute name="sum">الإجمالي</attribute></xpath>
+      <xpath expr="//list/field[@name='agreed_amount']" position="attributes"><attribute name="sum">الإجمالي</attribute></xpath>
+      <xpath expr="//list/field[@name='paid']" position="attributes"><attribute name="sum">الإجمالي</attribute></xpath>
+      <xpath expr="//list/field[@name='remaining']" position="attributes"><attribute name="sum">الإجمالي</attribute></xpath>
+    </field>
+  </record>
+  <record id="voucher_kpi_list" model="ir.ui.view">
+    <field name="name">abroj.contracting.voucher.list.kpi</field><field name="model">abroj.contracting.voucher</field><field name="inherit_id" ref="abroj_contracting.voucher_list"/><field name="mode">primary</field>
+    <field name="arch" type="xml"><xpath expr="//list" position="attributes"><attribute name="js_class">abroj_kpi_list</attribute></xpath></field>
+  </record>
+  <record id="invoice_kpi_list" model="ir.ui.view">
+    <field name="name">abroj.contracting.invoice.list.kpi</field><field name="model">abroj.contracting.invoice</field><field name="inherit_id" ref="abroj_contracting.invoice_list"/><field name="mode">primary</field>
+    <field name="arch" type="xml"><xpath expr="//list" position="attributes"><attribute name="js_class">abroj_kpi_list</attribute></xpath></field>
+  </record>
+  <record id="cost_kpi_list" model="ir.ui.view">
+    <field name="name">abroj.contracting.cost.list.kpi</field><field name="model">abroj.contracting.cost</field><field name="inherit_id" ref="abroj_contracting.cost_list"/><field name="mode">primary</field>
+    <field name="arch" type="xml"><xpath expr="//list" position="attributes"><attribute name="js_class">abroj_kpi_list</attribute></xpath></field>
+  </record>
+  <record id="subcontractor_kpi_list" model="ir.ui.view">
+    <field name="name">abroj.contracting.subcontractor.list.kpi</field><field name="model">abroj.contracting.subcontractor</field><field name="inherit_id" ref="abroj_contracting.subcontractor_list"/><field name="mode">primary</field>
+    <field name="arch" type="xml"><xpath expr="//list" position="attributes"><attribute name="js_class">abroj_kpi_list</attribute></xpath></field>
+  </record>
+  <record id="budget_kpi_list" model="ir.ui.view">
+    <field name="name">abroj.project.budget.line.list.kpi</field><field name="model">abroj.project.budget.line</field><field name="inherit_id" ref="abroj_project_dashboard.budget_line_list"/><field name="mode">primary</field>
+    <field name="arch" type="xml"><xpath expr="//list" position="attributes"><attribute name="js_class">abroj_kpi_list</attribute></xpath></field>
+  </record>
+</odoo>

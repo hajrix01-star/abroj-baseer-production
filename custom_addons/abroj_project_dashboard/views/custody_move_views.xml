@@ -3,14 +3,14 @@
     <field name="name">abroj.custody.move.line.list</field>
     <field name="model">account.move.line</field>
     <field name="arch" type="xml">
-      <list create="0" edit="0" delete="0">
+      <list create="0" edit="0" delete="0" js_class="abroj_kpi_list">
         <field name="date" string="التاريخ"/>
         <field name="move_id" string="القيد / المرجع"/>
         <field name="partner_id" string="المورد / الطرف"/>
         <field name="abroj_custody_description" string="الوصف"/>
-        <field name="debit" string="مدين"/>
-        <field name="credit" string="دائن"/>
-        <field name="balance" string="الرصيد"/>
+        <field name="debit" sum="الإجمالي" string="مدين"/>
+        <field name="credit" sum="الإجمالي" string="دائن"/>
+        <field name="balance" sum="الإجمالي" string="الرصيد"/>
       </list>
     </field>
   </record>

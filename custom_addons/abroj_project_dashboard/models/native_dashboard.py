@@ -10,6 +10,11 @@ class BudgetLine(models.Model):
 
     abroj_spent_ratio = fields.Float(string='نسبة الصرف', compute='_compute_abroj_spent_ratio')
 
+    @api.model
+    def abroj_kpi_summary(self, domain):
+        lines = self.search(domain)
+        return {"count": len(lines), **{name: float(money_sum(lines.mapped(name))) for name in ("budget", "total_spent", "remaining_budget")}}
+
     @api.depends('actual', 'budget')
     def _compute_abroj_spent_ratio(self):
         for line in self:
@@ -118,9 +123,16 @@ class Project(models.Model):
 
     def _abroj_project_tab_action(self, name, model):
         self.ensure_one()
+        view = {
+            'abroj.contracting.voucher': 'voucher_kpi_list',
+            'abroj.contracting.invoice': 'invoice_kpi_list',
+            'abroj.contracting.cost': 'cost_kpi_list',
+            'abroj.project.budget.line': 'budget_kpi_list',
+            'abroj.contracting.subcontractor': 'subcontractor_kpi_list',
+        }[model]
         return {'type': 'ir.actions.act_window', 'name': name, 'res_model': model,
-                'view_mode': 'list,form', 'domain': [('project_id', '=', self.id)],
-                'context': {'default_project_id': self.id}}
+                'view_mode': 'list,form', 'views': [(self.env.ref('abroj_project_dashboard.' + view).id, 'list'), (False, 'form')],
+                'domain': [('project_id', '=', self.id)], 'context': {'default_project_id': self.id}}
 
     def action_open_abroj_voucher_tab(self):
         action = self._abroj_project_tab_action('السندات', 'abroj.contracting.voucher')

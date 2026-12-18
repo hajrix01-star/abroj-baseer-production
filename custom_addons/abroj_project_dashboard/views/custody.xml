@@ -1,0 +1,15 @@
+<odoo>
+    <record id="project_form_custody" model="ir.ui.view">
+        <field name="name">project.form.custody</field>
+        <field name="model">project.project</field>
+        <field name="inherit_id" ref="abroj_contracting.project_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='account_id']" position="after">
+                <group string="العهدة" groups="project.group_project_manager">
+                    <field name="abroj_custody_journal_id"/>
+                    <field name="abroj_custody_account_id"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+</odoo>

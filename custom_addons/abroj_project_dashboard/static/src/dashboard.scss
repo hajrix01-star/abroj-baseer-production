@@ -15,3 +15,5 @@
 .abroj_dashboard .ab_kpi_amount { display:flex; align-items:baseline; gap:6px; direction:ltr; justify-content:flex-end; }
 .abroj_dashboard .ab_kpi .ab_kpi_currency { font-size:12px; color:#8b93a7; }
 .abroj_dashboard .ab_kpi small { font-size:12px; }
+
+.abroj_dashboard .ab_custody_totals {display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:16px;margin-bottom:18px} .abroj_dashboard .ab_custody_totals small,.abroj_dashboard .ab_custody_totals b {display:block} .abroj_dashboard .ab_custody_table {overflow-x:auto;margin-top:16px} .abroj_dashboard .ab_custody_table table {min-width:850px}

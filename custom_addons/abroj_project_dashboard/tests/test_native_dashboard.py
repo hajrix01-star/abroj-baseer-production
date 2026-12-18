@@ -139,7 +139,7 @@ class UnifiedProjectFormCase(TransactionCase):
         custody_lists = arch.xpath("//field[@name='abroj_custody_move_line_ids']/list")
         self.assertEqual(len(custody_lists), 1)
         self.assertEqual(custody_lists[0].xpath('./field/@name'), [
-            'date', 'move_id', 'partner_id', 'name', 'debit', 'credit', 'company_currency_id',
+            'date', 'move_id', 'partner_id', 'abroj_custody_description', 'debit', 'credit', 'company_currency_id',
         ])
         self.assertEqual(custody_lists[0].xpath("./field[@name='partner_id']/@string"), ['المورد / الطرف'])
         buttons = ['action_project_notes', 'action_open_abroj_custody_moves', 'action_open_abroj_vouchers',
@@ -182,7 +182,8 @@ class UnifiedProjectFormCase(TransactionCase):
             self.assertTrue(general.xpath(".//field[@name=$name and not(ancestor::field)]", name=name), name)
             self.assertIsNone(fields[0].get('readonly'), name)
         contractors = combined.xpath("//page[@name='contractors']")[0]
-        self.assertEqual([child.tag for child in contractors], ['field'])
+        self.assertEqual([child.tag for child in contractors], ['button', 'field'])
+        self.assertEqual(contractors[0].get('name'), 'action_open_abroj_subcontractor_tab')
         self.assertEqual(contractors.xpath('./field/@name'), ['subcontractor_ids'])
         self.assertFalse(contractors.xpath(".//field[starts-with(@name, 'contract_') and not(ancestor::field)]"))
         summary = combined.xpath("//group[@name='abroj_short_summary']")[0]

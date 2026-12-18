@@ -12,3 +12,7 @@ from . import test_advance_budget
 from . import test_custody_summary
 
 from . import test_native_dashboard
+
+from . import test_custody_description
+
+from . import test_project_tab_actions

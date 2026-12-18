@@ -65,3 +65,34 @@ class CustodySummaryCase(TransactionCase):
         with self.assertRaises(UserError):
             with self.env.cr.savepoint():
                 self.project.write({'abroj_custody_journal_id': other_journal.id})
+
+    def test_voucher_custody_filter(self):
+        other_journal = self.env['account.journal'].create({
+            'name': 'Other cash', 'code': 'C63', 'type': 'cash',
+            'company_id': self.company.id, 'default_account_id': self.other.id})
+        unconfigured = self.env['project.project'].create({
+            'name': 'No custody', 'company_id': self.company.id})
+        fallback = self.env['project.project'].create({
+            'name': 'Account custody', 'company_id': self.company.id,
+            'abroj_custody_account_id': self.cash_account.id})
+        draft = self.voucher(10)
+        issued = self.voucher(20, state='issued')
+        cancelled = self.voucher(30, state='cancelled')
+        other = self.voucher(40, journal_id=other_journal.id)
+        no_config = self.voucher(50, project_id=unconfigured.id)
+        fallback_voucher = self.voucher(60, project_id=fallback.id)
+        payment = self.env['account.payment'].create({
+            'payment_type': 'outbound', 'partner_type': 'supplier',
+            'partner_id': self.partner.id, 'amount': 70, 'journal_id': self.journal.id})
+        paid = self.voucher(70, journal_id=False)
+        super(FrozenDocument, paid).write({'payment_id': payment.id})
+        vouchers = draft | issued | cancelled | other | no_config | fallback_voucher | paid
+        expected = draft | issued | cancelled | fallback_voucher | paid
+        model = self.env['abroj.contracting.voucher']
+        self.assertEqual(set(model.search([('id', 'in', vouchers.ids), ('abroj_is_custody', '=', True)]).ids), set(expected.ids))
+        self.assertEqual(set(model.search([('id', 'in', vouchers.ids), ('abroj_is_custody', '=', False)]).ids), set((other | no_config).ids))
+        self.assertEqual(set(vouchers.filtered('abroj_is_custody').ids), set(expected.ids))
+        arch = self.env.ref('abroj_contracting.voucher_search')._get_combined_arch()
+        receipt = arch.xpath("//filter[@name='receipt']")[0]
+        self.assertEqual(receipt.getnext().get('name'), 'custody')
+        self.assertEqual(receipt.getnext().get('string'), 'العهدة')

@@ -1,0 +1,12 @@
+<odoo>
+    <record id="voucher_search_custody" model="ir.ui.view">
+        <field name="name">abroj.contracting.voucher.search.custody</field>
+        <field name="model">abroj.contracting.voucher</field>
+        <field name="inherit_id" ref="abroj_contracting.voucher_search"/>
+        <field name="arch" type="xml">
+            <xpath expr="//filter[@name='receipt']" position="after">
+                <filter name="custody" string="العهدة" domain="[('abroj_is_custody', '=', True)]"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

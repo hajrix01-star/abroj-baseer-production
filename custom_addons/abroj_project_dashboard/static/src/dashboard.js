@@ -41,11 +41,11 @@ class Dashboard extends Component {
     setup() {
         this.orm = useService('orm');
         this.detail = this.detail.bind(this);
-        this.state = useState({ tab: 'overview', filters: {}, data: {projects: [], types: [], managers: [], clients: []}, detail: null });
+        this.state = useState({ tab: 'overview', filters: {}, data: {projects: [], types: [], managers: [], clients: []}, detail: null, showCustody: false });
         onWillStart(() => this.load());
     }
     async load() { this.state.data = await this.orm.call('project.project', 'get_abroj_dashboard_data', [this.state.filters]); }
-    async detail(id) { this.state.detail = await this.orm.call('project.project', 'get_abroj_project_detail', [id]); }
+    async detail(id) { this.state.showCustody = false; this.state.detail = await this.orm.call('project.project', 'get_abroj_project_detail', [id]); }
     get projects() { return this.state.data.projects; }
     get donutStyle() {
         const colors = ['#1f2a44', '#f28c28', '#30a46c', '#4a6fa5', '#e2a400'];

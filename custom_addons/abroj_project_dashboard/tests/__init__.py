@@ -10,3 +10,5 @@ from . import test_contract_budget
 from . import test_advance_budget
 
 from . import test_custody_summary
+
+from . import test_native_dashboard

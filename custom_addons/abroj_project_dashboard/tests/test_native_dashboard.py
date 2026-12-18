@@ -1,3 +1,6 @@
+import ast
+from pathlib import Path
+
 from lxml import etree
 
 from odoo import Command, fields
@@ -74,10 +77,32 @@ class NativeDashboardCase(TransactionCase):
             self.assertEqual([arch.get(k) for k in ('create', 'edit', 'delete')], ['0'] * 3)
             self.assertFalse(arch.xpath('//tree'))
             if tag == 'form':
+                self.assertIn('o_abroj_native_dashboard_form', arch.get('class', '').split())
                 self.assertEqual(len(arch.xpath('//div[@name="button_box"]/button')), 5)
                 self.assertEqual(len(arch.xpath('//notebook/page')), 4)
                 self.assertEqual(len(arch.xpath('//notebook/page/field/list')), 4)
-        self.assertEqual(self.env.ref('abroj_project_dashboard.menu_dashboard').action, self.env.ref('abroj_project_dashboard.action_project_dashboard_native'))
+        module_dir = Path(__file__).resolve().parents[1]
+        manifest = ast.literal_eval((module_dir / '__manifest__.py').read_text())
+        asset = 'abroj_project_dashboard/static/src/native_dashboard.scss'
+        self.assertIn(asset, manifest['assets']['web.assets_backend'])
+        self.assertTrue((module_dir / 'static/src/native_dashboard.scss').is_file())
+
+        form_view = self.env.ref('abroj_project_dashboard.project_form_native_dashboard')
+        resolved = self.env['project.project'].get_view(view_id=form_view.id, view_type='form')
+        arch = etree.fromstring(resolved['arch'].encode())
+        self.assertEqual(len(arch.xpath("//field[@name='account_id' or @name='abroj_analytic_account_id']")), 1)
+        self.assertFalse(arch.xpath("//field[starts-with(@name, 'x_plan')]"))
+
+        menu = self.env.ref('abroj_project_dashboard.menu_dashboard')
+        self.assertEqual(menu.parent_id, self.env.ref('project.menu_main_pm'))
+        self.assertTrue(bool(menu.parent_id))
+        self.assertFalse(menu.web_icon)
+        self.assertEqual(menu.action, self.env.ref('abroj_project_dashboard.action_project_dashboard_native'))
+        if self.env['res.lang'].search_count([('code', '=', 'ar'), ('active', '=', True)]):
+            self.assertEqual(menu.with_context(lang='ar').name, 'لوحة المشاريع')
+        else:
+            self.assertTrue(menu.name)
+        self.assertEqual(menu.sequence, 0)
 
     def test_accounting_access(self):
         user = self.env['res.users'].create({'name': 'Native user', 'login': 'native_dashboard_user', 'group_ids': [Command.set([self.env.ref('base.group_user').id, self.env.ref('project.group_project_user').id])]})

@@ -30,6 +30,7 @@ class Subcontractor(models.Model):
 class Project(models.Model):
     _inherit = 'project.project'
 
+    abroj_analytic_account_id = fields.Many2one('account.analytic.account', related='account_id', readonly=True, string='الحساب التحليلي')
     abroj_custody_balance = fields.Monetary(string='رصيد العهدة المرحّل', currency_field='abroj_currency_id', compute='_compute_abroj_native_dashboard')
     abroj_custody_expected_balance = fields.Monetary(string='صافي العهدة بعد المعلّق', currency_field='abroj_currency_id', compute='_compute_abroj_native_dashboard')
     abroj_voucher_count = fields.Integer(string='السندات', compute='_compute_abroj_native_dashboard')

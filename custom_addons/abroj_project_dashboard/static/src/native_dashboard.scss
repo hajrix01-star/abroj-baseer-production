@@ -1,0 +1,20 @@
+.o_form_view.o_abroj_native_dashboard_form,
+.o_abroj_native_dashboard_form .o_form_view {
+    .o_form_sheet_bg,
+    .o_form_sheet {
+        max-width: 100% !important;
+        width: 100% !important;
+        margin: 0 !important;
+    }
+
+    .o_form_renderer,
+    .o_form_view_container {
+        max-width: 100% !important;
+        width: 100% !important;
+        flex: 1 1 100%;
+    }
+
+    .o_notebook .o_list_renderer {
+        overflow-x: auto;
+    }
+}

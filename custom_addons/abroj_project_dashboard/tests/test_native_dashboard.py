@@ -1,3 +1,6 @@
+import ast
+from pathlib import Path
+
 from lxml import etree
 
 from odoo import Command, fields
@@ -113,6 +116,19 @@ class UnifiedProjectFormCase(TransactionCase):
             model = model.with_user(user)
         return etree.fromstring(model.get_view(view_id=self.view.id, view_type='form')['arch'].encode())
 
+    def test_chatter_style_scope(self):
+        addon = Path(__file__).resolve().parents[1]
+        manifest = ast.literal_eval((addon / '__manifest__.py').read_text())
+        asset = 'abroj_project_dashboard/static/src/project_form_unified.scss'
+        self.assertIn(asset, manifest['assets']['web.assets_backend'])
+        scss = (addon / 'static/src/project_form_unified.scss').read_text()
+        for chatter_class in ('o-mail-Form-chatter', 'o-mail-ChatterContainer'):
+            self.assertIn(
+                f'.o_form_view.abroj_project_unified_form .{chatter_class}.o-aside', scss,
+            )
+        combined = self.view._get_combined_arch()
+        self.assertIn('abroj_project_unified_form', combined.get('class', '').split())
+
     def test_menu_hidden(self):
         menu = self.env.ref('abroj_project_dashboard.menu_dashboard').with_context(active_test=False)
         self.assertFalse(menu.active)
@@ -125,8 +141,8 @@ class UnifiedProjectFormCase(TransactionCase):
         for name in buttons:
             self.assertTrue(arch.xpath("//div[@name='button_box']/button[@name=$name]", name=name), name)
         self.assertEqual([page.get('string') for page in arch.xpath('//notebook/page')], [
-            'بنود الميزانية', 'حركات العهدة', 'السندات', 'العقود والاتفاقيات',
-            'الفواتير والمصروفات', 'المعلومات العامة والعقد', 'المراحل',
+            'المعلومات العامة والعقد', 'بنود الميزانية', 'حركات العهدة', 'السندات',
+            'مقاولو الباطن', 'الفواتير والمصروفات', 'المراحل',
             'الملاحظات', 'المكتبة', 'التقارير اليومية', 'السجلات',
         ])
         combined = self.view._get_combined_arch()
@@ -149,6 +165,20 @@ class UnifiedProjectFormCase(TransactionCase):
         for name in ('company_id', 'contracting_goal', 'abroj_custody_journal_id', 'abroj_custody_account_id'):
             self.assertTrue(general.xpath('.//field[@name=$name]', name=name), name)
             self.assertFalse(combined.xpath("//sheet/notebook/preceding-sibling::*//field[@name=$name]", name=name), name)
+        for name in ('contract_value', 'contracting_start', 'contracting_end', 'value_type', 'estimated_cost'):
+            fields = combined.xpath("//notebook//field[@name=$name and not(ancestor::field)]", name=name)
+            self.assertEqual(len(fields), 1, name)
+            self.assertTrue(general.xpath(".//field[@name=$name and not(ancestor::field)]", name=name), name)
+        for name in ('contracting_goal_ar', 'contracting_goal_en', 'contract_payment_schedule_ar',
+                     'contract_payment_schedule_en', 'contract_vat_percent', 'contract_retention_percent'):
+            fields = combined.xpath("//field[@name=$name and not(ancestor::field)]", name=name)
+            self.assertEqual(len(fields), 1, name)
+            self.assertTrue(general.xpath(".//field[@name=$name and not(ancestor::field)]", name=name), name)
+            self.assertIsNone(fields[0].get('readonly'), name)
+        contractors = combined.xpath("//page[@name='contractors']")[0]
+        self.assertEqual([child.tag for child in contractors], ['field'])
+        self.assertEqual(contractors.xpath('./field/@name'), ['subcontractor_ids'])
+        self.assertFalse(contractors.xpath(".//field[starts-with(@name, 'contract_') and not(ancestor::field)]"))
         summary = combined.xpath("//group[@name='abroj_short_summary']")[0]
         self.assertEqual(summary.xpath('.//field/@name'), [
             'contract_value', 'abroj_posted_received', 'abroj_posted_paid', 'abroj_contract_remaining',
@@ -188,6 +218,7 @@ class UnifiedProjectFormCase(TransactionCase):
             for result in results:
                 with self.subTest(user=user.login, api='get_view' if result is results[0] else 'get_views'):
                     arch = etree.fromstring(result['arch'].encode())
+                    self.assertIn('abroj_project_unified_form', arch.get('class', '').split())
                     self.assertFalse(arch.xpath("//field[starts-with(@name, 'x_plan')][ancestor::*[self::list or self::form or self::kanban][parent::field]]"))
                     self.assertFalse(arch.xpath("//field[@name='abroj_budget_line_ids']//list//field[starts-with(@name, 'x_plan')]"))
                     plan_fields = arch.xpath("//field[starts-with(@name, 'x_plan')]")

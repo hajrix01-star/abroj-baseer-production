@@ -8,6 +8,9 @@
     <field name="inherit_id" ref="abroj_contracting.project_form"/>
     <field name="priority">110</field>
     <field name="arch" type="xml">
+      <xpath expr="//sheet/*[1]" position="before">
+        <field name="account_id" invisible="1"/>
+      </xpath>
       <xpath expr="//div[@name='button_box']" position="inside">
         <button name="action_open_abroj_custody_moves" type="object" class="oe_stat_button" icon="fa-university" groups="account.group_account_readonly,account.group_account_invoice,account.group_account_manager"><div class="o_stat_info"><field name="abroj_custody_balance" widget="monetary" options="{'currency_field': 'abroj_currency_id'}"/><span class="o_stat_text">كشف العهدة</span></div></button>
         <button name="action_open_abroj_vouchers" type="object" class="oe_stat_button" icon="fa-file-text-o"><field name="abroj_voucher_count" widget="statinfo" string="السندات"/></button>

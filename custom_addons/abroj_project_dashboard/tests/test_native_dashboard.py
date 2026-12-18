@@ -136,6 +136,12 @@ class UnifiedProjectFormCase(TransactionCase):
 
     def test_form_contents_and_order(self):
         arch = self._arch(self.accountant)
+        custody_lists = arch.xpath("//field[@name='abroj_custody_move_line_ids']/list")
+        self.assertEqual(len(custody_lists), 1)
+        self.assertEqual(custody_lists[0].xpath('./field/@name'), [
+            'date', 'move_id', 'partner_id', 'name', 'debit', 'credit', 'company_currency_id',
+        ])
+        self.assertEqual(custody_lists[0].xpath("./field[@name='partner_id']/@string"), ['المورد / الطرف'])
         buttons = ['action_project_notes', 'action_open_abroj_custody_moves', 'action_open_abroj_vouchers',
                    'action_open_abroj_receipts', 'action_open_abroj_subcontractors', 'action_open_abroj_pending_vouchers']
         for name in buttons:

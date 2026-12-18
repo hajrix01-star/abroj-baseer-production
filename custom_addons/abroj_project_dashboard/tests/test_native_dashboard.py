@@ -158,8 +158,46 @@ class UnifiedProjectFormCase(TransactionCase):
 
     def test_analytic_plans_and_access(self):
         self.env['account.analytic.plan'].create([{'name': 'Unified extra plan A'}, {'name': 'Unified extra plan B'}])
+        project_model = self.env['project.project']
+        self.assertTrue(any(name.startswith('x_plan') for name in project_model._fields))
+        self.assertFalse(any(name.startswith('x_plan') for name in self.env['abroj.project.budget.line']._fields))
+        combined = self.view._get_combined_arch()
+        first_account = combined.xpath("//field[@name='account_id']")[0]
+        self.assertEqual(first_account.getparent().tag, 'sheet')
+        self.assertEqual(first_account.get('invisible'), '1')
+        self.assertIs(first_account, combined.xpath('//sheet/*[1]')[0])
+
+        def check_subviews(container, model):
+            for field in container.xpath('.//field[@name]'):
+                # A nested sub-view is checked with its own comodel below.
+                if field.xpath('ancestor::*[self::list or self::form or self::kanban][parent::field]') != container.xpath('ancestor-or-self::*[self::list or self::form or self::kanban][parent::field]'):
+                    continue
+                name = field.get('name')
+                self.assertIn(name, model._fields, (model._name, name))
+                for subview in field.xpath('./list | ./form | ./kanban'):
+                    comodel = model._fields[name].comodel_name
+                    self.assertTrue(comodel, (model._name, name))
+                    check_subviews(subview, self.env[comodel])
+
+        for user in (self.env.ref('base.user_admin'), self.accountant, self.project_user):
+            model = project_model.with_user(user)
+            results = (
+                model.get_view(view_id=self.view.id, view_type='form'),
+                model.get_views([(self.view.id, 'form')])['views']['form'],
+            )
+            for result in results:
+                with self.subTest(user=user.login, api='get_view' if result is results[0] else 'get_views'):
+                    arch = etree.fromstring(result['arch'].encode())
+                    self.assertFalse(arch.xpath("//field[starts-with(@name, 'x_plan')][ancestor::*[self::list or self::form or self::kanban][parent::field]]"))
+                    self.assertFalse(arch.xpath("//field[@name='abroj_budget_line_ids']//list//field[starts-with(@name, 'x_plan')]"))
+                    plan_fields = arch.xpath("//field[starts-with(@name, 'x_plan')]")
+                    self.assertTrue(all(field.get('invisible') in ('1', 'True') for field in plan_fields))
+                    analytic_fields = arch.xpath("//field[(@name='account_id' or @name='abroj_analytic_account_id' or @string='الحساب التحليلي') and not(ancestor::*[self::list or self::form or self::kanban][parent::field])]")
+                    visible = [field for field in analytic_fields if field.get('invisible') not in ('1', 'True') and not field.xpath("ancestor::*[@invisible='1' or @invisible='True']")]
+                    self.assertLessEqual(len(visible), 1)
+                    check_subviews(arch, model)
+
         accountant_arch = self._arch(self.accountant)
-        self.assertFalse(accountant_arch.xpath("//field[starts-with(@name, 'x_plan')]"))
         self.assertTrue(accountant_arch.xpath("//page[@name='abroj_custody_moves']"))
         user_arch = self._arch(self.project_user)
         self.assertFalse(user_arch.xpath("//page[@name='abroj_custody_moves']"))

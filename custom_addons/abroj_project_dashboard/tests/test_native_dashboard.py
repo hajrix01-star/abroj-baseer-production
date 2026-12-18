@@ -90,3 +90,77 @@ class NativeDashboardCase(TransactionCase):
         for field, value in [('abroj_custody_journal_id', self.journal.id), ('abroj_custody_account_id', self.account.id)]:
             with self.assertRaises(AccessError), self.env.cr.savepoint():
                 project.write({field: value})
+
+
+@tagged('post_install', '-at_install')
+class UnifiedProjectFormCase(TransactionCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.view = cls.env.ref('abroj_contracting.project_form')
+        cls.project_user = cls.env['res.users'].create({
+            'name': 'Unified project user', 'login': 'unified_project_user',
+            'group_ids': [Command.set([cls.env.ref('base.group_user').id, cls.env.ref('project.group_project_user').id])],
+        })
+        cls.accountant = cls.env['res.users'].create({
+            'name': 'Unified accountant', 'login': 'unified_accountant',
+            'group_ids': [Command.set([cls.env.ref('base.group_user').id, cls.env.ref('project.group_project_user').id, cls.env.ref('account.group_account_invoice').id])],
+        })
+
+    def _arch(self, user=None):
+        model = self.env['project.project']
+        if user:
+            model = model.with_user(user)
+        return etree.fromstring(model.get_view(view_id=self.view.id, view_type='form')['arch'].encode())
+
+    def test_menu_hidden(self):
+        menu = self.env.ref('abroj_project_dashboard.menu_dashboard').with_context(active_test=False)
+        self.assertFalse(menu.active)
+        self.assertNotIn(menu.id, self.env['ir.ui.menu']._visible_menu_ids())
+
+    def test_form_contents_and_order(self):
+        arch = self._arch(self.accountant)
+        buttons = ['action_project_notes', 'action_open_abroj_custody_moves', 'action_open_abroj_vouchers',
+                   'action_open_abroj_receipts', 'action_open_abroj_subcontractors', 'action_open_abroj_pending_vouchers']
+        for name in buttons:
+            self.assertTrue(arch.xpath("//div[@name='button_box']/button[@name=$name]", name=name), name)
+        self.assertEqual([page.get('string') for page in arch.xpath('//notebook/page')], [
+            'بنود الميزانية', 'حركات العهدة', 'السندات', 'العقود والاتفاقيات',
+            'الفواتير والمصروفات', 'المعلومات العامة والعقد', 'المراحل',
+            'الملاحظات', 'المكتبة', 'التقارير اليومية', 'السجلات',
+        ])
+        combined = self.view._get_combined_arch()
+        names = set(combined.xpath('//field/@name'))
+        expected = {
+            'name', 'abroj_client_party_id', 'partner_id', 'company_id', 'abroj_analytic_account_id',
+            'active', 'contracting_goal', 'contracting_goal_en', 'contracting_goal_ar', 'contract_value',
+            'contract_vat_percent', 'contract_retention_percent', 'contract_payment_schedule',
+            'contract_payment_schedule_en', 'contract_payment_schedule_ar', 'value_type',
+            'contracting_start', 'contracting_end', 'duration_days', 'estimated_cost', 'total_costs',
+            'materials_purchase_total', 'total_paid', 'total_received', 'remaining', 'profit',
+            'abroj_expected_profit', 'abroj_progress', 'abroj_budget', 'abroj_effective_budget',
+            'abroj_budget_lines_total', 'abroj_actual', 'abroj_over', 'abroj_custody_journal_id',
+            'abroj_custody_account_id', 'abroj_contract_number', 'clause_line_ids', 'subcontractor_ids',
+            'voucher_ids', 'project_note_ids', 'abroj_gallery_widget', 'invoice_ids', 'cost_ids',
+            'abroj_daily_line_ids', 'inbox_ids', 'abroj_budget_line_ids', 'task_ids',
+        }
+        self.assertFalse(expected - names, expected - names)
+        general = combined.xpath("//page[@name='abroj_general_info']")[0]
+        for name in ('company_id', 'contracting_goal', 'abroj_custody_journal_id', 'abroj_custody_account_id'):
+            self.assertTrue(general.xpath('.//field[@name=$name]', name=name), name)
+            self.assertFalse(combined.xpath("//sheet/notebook/preceding-sibling::*//field[@name=$name]", name=name), name)
+        summary = combined.xpath("//group[@name='abroj_short_summary']")[0]
+        self.assertEqual(summary.xpath('.//field/@name'), [
+            'contract_value', 'abroj_posted_received', 'abroj_posted_paid', 'abroj_contract_remaining',
+            'abroj_custody_balance', 'abroj_custody_expected_balance',
+        ])
+        self.assertTrue(all(field.get('readonly') == '1' for field in summary.xpath('.//field')))
+
+    def test_analytic_plans_and_access(self):
+        self.env['account.analytic.plan'].create([{'name': 'Unified extra plan A'}, {'name': 'Unified extra plan B'}])
+        accountant_arch = self._arch(self.accountant)
+        self.assertFalse(accountant_arch.xpath("//field[starts-with(@name, 'x_plan')]"))
+        self.assertTrue(accountant_arch.xpath("//page[@name='abroj_custody_moves']"))
+        user_arch = self._arch(self.project_user)
+        self.assertFalse(user_arch.xpath("//page[@name='abroj_custody_moves']"))
+        self.assertFalse(user_arch.xpath("//button[@name='action_open_abroj_custody_moves']"))

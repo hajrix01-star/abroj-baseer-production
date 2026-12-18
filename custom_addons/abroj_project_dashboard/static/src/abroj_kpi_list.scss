@@ -1,0 +1,16 @@
+.abroj_kpi_strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: .5rem;
+    margin: .5rem;
+    direction: rtl;
+}
+.abroj_kpi_card {
+    display: flex;
+    flex-direction: column;
+    padding: .6rem .8rem;
+    border: 1px solid var(--border-color, #dee2e6);
+    border-radius: var(--border-radius, .25rem);
+    background: var(--body-bg, #fff);
+    color: var(--body-color, #212529);
+}

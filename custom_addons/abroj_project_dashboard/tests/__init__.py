@@ -16,3 +16,5 @@ from . import test_native_dashboard
 from . import test_custody_description
 
 from . import test_project_tab_actions
+
+from . import test_kpi_lists

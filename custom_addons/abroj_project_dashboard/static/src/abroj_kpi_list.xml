@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+  <t t-name="abroj_project_dashboard.KpiList" t-inherit="abroj_contracting.VoucherList" t-inherit-mode="primary">
+    <xpath expr="//div[hasclass('row')]" position="attributes"><attribute name="t-if">isVoucher</attribute></xpath>
+    <xpath expr="//t[@t-component='props.Renderer']" position="before">
+      <div t-if="kpi.cards.length" class="abroj_kpi_strip">
+        <div t-foreach="kpi.cards" t-as="card" t-key="card.label" class="abroj_kpi_card">
+          <span t-esc="card.label"/><strong t-esc="card.value"/>
+        </div>
+      </div>
+    </xpath>
+  </t>
+</templates>

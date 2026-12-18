@@ -15,7 +15,7 @@
   <record id="budget_line_list" model="ir.ui.view">
     <field name="name">abroj.project.budget.line.list</field>
     <field name="model">abroj.project.budget.line</field>
-    <field name="arch" type="xml"><list decoration-danger="over_budget"><field name="name"/><field name="project_id"/><field name="group_name"/><field name="currency_id" column_invisible="True"/><field name="budget"/><field name="actual"/><field name="advance_paid"/><field name="total_spent"/><field name="remaining_budget"/><field name="over_budget" column_invisible="True"/></list></field>
+    <field name="arch" type="xml"><list decoration-danger="over_budget"><field name="name"/><field name="project_id"/><field name="group_name"/><field name="currency_id" column_invisible="True"/><field name="budget" sum="الإجمالي"/><field name="actual"/><field name="advance_paid" sum="الإجمالي"/><field name="total_spent" sum="الإجمالي"/><field name="remaining_budget" sum="الإجمالي"/><field name="over_budget" column_invisible="True"/></list></field>
   </record>
   <record id="budget_line_search" model="ir.ui.view">
     <field name="name">abroj.project.budget.line.search</field>

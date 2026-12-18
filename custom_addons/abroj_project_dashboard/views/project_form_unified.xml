@@ -8,6 +8,9 @@
     <field name="inherit_id" ref="abroj_contracting.project_form"/>
     <field name="priority">110</field>
     <field name="arch" type="xml">
+      <xpath expr="//form" position="attributes">
+        <attribute name="class" add="abroj_project_unified_form" separator=" "/>
+      </xpath>
       <xpath expr="//sheet/*[1]" position="before">
         <field name="account_id" invisible="1"/>
       </xpath>
@@ -37,6 +40,10 @@
         <xpath expr="//sheet//group[@name='abroj_client_contract_number']" position="move"/>
         <xpath expr="//sheet//group[field[@name='clause_line_ids']]" position="move"/>
       </xpath>
+      <xpath expr="//page[@name='contractors']/group[field[@name='contract_payment_schedule_ar']]" position="replace"/>
+      <xpath expr="//page[@name='contractors']" position="attributes">
+        <attribute name="string">مقاولو الباطن</attribute>
+      </xpath>
       <xpath expr="//page[@name='abroj_general_info']" position="before">
         <xpath expr="//page[@name='abroj_budget_lines']" position="move"/>
         <page string="حركات العهدة" name="abroj_custody_moves" groups="account.group_account_readonly,account.group_account_invoice,account.group_account_manager">
@@ -45,6 +52,9 @@
         <xpath expr="//page[@name='vouchers']" position="move"/>
         <xpath expr="//page[@name='contractors']" position="move"/>
         <xpath expr="//page[@name='invoices_costs']" position="move"/>
+      </xpath>
+      <xpath expr="//notebook/page[1]" position="before">
+        <xpath expr="//page[@name='abroj_general_info']" position="move"/>
       </xpath>
     </field>
   </record>

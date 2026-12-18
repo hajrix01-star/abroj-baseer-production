@@ -51,8 +51,8 @@ class AbrojProjectDashboardCase(TransactionCase):
             self.assertEqual(budget_field.getprevious().get('name'), preceding_field)
         pages = arch.xpath('//notebook/page')
         self.assertEqual([page.get('string') for page in pages], [
-            'بنود الميزانية', 'حركات العهدة', 'السندات', 'العقود والاتفاقيات',
-            'الفواتير والمصروفات', 'المعلومات العامة والعقد', 'المراحل',
+            'المعلومات العامة والعقد', 'بنود الميزانية', 'حركات العهدة', 'السندات',
+            'مقاولو الباطن', 'الفواتير والمصروفات', 'المراحل',
             'الملاحظات', 'المكتبة', 'التقارير اليومية', 'السجلات',
         ])
         budget = arch.xpath("//page[@name='abroj_budget_lines']/field[@name='abroj_budget_line_ids']/list")[0]

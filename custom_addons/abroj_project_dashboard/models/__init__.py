@@ -16,3 +16,5 @@ from . import contract_budget
 
 from . import progress_bill
 from . import custody
+
+from . import native_dashboard

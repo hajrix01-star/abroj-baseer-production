@@ -1,0 +1,45 @@
+<odoo>
+  <record id="project_list_native_dashboard" model="ir.ui.view">
+    <field name="name">project.list.native.dashboard</field><field name="model">project.project</field><field name="mode">primary</field><field name="priority">99</field>
+    <field name="arch" type="xml">
+      <list string="لوحة المشاريع" create="0" edit="0" delete="0">
+        <field name="name" string="المشروع"/><field name="partner_id" string="العميل"/><field name="stage_id" string="الحالة"/>
+        <field name="contract_value" string="قيمة العقد" sum="الإجمالي"/><field name="abroj_posted_received" sum="الإجمالي"/><field name="abroj_posted_paid" sum="الإجمالي"/><field name="abroj_contract_remaining" sum="الإجمالي"/><field name="abroj_custody_balance" string="رصيد العهدة" sum="الإجمالي"/><field name="abroj_pending_voucher_count" string="معلّق"/><field name="abroj_currency_id" column_invisible="1"/>
+      </list>
+    </field>
+  </record>
+  <record id="project_form_native_dashboard" model="ir.ui.view">
+    <field name="name">project.form.native.dashboard</field><field name="model">project.project</field><field name="mode">primary</field><field name="priority">99</field>
+    <field name="arch" type="xml">
+      <form string="لوحة المشروع" create="0" edit="0" delete="0">
+        <header><field name="stage_id" widget="statusbar" options="{'clickable': False}"/></header>
+        <sheet>
+          <field name="abroj_currency_id" invisible="1"/><field name="company_id" invisible="1"/>
+          <div class="oe_button_box" name="button_box">
+            <button name="action_open_abroj_custody_moves" type="object" class="oe_stat_button" icon="fa-university" groups="account.group_account_readonly,account.group_account_invoice,account.group_account_manager"><div class="o_stat_info"><field name="abroj_custody_balance" widget="monetary" options="{'currency_field': 'abroj_currency_id'}"/><span class="o_stat_text">كشف العهدة</span></div></button>
+            <button name="action_open_abroj_vouchers" type="object" class="oe_stat_button" icon="fa-file-text-o"><field name="abroj_voucher_count" widget="statinfo" string="السندات"/></button>
+            <button name="action_open_abroj_receipts" type="object" class="oe_stat_button" icon="fa-money"><div class="o_stat_info"><field name="abroj_posted_received" widget="monetary" options="{'currency_field': 'abroj_currency_id'}"/><span class="o_stat_text">دفعات العميل</span></div></button>
+            <button name="action_open_abroj_subcontractors" type="object" class="oe_stat_button" icon="fa-handshake-o"><field name="abroj_subcontractor_count" widget="statinfo" string="مقاولي الباطن"/></button>
+            <button name="action_open_abroj_pending_vouchers" type="object" class="oe_stat_button" icon="fa-clock-o"><field name="abroj_pending_voucher_count" widget="statinfo" string="بانتظار الاعتماد"/></button>
+          </div>
+          <div class="oe_title"><h1><field name="name" readonly="1"/></h1></div>
+          <group><group string="بيانات المشروع والعهدة">
+            <field name="abroj_client_party_id" invisible="not abroj_client_party_id"/><field name="partner_id" string="العميل" invisible="abroj_client_party_id"/><field name="account_id" string="الحساب التحليلي"/><field name="abroj_custody_journal_id" string="يومية العهدة"/><field name="abroj_custody_account_id" string="حساب العهدة"/>
+          </group><group string="الملخص المالي">
+            <field name="contract_value" string="قيمة العقد"/><field name="abroj_posted_received"/><field name="abroj_posted_paid"/><field name="abroj_contract_remaining"/><field name="abroj_custody_expected_balance"/>
+          </group></group>
+          <notebook>
+            <page string="بنود الميزانية" name="native_budget"><field name="abroj_budget_line_ids" readonly="1"><list create="0" edit="0" delete="0" decoration-danger="over_budget"><field name="name" string="البند"/><field name="budget" string="المخطط" sum="الإجمالي"/><field name="actual" string="الفعلي المرحّل" sum="الإجمالي"/><field name="remaining_budget" string="المتبقي" sum="الإجمالي"/><field name="abroj_spent_ratio" widget="percentage"/><field name="currency_id" column_invisible="1"/><field name="over_budget" column_invisible="1"/></list></field></page>
+            <page string="مقاولي الباطن" name="native_subcontractors"><field name="subcontractor_ids" readonly="1"><list create="0" edit="0" delete="0"><field name="party_id" string="المقاول"/><field name="contract_number" string="العقد"/><field name="scope" string="البند / النطاق"/><field name="agreed_amount" string="قيمة العقد" sum="الإجمالي"/><field name="paid" string="المدفوع" sum="الإجمالي"/><field name="remaining" string="المتبقي" sum="الإجمالي"/><field name="abroj_status" widget="badge" decoration-success="abroj_status == 'settled'" decoration-warning="abroj_status == 'partial'" decoration-info="abroj_status == 'open'"/><field name="currency_id" column_invisible="1"/></list></field></page>
+            <page string="حركات العهدة" name="native_custody_moves" groups="account.group_account_readonly,account.group_account_invoice,account.group_account_manager"><field name="abroj_custody_move_line_ids" readonly="1"><list create="0" edit="0" delete="0"><field name="date" string="التاريخ"/><field name="move_id" string="القيد / المرجع"/><field name="name" string="البيان"/><field name="debit" string="مدين" sum="الإجمالي"/><field name="credit" string="دائن" sum="الإجمالي"/><field name="company_currency_id" column_invisible="1"/></list></field></page>
+            <page string="سندات معلّقة (بانتظار الاعتماد)" name="native_pending_vouchers"><field name="abroj_pending_voucher_ids" readonly="1"><list create="0" edit="0" delete="0"><field name="name" string="الرقم"/><field name="date" string="التاريخ"/><field name="kind" string="النوع"/><field name="party_id" string="الطرف"/><field name="amount" string="المبلغ" sum="الإجمالي"/><field name="journal_id" string="العهدة / الصندوق"/><field name="currency_id" column_invisible="1"/></list></field></page>
+          </notebook>
+        </sheet>
+      </form>
+    </field>
+  </record>
+  <record id="action_project_dashboard_native" model="ir.actions.act_window"><field name="name">لوحة المشاريع</field><field name="res_model">project.project</field><field name="view_mode">list,form</field></record>
+  <record id="action_project_dashboard_native_list" model="ir.actions.act_window.view"><field name="sequence">1</field><field name="view_mode">list</field><field name="view_id" ref="project_list_native_dashboard"/><field name="act_window_id" ref="action_project_dashboard_native"/></record>
+  <record id="action_project_dashboard_native_form" model="ir.actions.act_window.view"><field name="sequence">2</field><field name="view_mode">form</field><field name="view_id" ref="project_form_native_dashboard"/><field name="act_window_id" ref="action_project_dashboard_native"/></record>
+  <menuitem id="menu_dashboard" action="action_project_dashboard_native"/>
+</odoo>

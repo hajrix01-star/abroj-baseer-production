@@ -852,6 +852,7 @@ class ProcurementRequest(models.Model):
                 )
                 if stale_default:
                     stale_default.with_context(**{OPTION_SYSTEM_WRITE: True}).write({'catalog_default_key': False})
+                    stale_default.flush_recordset(['catalog_default_key'])
             option = option or candidates.filtered(
                 lambda candidate: candidate.product_id == product and candidate.uom_id == product.uom_id
             ).sorted(lambda candidate: (candidate.packaging_note != '', not candidate.active, candidate.sequence, candidate.id))[:1]

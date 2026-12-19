@@ -5,6 +5,8 @@ from odoo.exceptions import AccessError
 from odoo import fields, http
 from odoo.http import request, content_disposition
 
+from ..models.monitor import GOODS_TYPE
+
 
 class PriceMonitorExport(http.Controller):
     @http.route('/baseer_purchase_price_monitor/export', type='http', auth='user', methods=['GET'])
@@ -25,11 +27,8 @@ class PriceMonitorExport(http.Controller):
             raise AccessError('الشركات المطلوبة غير متاحة')
         product_id = int(product_id) if product_id else None
         content = service.export_xlsx(data, product_id)
-        label = (
-            request.env['product.product'].browse(product_id).display_name
-            if product_id
-            else 'dashboard'
-        )
+        product = request.env['product.product'].browse(product_id).exists() if product_id else False
+        label = product.display_name if product and product.type == GOODS_TYPE else 'dashboard'
         label = label.replace('/', '-').replace('\\', '-')
         return request.make_response(
             content,

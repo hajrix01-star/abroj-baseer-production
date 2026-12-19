@@ -58,6 +58,108 @@ class TestPriceMonitor(TransactionCase):
         move.action_post()
         return move
 
+    def multi_bill(self, vendor, days, lines):
+        move = self.env['account.move'].create({
+            'move_type': 'in_invoice', 'partner_id': vendor.id,
+            'invoice_date': self.today - timedelta(days=days),
+            'invoice_line_ids': [(0, 0, {
+                'product_id': self.product.id, 'quantity': qty,
+                'product_uom_id': uom.id, 'price_unit': price,
+                'tax_ids': [(5, 0, 0)],
+            }) for qty, price, uom in lines],
+        })
+        move.action_post()
+        return move
+
+    def xlsx_cells(self, content, sheet):
+        ns = {'x': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+        with ZipFile(BytesIO(content)) as archive:
+            strings = ElementTree.fromstring(archive.read('xl/sharedStrings.xml'))
+            shared = [''.join(node.itertext()) for node in strings.findall('x:si', ns)]
+            root = ElementTree.fromstring(archive.read('xl/worksheets/sheet%s.xml' % sheet))
+            return {cell.get('r'): (shared[int(value.text)] if cell.get('t') == 's'
+                                    else float(value.text))
+                    for cell in root.findall('.//x:c', ns)
+                    if (value := cell.find('x:v', ns)) is not None}
+
+    def test_bonus_aggregation_and_exports(self):
+        unit = self.product.uom_id
+        self.bill(self.vendor_a, 30, 4)
+        for days, lines in [(3, [(10, 30, unit), (1, 0, unit)]),
+                            (1, [(1, 0, unit), (10, 30, unit)])]:
+            self.multi_bill(self.vendor_a, days, lines)
+        data = self.service.dashboard(self.params)
+        row = data['rows'][0]
+        self.assertAlmostEqual(row['last'], 300 / 11)
+        self.assertAlmostEqual(row['previous'], 300 / 11)
+        self.assertFalse(row['decreased'])
+        self.assertFalse(data['alerts'])
+        self.assertEqual(len(row['history']), 3)
+        for entry in row['history'][:2]:
+            self.assertEqual(entry['qty'], 11)
+            self.assertEqual(entry['purchase_qty'], 11)
+            self.assertAlmostEqual(entry['price'], 300 / 11)
+            self.assertAlmostEqual(entry['purchase_price'], 300 / 11)
+        detail = self.service.detail(self.product.id, self.params)
+        self.assertEqual(detail['last'], row['last'])
+        item = self.service.export_xlsx(self.params, self.product.id)
+        self.assertAlmostEqual(self.xlsx_cells(item, 1)['B4'], row['last'])
+        self.assertAlmostEqual(self.xlsx_cells(item, 2)['B2'], row['last'])
+        self.assertAlmostEqual(self.xlsx_cells(item, 3)['I2'], row['last'])
+        self.assertEqual(self.xlsx_cells(item, 3)['H2'], 11)
+        dashboard = self.service.export_xlsx(self.params)
+        self.assertAlmostEqual(self.xlsx_cells(dashboard, 1)['E15'], row['last'])
+
+    def test_free_bills_do_not_affect_monitor(self):
+        self.bill(self.vendor_a, 10, 4)
+        baseline = self.service.dashboard(self.params)
+        self.bill(self.vendor_b, 0, 3, qty=3)
+        self.assertEqual(self.service.dashboard(self.params), baseline)
+        self.bill(self.vendor_a, 10, 2)
+        data = self.service.dashboard(self.params)
+        row = data['rows'][0]
+        for key in ('last', 'previous', 'avg', 'lowest', 'highest_six', 'best_price'):
+            self.assertEqual(row[key], 10, key)
+        self.assertEqual(len(row['history']), 2)
+        self.assertEqual([supplier['name'] for supplier in row['suppliers']], [self.vendor_a.name])
+        self.assertFalse(data['alerts'])
+        self.assertEqual(data['kpis']['extra'], 0)
+        self.assertEqual(data['kpis']['saving'], 0)
+        self.bill(self.vendor_a, 20, 1)
+        data = self.service.dashboard(self.params)
+        self.assertEqual(data['rows'][0]['previous'], 10)
+        self.assertEqual(data['rows'][0]['change'], 100)
+        self.assertEqual(data['kpis']['extra'], 10)
+        self.assertEqual(data['kpis']['saving'], 0)
+        self.assertEqual(data['vendors'][0]['change'], 50)
+
+    def test_only_free_bill_and_free_only_period(self):
+        self.bill(self.vendor_a, 0, 1, qty=3)
+        self.assertFalse(self.service.dashboard(self.params)['rows'])
+        self.assertFalse(self.service.detail(self.product.id, self.params))
+        self.bill(self.vendor_a, 10, 40)
+        self.assertFalse(self.service.dashboard(self.params)['rows'])
+        self.assertFalse(self.service.detail(self.product.id, self.params))
+
+    def test_multiple_paid_lines_and_mixed_units(self):
+        unit = self.product.uom_id
+        dozen = self.env['uom.uom'].create({
+            'name': 'Bonus dozen', 'relative_uom_id': unit.id, 'relative_factor': 12,
+        })
+        self.bill(self.vendor_a, 10, 4, qty=2)
+        self.multi_bill(self.vendor_a, 2, [(2, 10, unit), (1, 20, unit)])
+        row = self.service.detail(self.product.id, self.params)
+        self.assertAlmostEqual(row['last'], 40 / 3)
+        self.assertEqual(row['previous'], 10)
+        self.assertEqual(row['history'][0]['purchase_qty'], 3)
+        self.multi_bill(self.vendor_a, 1, [(1, 120, dozen), (1, 0, unit)])
+        entry = self.service.detail(self.product.id, self.params)['history'][0]
+        self.assertEqual(entry['qty'], 13)
+        self.assertEqual(entry['purchase_qty'], 13)
+        self.assertEqual(entry['purchase_uom_id'], unit.id)
+        self.assertEqual(entry['uom_factor'], 1)
+        self.assertAlmostEqual(entry['purchase_price'], 120 / 13)
+
     def test_previous_weighted_average_and_extra_cost(self):
         self.bill(self.vendor_a, 10, 3, qty=2)
         self.bill(self.vendor_a, 12, 2, qty=3)

@@ -171,6 +171,7 @@ class PurchasePriceMonitor(models.AbstractModel):
                     'vendor': partner.display_name,
                     'qty': qty,
                     'price': abs(line['balance']) / qty,
+                    '_amount': abs(line['balance']),
                     'product': product.display_name,
                     'template_id': product.product_tmpl_id.id,
                     'uom': product.uom_id.name,
@@ -179,6 +180,39 @@ class PurchasePriceMonitor(models.AbstractModel):
                     'currency': company.currency_id.name,
                 }
             )
+        # A purchase is one product on one bill, including any free bonus lines.
+        # Keep single-line prices untouched to preserve their existing precision.
+        for key, entries in list(groups.items()):
+            bills = defaultdict(list)
+            for entry in entries:
+                bills[entry['move_id']].append(entry)
+            aggregated = []
+            for bill_lines in bills.values():
+                amount = sum(line['_amount'] for line in bill_lines)
+                if amount <= 1e-9:
+                    continue
+                representative = min(
+                    (line for line in bill_lines if line['_amount'] > 0),
+                    key=lambda line: line['id'],
+                ).copy()
+                if len(bill_lines) > 1:
+                    qty = sum(line['qty'] for line in bill_lines)
+                    representative['qty'] = qty
+                    representative['price'] = amount / qty
+                    if len({line['purchase_uom_id'] for line in bill_lines}) == 1:
+                        purchase_qty = sum(line['purchase_qty'] for line in bill_lines)
+                        representative['purchase_qty'] = purchase_qty
+                        representative['purchase_price'] = amount / purchase_qty
+                    else:
+                        # Mixed purchase units have no meaningful summed quantity.
+                        representative.update(
+                            purchase_qty=qty, purchase_price=amount / qty,
+                            purchase_uom=representative['uom'],
+                            purchase_uom_id=representative['uom_id'], uom_factor=1,
+                        )
+                representative.pop('_amount')
+                aggregated.append(representative)
+            groups[key] = aggregated
         return groups, excluded
 
     def _calculate(self, params, product_id=None, historical_ids=None):

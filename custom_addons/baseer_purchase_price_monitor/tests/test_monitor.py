@@ -453,6 +453,39 @@ class TestPriceMonitor(TransactionCase):
         self.assertFalse(data['alerts'])
         self.assertFalse(self.service.detail(self.product.id, self.params))
 
+    def test_only_goods_enter_monitoring(self):
+        self.bill(self.vendor_a, 100, 3)
+        self.bill(self.vendor_a, 150, 1)
+        baseline = self.service.dashboard(self.params)
+        goods = next(row for row in baseline['rows'] if row['product_id'] == self.product.id)
+        self.assertTrue(goods['increased'])
+        self.assertEqual(goods['status'], 'ارتفاع حاد')
+        self.assertTrue(any(alert.get('product_id') == self.product.id for alert in baseline['alerts']))
+
+        category = self.env['product.category'].create({'name': 'Service only category'})
+        vendor = self.env['res.partner'].create({'name': 'Service only vendor'})
+        service_product = self.env['product.product'].create({
+            'name': 'Excluded service product', 'type': 'service', 'categ_id': category.id,
+        })
+        self.bill(vendor, 100, 3, product=service_product)
+        self.bill(vendor, 150, 1, product=service_product)
+        crate = self.env['uom.uom'].create({'name': 'Service incompatible unit'})
+        self.bill(vendor, 150, 0, uom=crate, product=service_product)
+        data = self.service.dashboard(self.params)
+        for key in ('rows', 'kpis', 'alerts', 'vendors', 'excluded', 'categories', 'count'):
+            self.assertEqual(data[key], baseline[key], key)
+        self.assertNotIn(category.id, {entry['id'] for entry in data['categories']})
+        self.assertFalse(self.service.detail(service_product.id, self.params))
+        activity_count = self.env['mail.activity'].sudo().search_count([])
+        with self.assertRaises(ValidationError):
+            self.service.notify_manager(service_product.id, self.params)
+        self.assertEqual(activity_count, self.env['mail.activity'].sudo().search_count([]))
+        for product_id in (None, service_product.id):
+            with ZipFile(BytesIO(self.service.export_xlsx(self.params, product_id))) as archive:
+                self.assertNotIn(service_product.name, archive.read('xl/sharedStrings.xml').decode())
+        with ZipFile(BytesIO(self.service.export_xlsx(self.params))) as archive:
+            self.assertIn(self.product.name, archive.read('xl/sharedStrings.xml').decode())
+
     def test_historical_products_excluded_in_all_languages(self):
         category = self.env['product.category'].create({'name': 'Historical only category'})
         historical_vendor = self.env['res.partner'].create({'name': 'Historical only vendor'})
@@ -550,6 +583,15 @@ class TestPriceMonitorHttp(HttpCase):
             }
         )
         move.action_post()
+        cls.service_product = cls.env['product.product'].create({
+            'name': 'HTTP excluded service', 'type': 'service',
+        })
+        service_move = cls.env['account.move'].create({
+            'move_type': 'in_invoice', 'partner_id': vendor.id, 'invoice_date': fields.Date.today(),
+            'invoice_line_ids': [(0, 0, {'product_id': cls.service_product.id,
+                'quantity': 1, 'price_unit': 100, 'tax_ids': [(5, 0, 0)]})],
+        })
+        service_move.action_post()
         cls.other = cls.env['res.company'].create({'name': 'HTTP company B'})
         cls.forbidden = cls.env['res.company'].create({'name': 'HTTP forbidden company'})
         cls.owner.write({'company_ids': [(6, 0, [cls.env.company.id, cls.other.id])]})
@@ -581,11 +623,14 @@ class TestPriceMonitorHttp(HttpCase):
         self.authenticate('monitor_http_owner', 'monitor_http_test')
         path = '/baseer_purchase_price_monitor/export?'
         params = {'company_ids': [self.env.company.id]}
-        for extra in ({}, {'product_id': self.product.id}):
+        for extra in ({}, {'product_id': self.product.id}, {'product_id': self.service_product.id}):
             response = self.url_open(path + urlencode(dict(extra, params=json.dumps(params))))
             self.assertEqual(response.status_code, 200)
             self.assertIn('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                           response.headers['Content-Type'])
+            self.assertNotIn('HTTP excluded service', response.headers['Content-Disposition'])
+            with ZipFile(BytesIO(response.content)) as archive:
+                self.assertNotIn('HTTP excluded service', archive.read('xl/sharedStrings.xml').decode())
         for separator in ('-', ','):
             self.opener.cookies.set('cids', f'{self.other.id}{separator}{self.env.company.id}')
             response = self.url_open(path + urlencode({'params': json.dumps(params)}))

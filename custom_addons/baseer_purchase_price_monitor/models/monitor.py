@@ -9,6 +9,8 @@ from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 
 ROLES = ('baseer_access_roles.group_owner', 'baseer_access_roles.group_accountant')
+GOODS_TYPE = 'consu'
+GOODS_LINE_DOMAIN = [('product_id.type', '=', GOODS_TYPE)]
 
 
 class PurchasePriceMonitor(models.AbstractModel):
@@ -63,22 +65,22 @@ class PurchasePriceMonitor(models.AbstractModel):
 
     def _historical_product_ids(self):
         """Find variants whose template has a historical prefix in any translation."""
-        self.env['product.template'].flush_model(['name'])
+        self.env['product.template'].flush_model(['name', 'type'])
         self.env['product.product'].flush_model(['product_tmpl_id'])
         self.env.cr.execute("""
             SELECT product.id
               FROM product_product AS product
               JOIN product_template AS template ON template.id = product.product_tmpl_id
-             WHERE EXISTS (
+             WHERE template.type = %s AND EXISTS (
                 SELECT 1 FROM jsonb_each_text(template.name) AS translation(lang, name)
                  WHERE translation.name ~ '^[[:space:]]*تاريخ[يى]'
              )
-        """)
+        """, [GOODS_TYPE])
         return [row[0] for row in self.env.cr.fetchall()]
 
     def _collect_lines(self, ids, start, end, product_id=None, params=None, historical_ids=None):
         """Read posted bill lines once and normalize quantities with cached conversions."""
-        domain = [
+        domain = GOODS_LINE_DOMAIN + [
             ('company_id', 'in', ids),
             ('move_id.move_type', '=', 'in_invoice'),
             ('move_id.state', '=', 'posted'),
@@ -486,7 +488,7 @@ class PurchasePriceMonitor(models.AbstractModel):
     def dashboard(self, params=None):
         ids, start, end, _threshold, _lookback = self._parse_params(params)
         historical_ids = self._historical_product_ids()
-        domain = [('company_id', 'in', ids), ('move_id.move_type', '=', 'in_invoice'),
+        domain = GOODS_LINE_DOMAIN + [('company_id', 'in', ids), ('move_id.move_type', '=', 'in_invoice'),
                   ('move_id.state', '=', 'posted'), ('display_type', '=', 'product'),
                   ('product_id', '!=', False),
                   ('product_id', 'not in', historical_ids),

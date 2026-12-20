@@ -5,6 +5,7 @@ from . import test_representative_petty_cash
 from . import test_company_onboarding
 from . import test_product_source
 from . import test_catalog_quick
+from . import test_catalog_default_key_flush
 from . import test_receipt_custody
 from . import test_representative_balance_race
 from . import test_representative_reversal

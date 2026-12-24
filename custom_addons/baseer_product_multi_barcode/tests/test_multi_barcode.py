@@ -108,3 +108,18 @@ class TestMultiBarcode(TransactionCase):
             results = self.env['pos.session'].find_product_by_barcode(barcode, config.id)
             self.assertIn(self.product.id, [row['id'] for row in results['product.product']])
             self.assertIn(self.piece.id, [row['id'] for row in results['product.uom']])
+
+        # This is the domain used by the POS typed search, including both
+        # template and variant barcode conditions with scalar ilike values.
+        results = self.env['product.template'].load_product_from_pos(config.id, [
+            '|', '|', '|',
+            ('name', 'ilike', 'piece-824'),
+            ('product_variant_ids.name', 'ilike', 'piece-824'),
+            '|', ('default_code', 'ilike', 'piece-824'),
+            ('product_variant_ids.default_code', 'ilike', 'piece-824'),
+            '|', ('barcode', 'ilike', 'piece-824'),
+            ('product_variant_ids.barcode', 'ilike', 'piece-824'),
+            ('available_in_pos', '=', True), ('sale_ok', '=', True),
+        ])
+        self.assertIn(self.product.id, [row['id'] for row in results['product.product']])
+        self.assertTrue({self.piece.id, self.pack.id} <= {row['id'] for row in results['product.uom']})

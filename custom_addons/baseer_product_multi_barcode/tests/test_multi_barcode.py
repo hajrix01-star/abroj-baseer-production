@@ -1,6 +1,9 @@
+import importlib.util
+from pathlib import Path
+
 from odoo import Command
 from odoo.exceptions import ValidationError
-from odoo.tests import TransactionCase, tagged
+from odoo.tests import Form, TransactionCase, tagged
 
 
 @tagged('post_install', '-at_install')
@@ -9,7 +12,10 @@ class TestMultiBarcode(TransactionCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.unit = cls.env.ref('uom.product_uom_unit')
-        cls.carton = cls.env.ref('uom.product_uom_dozen')
+        cls.carton = cls.env['uom.uom'].create({
+            'name': 'Test carton of 12', 'relative_uom_id': cls.unit.id,
+            'relative_factor': 12,
+        })
         cls.product = cls.env['product.product'].create({
             'name': 'Multi barcode example', 'barcode': 'MB-MAIN-824',
             'uom_id': cls.unit.id, 'available_in_pos': True, 'sale_ok': True,
@@ -20,6 +26,63 @@ class TestMultiBarcode(TransactionCase):
         ])
         cls.other = cls.env['product.product'].create({'name': 'Other barcode example', 'barcode': 'MB-OTHER-824'})
         cls.no_barcode = cls.env['product.product'].create({'name': 'No barcode example'})
+
+    def test_packaging_links_and_sale_line(self):
+        template = self.product.product_tmpl_id
+        self.assertIn(self.carton, template.uom_ids)
+        self.assertNotIn(self.unit, template.uom_ids)
+        self.assertIn(self.carton, self._sale_line(self.carton).allowed_uom_ids)
+        self.env['product.uom'].create({
+            'product_id': self.product.id, 'uom_id': self.carton.id,
+            'barcode': 'MB-SAME-PACK-824',
+        })
+        self.assertEqual(template.uom_ids.ids.count(self.carton.id), 1)
+        self.pack.unlink()
+        self.assertIn(self.carton, template.uom_ids)
+
+    def test_write_packaging_and_product(self):
+        template = self.product.product_tmpl_id
+        template.write({'uom_ids': [Command.unlink(self.carton.id)]})
+        self.piece.write({'uom_id': self.carton.id})
+        self.assertIn(self.carton, template.uom_ids)
+        self.piece.write({'product_id': self.other.id})
+        self.assertIn(self.carton, self.other.product_tmpl_id.uom_ids)
+
+    def test_archived_packaging_unit(self):
+        self.carton.active = False
+        template = self.product.product_tmpl_id
+        template.with_context(active_test=False).write({'uom_ids': [Command.unlink(self.carton.id)]})
+        self.pack._link_packaging_uoms()
+        self.assertIn(self.carton, template.with_context(active_test=False).uom_ids)
+        self.assertNotIn(self.carton, template.uom_ids)
+        self.assertNotIn(self.carton, self._sale_line(self.unit).allowed_uom_ids)
+        self.carton.active = True
+        self.assertIn(self.carton, template.uom_ids)
+        # Archive and reactivate are separate user requests, each with a fresh
+        # ORM cache. The delegated variant field can cache the filtered value
+        # when both actions are simulated in the same transaction.
+        self.env.invalidate_all()
+        self.assertIn(self.carton, self._sale_line(self.unit).allowed_uom_ids)
+
+    def test_backfill_archived_product(self):
+        template = self.product.product_tmpl_id
+        template.write({'uom_ids': [Command.unlink(self.carton.id)]})
+        self.product.active = False
+        path = Path(__file__).resolve().parents[1] / 'migrations/19.0.1.0.4/post-migrate.py'
+        spec = importlib.util.spec_from_file_location('barcode_post_migrate', path)
+        migration = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(migration)
+        migration.migrate(self.cr, '19.0.1.0.3')
+        self.assertIn(self.carton, template.uom_ids)
+        self.assertNotIn(self.unit, template.uom_ids)
+
+    def test_template_form_packaging(self):
+        template = self.other.product_tmpl_id
+        with Form(template) as form:
+            with form.extra_barcode_ids.new() as barcode:
+                barcode.barcode = 'MB-FORM-PACK-824'
+                barcode.uom_id = self.carton
+        self.assertIn(self.carton, template.uom_ids)
 
     def test_searches(self):
         self.assertEqual(self.piece.barcode, 'MB-PIECE-824')

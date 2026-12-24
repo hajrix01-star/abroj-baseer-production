@@ -9,6 +9,7 @@
                     <list editable="bottom" string="Additional Barcodes">
                         <field name="barcode"/>
                         <field name="uom_id" string="Unit"/>
+                        <field name="sale_price" string="Sale Price"/>
                     </list>
                 </field>
             </xpath>
@@ -24,6 +25,7 @@
                     <list editable="bottom" string="Additional Barcodes">
                         <field name="barcode"/>
                         <field name="uom_id" string="Unit"/>
+                        <field name="sale_price" string="Sale Price"/>
                     </list>
                 </field>
             </xpath>

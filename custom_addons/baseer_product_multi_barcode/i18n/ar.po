@@ -52,3 +52,21 @@ msgstr "يستخدم منتج آخر هذا الباركود بالفعل."
 #: code:addons/baseer_product_multi_barcode/models/product_uom.py:0
 msgid "The product template must have a variant to add a barcode."
 msgstr "يجب أن يحتوي قالب المنتج على متغير لإضافة باركود."
+
+#. module: baseer_product_multi_barcode
+#: model:ir.model.fields,field_description:baseer_product_multi_barcode.field_product_uom__sale_price
+#: model_terms:ir.ui.view,arch_db:baseer_product_multi_barcode.product_template_form_multi_barcode
+#: model_terms:ir.ui.view,arch_db:baseer_product_multi_barcode.product_product_form_multi_barcode
+msgid "Sale Price"
+msgstr "سعر البيع"
+
+#. module: baseer_product_multi_barcode
+#. odoo-python
+#: code:addons/baseer_product_multi_barcode/models/product_uom.py:0
+msgid "Sale price cannot be negative."
+msgstr "لا يمكن أن يكون سعر البيع سالباً."
+
+#. module: baseer_product_multi_barcode
+#: model:ir.model.fields,help:baseer_product_multi_barcode.field_product_uom__sale_price
+msgid "Optional custom selling price for this additional barcode. Leave empty or 0 to use the product main selling price."
+msgstr "سعر بيع مخصص اختياري لهذا الباركود الإضافي. اتركه فارغاً أو صفراً لاستخدام سعر البيع الرئيسي للمنتج."

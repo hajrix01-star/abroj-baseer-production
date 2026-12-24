@@ -123,3 +123,83 @@ class TestMultiBarcode(TransactionCase):
         ])
         self.assertIn(self.product.id, [row['id'] for row in results['product.product']])
         self.assertTrue({self.piece.id, self.pack.id} <= {row['id'] for row in results['product.uom']})
+
+    def test_sale_price_field_and_pos_loading(self):
+        self.assertEqual(self.pack.sale_price, 0.0)
+        self.pack.sale_price = 22.0
+        self.assertEqual(self.pack.sale_price, 22.0)
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            self.pack.sale_price = -1
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            self.env['product.uom'].create({
+                'product_id': self.product.id, 'uom_id': self.unit.id,
+                'barcode': 'MB-NEGATIVE-824', 'sale_price': -1,
+            })
+        config = self.env['pos.config'].create({'name': 'Barcode price POS'})
+        self.assertIn('sale_price', self.env['product.uom']._load_pos_data_fields(config))
+
+    def _sale_line(self, uom, context=None):
+        partner = self.env['res.partner'].create({'name': 'Barcode sale customer'})
+        order = self.env['sale.order'].create({'partner_id': partner.id})
+        line = self.env['sale.order.line'].with_context(**(context or {})).create({
+            'order_id': order.id, 'product_id': self.product.id,
+            'product_uom_id': uom.id, 'product_uom_qty': 1,
+        })
+        return line
+
+    def test_sale_price_uom_and_ambiguity(self):
+        self.product.list_price = 2
+        self.pack.sale_price = 22
+        line = self._sale_line(self.carton)
+        self.assertEqual(line.price_unit, 22)
+        self.pack.sale_price = 0
+        self.assertAlmostEqual(line._get_pricelist_price(), 24)
+        self.pack.sale_price = 22
+        self.env['product.uom'].create({
+            'product_id': self.product.id, 'uom_id': self.carton.id,
+            'barcode': 'MB-OTHER-CARTON-824', 'sale_price': 23,
+            'company_id': self.pack.company_id.id,
+        })
+        self.assertAlmostEqual(line._get_pricelist_price(), 24)
+        self.assertEqual(line.with_context(multi_barcode_scanned=' MB-CARTON-824 ')._get_pricelist_price(), 22)
+
+    def test_sale_price_base_uom_requires_scan(self):
+        self.product.list_price = 2
+        self.piece.sale_price = 3
+        line = self._sale_line(self.unit)
+        self.assertEqual(line.price_unit, 2)
+        self.assertEqual(line.with_context(multi_barcode_scanned=' MB-PIECE-824 ')._get_pricelist_price(), 3)
+
+    def test_sale_price_does_not_change_stock_or_cost(self):
+        if 'move_ids' not in self.env['sale.order.line']._fields:
+            self.skipTest('sale_stock is not installed')
+        self.product.write({'is_storable': True, 'list_price': 2, 'standard_price': 5})
+        self.pack.sale_price = 22
+        line = self._sale_line(self.carton)
+        line.order_id.action_confirm()
+        moves = line.move_ids.filtered(lambda move: move.state != 'cancel')
+        self.assertTrue(moves)
+        quantity = sum(move.product_uom._compute_quantity(move.product_uom_qty, self.unit) for move in moves)
+        self.assertAlmostEqual(quantity, 12)
+        self.assertEqual(self.product.standard_price, 5)
+        self.assertEqual(line.price_unit, 22)
+
+    def test_pos_refund_preserves_discounted_barcode_total(self):
+        config = self.env['pos.config'].create({'name': 'Barcode refund POS'})
+        session = self.env['pos.session'].create({'config_id': config.id})
+        discount = (1 - 22 / (2 * 12)) * 100
+        order = self.env['pos.order'].create({
+            'session_id': session.id, 'company_id': self.env.company.id,
+            'lines': [Command.create({
+                'product_id': self.product.id, 'price_unit': 2, 'discount': discount,
+                'qty': 12, 'tax_ids': [Command.clear()],
+                'price_subtotal': 22, 'price_subtotal_incl': 22,
+            })],
+            'amount_paid': 22, 'amount_total': 22, 'amount_tax': 0, 'amount_return': 0,
+            'last_order_preparation_change': '{}',
+        })
+        refund = self.env['pos.order'].browse(order.refund()['res_id'])
+        self.assertEqual(refund.lines.qty, -12)
+        self.assertAlmostEqual(refund.lines.discount, discount)
+        # Odoo stores a positive line subtotal on a refund order; its order total is signed.
+        self.assertEqual(refund.amount_total, -22)

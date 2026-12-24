@@ -9,6 +9,24 @@ class ProductUom(models.Model):
         'product.template', related='product_id.product_tmpl_id', store=True, index=True
     )
 
+    sale_price = fields.Float(
+        string='Sale Price', digits='Product Price',
+        help='Optional custom selling price for this additional barcode. Leave empty or 0 to use the product main selling price.',
+    )
+
+    @api.constrains('sale_price')
+    def _check_sale_price(self):
+        for record in self:
+            if record.sale_price < 0:
+                raise ValidationError(_('Sale price cannot be negative.'))
+
+    @api.model
+    def _load_pos_data_fields(self, config):
+        fields_list = super()._load_pos_data_fields(config)
+        if 'sale_price' not in fields_list:
+            fields_list = [*fields_list, 'sale_price']
+        return fields_list
+
     @api.model
     def _validate_barcodes(self, barcodes, excluded_ids=()):
         barcodes = [barcode for barcode in barcodes if barcode]

@@ -1,0 +1,55 @@
+from odoo import _, api, fields, models
+from odoo.exceptions import ValidationError
+
+
+class ProductUom(models.Model):
+    _inherit = 'product.uom'
+
+    product_tmpl_id = fields.Many2one(
+        'product.template', related='product_id.product_tmpl_id', store=True, index=True
+    )
+
+    @api.model
+    def _validate_barcodes(self, barcodes, excluded_ids=()):
+        barcodes = [barcode for barcode in barcodes if barcode]
+        if not barcodes:
+            return
+        if len(barcodes) != len(set(barcodes)) or self.sudo().with_context(active_test=False).search_count([
+            ('barcode', 'in', barcodes), ('id', 'not in', list(excluded_ids)),
+        ], limit=1):
+            raise ValidationError(_('An additional barcode already uses this barcode.'))
+        if self.env['product.product'].sudo().with_context(
+            skip_multi_barcode_search=True, active_test=False
+        ).search_count([('barcode', 'in', barcodes)], limit=1):
+            raise ValidationError(_('A product already uses the barcode'))
+
+    @api.model
+    def _normalize_barcode_vals(self, vals):
+        vals = dict(vals)
+        if isinstance(vals.get('barcode'), str):
+            vals['barcode'] = vals['barcode'].strip()
+            if not vals['barcode']:
+                raise ValidationError(_('A barcode cannot contain only whitespace.'))
+        return vals
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        vals_list = [self._normalize_barcode_vals(vals) for vals in vals_list]
+        for vals in vals_list:
+            if not vals.get('product_id') and vals.get('product_tmpl_id'):
+                tmpl = self.env['product.template'].browse(vals['product_tmpl_id'])
+                if not tmpl.product_variant_id:
+                    raise ValidationError(_('The product template must have a variant to add a barcode.'))
+                vals['product_id'] = tmpl.product_variant_id.id
+        self._validate_barcodes([vals.get('barcode') for vals in vals_list])
+        return super().create(vals_list)
+
+    def write(self, vals):
+        vals = self._normalize_barcode_vals(vals)
+        if vals.get('barcode'):
+            self._validate_barcodes([vals['barcode']] * len(self), self.ids)
+        return super().write(vals)
+
+    @api.constrains('barcode')
+    def _check_barcode_uniqueness(self):
+        self._validate_barcodes(self.mapped('barcode'), self.ids)

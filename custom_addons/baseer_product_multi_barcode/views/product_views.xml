@@ -1,0 +1,32 @@
+<odoo>
+    <record id="product_template_form_multi_barcode" model="ir.ui.view">
+        <field name="name">product.template.form.multi.barcode</field>
+        <field name="model">product.template</field>
+        <field name="inherit_id" ref="product.product_template_only_form_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='barcode']" position="after">
+                <field name="extra_barcode_ids" invisible="not id or product_variant_count != 1 or type in ['service', 'combo']" context="{'default_product_id': product_variant_id, 'default_uom_id': uom_id, 'default_company_id': company_id}">
+                    <list editable="bottom" string="Additional Barcodes">
+                        <field name="barcode"/>
+                        <field name="uom_id" string="Unit"/>
+                    </list>
+                </field>
+            </xpath>
+        </field>
+    </record>
+    <record id="product_product_form_multi_barcode" model="ir.ui.view">
+        <field name="name">product.product.form.multi.barcode</field>
+        <field name="model">product.product</field>
+        <field name="inherit_id" ref="product.product_normal_form_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='barcode']" position="after">
+                <field name="product_uom_ids" string="Additional Barcodes" invisible="type in ['service', 'combo']" context="{'default_uom_id': uom_id, 'default_company_id': company_id}">
+                    <list editable="bottom" string="Additional Barcodes">
+                        <field name="barcode"/>
+                        <field name="uom_id" string="Unit"/>
+                    </list>
+                </field>
+            </xpath>
+        </field>
+    </record>
+</odoo>

@@ -1,26 +1,54 @@
 msgid ""
 msgstr ""
-"Content-Type: text/plain; charset=UTF-8\n"
+"Project-Id-Version: Odoo Server 19.0\n"
 "Language: ar\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5;\n"
 
+#. module: baseer_product_multi_barcode
+#. odoo-python
+#: model:ir.model.fields,field_description:baseer_product_multi_barcode.field_product_template__extra_barcode_ids
+#: model_terms:ir.ui.view,arch_db:baseer_product_multi_barcode.product_template_form_multi_barcode
+#: model_terms:ir.ui.view,arch_db:baseer_product_multi_barcode.product_product_form_multi_barcode
 msgid "Additional Barcodes"
 msgstr "باركودات إضافية"
 
+#. module: baseer_product_multi_barcode
+#. odoo-python
+#: model_terms:ir.ui.view,arch_db:baseer_product_multi_barcode.product_template_form_multi_barcode
+#: model_terms:ir.ui.view,arch_db:baseer_product_multi_barcode.product_product_form_multi_barcode
 msgid "Unit"
 msgstr "الوحدة"
 
+#. module: baseer_product_multi_barcode
+#. odoo-python
+#: model_terms:ir.ui.view,arch_db:baseer_product_multi_barcode.product_template_form_multi_barcode
+#: model_terms:ir.ui.view,arch_db:baseer_product_multi_barcode.product_product_form_multi_barcode
 msgid "Barcode"
 msgstr "الباركود"
 
+#. module: baseer_product_multi_barcode
+#. odoo-python
+#: code:addons/baseer_product_multi_barcode/models/product_uom.py:0
 msgid "A barcode cannot contain only whitespace."
 msgstr "لا يمكن أن يحتوي الباركود على مسافات بيضاء فقط."
 
+#. module: baseer_product_multi_barcode
+#. odoo-python
+#: code:addons/baseer_product_multi_barcode/models/product_uom.py:0
 msgid "An additional barcode already uses this barcode."
 msgstr "يُستخدم هذا الباركود بالفعل كباركود إضافي."
 
+#. module: baseer_product_multi_barcode
+#. odoo-python
+#: code:addons/baseer_product_multi_barcode/models/product_uom.py:0
 msgid "A product already uses the barcode"
 msgstr "يستخدم منتج آخر هذا الباركود بالفعل."
 
+#. module: baseer_product_multi_barcode
+#. odoo-python
+#: code:addons/baseer_product_multi_barcode/models/product_uom.py:0
 msgid "The product template must have a variant to add a barcode."
 msgstr "يجب أن يحتوي قالب المنتج على متغير لإضافة باركود."

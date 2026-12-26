@@ -1,0 +1,13 @@
+[Unit]
+Description=runaway-watchdog CPU alert
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/runaway-watchdog
+StateDirectory=runaway-watchdog
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+Nice=15
+ReadWritePaths=/var/lib/runaway-watchdog /var/log
